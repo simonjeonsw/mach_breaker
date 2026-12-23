@@ -64,7 +64,7 @@ function InputAdapter.new(): InputAdapterInstance
 	}, InputAdapter)
 end
 
-function InputAdapter.SetTouchControlsSuppressed(_self: InputAdapterInstance, suppressed: boolean)
+function InputAdapter.SetTouchControlsSuppressed(self: InputAdapterInstance, suppressed: boolean)
 	-- Hide default mobile jump button and thumbstick during active sprint heats
 	local localPlayer = Players.LocalPlayer
 	if not localPlayer then
@@ -79,9 +79,19 @@ function InputAdapter.SetTouchControlsSuppressed(_self: InputAdapterInstance, su
 	end
 
 	if suppressed then
-		ContextActionService:BindActionAtPriority("HyperStride_SinkJump", function()
-			return Enum.ContextActionResult.Sink
-		end, false, Enum.ContextActionPriority.High.Value, Enum.KeyCode.Space, Enum.KeyCode.ButtonA)
+		ContextActionService:BindActionAtPriority(
+			"HyperStride_SinkJump",
+			function(_name: string, inputState: Enum.UserInputState)
+				if inputState == Enum.UserInputState.Begin and self._enabled then
+					self:EmitPulse(GameTypes.ACTION_CENTER)
+				end
+				return Enum.ContextActionResult.Sink
+			end,
+			false,
+			Enum.ContextActionPriority.High.Value,
+			Enum.KeyCode.Space,
+			Enum.KeyCode.ButtonA
+		)
 	else
 		ContextActionService:UnbindAction("HyperStride_SinkJump")
 	end

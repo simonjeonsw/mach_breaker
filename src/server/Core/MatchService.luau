@@ -10,11 +10,12 @@ local RunService = game:GetService("RunService")
 local Janitor = require(ReplicatedStorage.Packages.Janitor)
 local ActiveProfile = require(ReplicatedStorage.Shared.Profiles.ActiveProfile)
 local GameTypes = require(ReplicatedStorage.Shared.Types.GameTypes)
+local IEventModule = require(ReplicatedStorage.Shared.Events.IEventModule)
 local NetworkSchema = require(ReplicatedStorage.Shared.Types.NetworkSchema)
 local Remotes = require(ReplicatedStorage.Shared.Network.Remotes)
 local SanityValidator = require(script.Parent.Parent.Security.SanityValidator)
 local AntiMacroDetector = require(script.Parent.Parent.Security.AntiMacroDetector)
-local TurboSprintServer = require(script.Parent.Parent.Events.TurboSprintServer)
+local EventRegistry = require(script.Parent.Parent.Events.EventRegistry)
 local DailyRetention = require(ReplicatedStorage.Shared.MathCore.DailyRetention)
 local DataService = require(script.Parent.Parent.Persistence.DataService)
 local EconomyService = require(script.Parent.Parent.Economy.EconomyService)
@@ -57,7 +58,8 @@ export type MatchServiceInstance = typeof(setmetatable(
 		_roundJanitor: any,
 		_sanity: SanityValidator.SanityValidatorInstance,
 		_antiMacro: AntiMacroDetector.AntiMacroDetectorInstance,
-		_event: TurboSprintServer.TurboSprintServerInstance,
+		_event: IEventModule.IEventModule,
+		_selectedEventId: string,
 		_phase: GameTypes.MatchPhase,
 		_roundNumber: number,
 		_phaseElapsedSec: number,
@@ -110,7 +112,8 @@ function MatchService.new(): MatchServiceInstance
 		_roundJanitor = Janitor.new(),
 		_sanity = sanity,
 		_antiMacro = antiMacro,
-		_event = TurboSprintServer.new(),
+		_event = EventRegistry.CreateEvent("slice_01_turbo_sprint"),
+		_selectedEventId = "slice_01_turbo_sprint",
 		_phase = "LOBBY" :: GameTypes.MatchPhase,
 		_roundNumber = 0,
 		_phaseElapsedSec = 0,
@@ -142,10 +145,45 @@ function MatchService._broadcastState(self: MatchServiceInstance, durationSec: n
 		roundNumber = self._roundNumber,
 		modeId = self._activeMode,
 		eventId = self._event.EventId,
+		eventDisplayName = self._event.DisplayName,
+		scoreUnit = self._event.ScoreUnit,
+		scoreDirection = self._event.ScoreDirection,
+		selectedEventId = self._selectedEventId,
 		serverTime = os.clock(),
 		phaseDurationSec = durationSec,
 		laneRoster = self._roster,
 	})
+end
+
+function MatchService._wireEventCallbacks(self: MatchServiceInstance)
+	self._event:SetTelemetryCallbacks(function(userId: number)
+		if self._funnelService then
+			self._funnelService:RecordStepByUserId(userId, 3)
+		end
+		if self._retentionService then
+			self._retentionService:OnOverdriveTriggered(userId)
+		end
+	end, function(userId: number, _scoreValue: number)
+		if self._funnelService then
+			self._funnelService:RecordStepByUserId(userId, 4)
+		end
+	end)
+end
+
+function MatchService._switchActiveEvent(self: MatchServiceInstance, targetEventId: string)
+	if self._event.EventId == targetEventId then
+		return
+	end
+	self._event:Cleanup()
+	self._event = EventRegistry.CreateEvent(targetEventId)
+	self:_wireEventCallbacks()
+	print(
+		string.format(
+			"[MatchService] Active IEventModule switched -> %s (%s)",
+			self._event.EventId,
+			self._event.DisplayName
+		)
+	)
 end
 
 function MatchService._buildRoster(self: MatchServiceInstance): { GameTypes.LaneRosterEntry }
@@ -298,6 +336,11 @@ function MatchService._transition(self: MatchServiceInstance, nextPhase: GameTyp
 	elseif nextPhase == "COUNTDOWN" then
 		self._roundNumber += 1
 		self._roster = self:_buildRoster()
+		local targetEventId = if self._activeMode == "KNOCKOUT_TOURNAMENT"
+				and self._tournamentService
+			then self._tournamentService:GetActiveRoundEventId()
+			else self._selectedEventId
+		self:_switchActiveEvent(targetEventId)
 		self._event:Prepare({
 			eventId = self._event.EventId,
 			modeId = self._activeMode,
@@ -340,22 +383,27 @@ function MatchService._transition(self: MatchServiceInstance, nextPhase: GameTyp
 		self._snapshotAccumSec = 0
 		self:_broadcastState(25)
 	elseif nextPhase == "BRAKE_COAST" then
+		-- Brain Audit Fix #1: Immediately lock all unfinished lanes as DNF before BRAKE_COAST
+		self._event:LockUnfinishedOnTimeout()
 		self:_broadcastState(ActiveProfile.session.finishCoastHoldSec)
 	elseif nextPhase == "JUDGING" then
 		local verdicts = self._event:EvaluateVerdicts("MEDIUM", math.clamp(self._roundNumber, 1, 8))
 		local rewardMap: { [number]: number } = {}
 		local pbMap: { [number]: boolean } = {}
 		local rewards = ActiveProfile.economy.matchRewards
+		local unitSuffix = self._event.ScoreUnit
 
 		for rank, v in ipairs(verdicts) do
 			if v.userId ~= nil or v.laneIndex == 1 then
 				print(
 					string.format(
-						"[MatchService] Round %d Lane %d VERDICT=%s | Time=%.2fs | Rank=#%d",
+						"[MatchService] Round %d (%s) Lane %d VERDICT=%s | Score=%.2f%s | Rank=#%d",
 						self._roundNumber,
+						self._event.EventId,
 						v.laneIndex,
 						v.verdict,
 						v.scoreValue,
+						unitSuffix,
 						rank
 					)
 				)
@@ -368,9 +416,10 @@ function MatchService._transition(self: MatchServiceInstance, nextPhase: GameTyp
 					self._retentionService:OnHeatFinished(v.userId, v.scoreValue)
 				end
 
+				local isQualified = (v.verdict == "QUALIFIED" or v.verdict == "NEW_WORLD_RECORD")
 				local earned =
 					self:_grantSafeCoins(v.userId, "match_completion", rewards.participationCoins)
-				if v.verdict == "QUALIFIED" or v.verdict == "NEW_WORLD_RECORD" then
+				if isQualified then
 					earned += self:_grantSafeCoins(
 						v.userId,
 						"event_qualify_bonus",
@@ -391,8 +440,12 @@ function MatchService._transition(self: MatchServiceInstance, nextPhase: GameTyp
 						local wrName = if wrPlayer then wrPlayer.Name else tostring(v.userId)
 						self._retentionService:BroadcastBanner(
 							"NEW_WORLD_RECORD",
-							string.format("NEW WORLD RECORD! %.2fs", v.scoreValue),
-							string.format("%s shattered the 100m Turbo Sprint record!", wrName)
+							string.format("NEW WORLD RECORD! %.2f%s", v.scoreValue, unitSuffix),
+							string.format(
+								"%s shattered the %s record!",
+								wrName,
+								self._event.DisplayName
+							)
 						)
 					end
 				end
@@ -401,6 +454,7 @@ function MatchService._transition(self: MatchServiceInstance, nextPhase: GameTyp
 					earned += self:_grantSafeCoins(v.userId, "match_completion", podiumBonus)
 				end
 
+				-- Brain Audit Fix #2: ONLY QUALIFIED / NEW_WORLD_RECORD may earn personal_best_bonus (+75) or overwrite PB ghost
 				local isPersonalBest = false
 				if self._dataService then
 					local prof = self._dataService:GetProfileDataByUserId(v.userId)
@@ -409,7 +463,10 @@ function MatchService._transition(self: MatchServiceInstance, nextPhase: GameTyp
 						local pbOutcome = DailyRetention.EvaluatePersonalBest(
 							prof,
 							self._event.EventId,
-							v.scoreValue
+							v.scoreValue,
+							nil,
+							v.verdict,
+							self._event.ScoreDirection
 						)
 						if pbOutcome.isPersonalBest then
 							isPersonalBest = true
@@ -421,9 +478,11 @@ function MatchService._transition(self: MatchServiceInstance, nextPhase: GameTyp
 							)
 							print(
 								string.format(
-									"[MatchService] NEW PERSONAL BEST for User %d: %.2fs (+%d Apex Coins)",
+									"[MatchService] NEW PERSONAL BEST for User %d (%s): %.2f%s (+%d Apex Coins)",
 									v.userId,
+									self._event.EventId,
 									pbOutcome.newBestSec,
+									unitSuffix,
 									pbOutcome.bonusCoins
 								)
 							)
@@ -439,7 +498,9 @@ function MatchService._transition(self: MatchServiceInstance, nextPhase: GameTyp
 						pName,
 						self._event.EventId,
 						v.scoreValue,
-						isPersonalBest
+						isPersonalBest,
+						self._event.ScoreDirection,
+						isQualified
 					)
 				end
 
@@ -448,13 +509,16 @@ function MatchService._transition(self: MatchServiceInstance, nextPhase: GameTyp
 		end
 
 		if self._activeMode == "KNOCKOUT_TOURNAMENT" and self._tournamentService then
-			self._tournamentService:ResolveRoundVerdicts(verdicts)
+			self._tournamentService:ResolveRoundVerdicts(verdicts, self._event.ScoreDirection)
 		end
 
 		if self._remotes then
 			self._remotes.VerdictSync:FireAllClients({
 				roundNumber = self._roundNumber,
 				modeId = self._activeMode,
+				eventId = self._event.EventId,
+				eventDisplayName = self._event.DisplayName,
+				scoreUnit = unitSuffix,
 				verdicts = verdicts,
 				coinsAwardedByLane = rewardMap,
 				personalBestByLane = pbMap,
@@ -492,18 +556,7 @@ function MatchService.Init(
 		self._retentionService = deps.retentionService
 	end
 
-	self._event:SetTelemetryCallbacks(function(userId: number)
-		if self._funnelService then
-			self._funnelService:RecordStepByUserId(userId, 3)
-		end
-		if self._retentionService then
-			self._retentionService:OnOverdriveTriggered(userId)
-		end
-	end, function(userId: number, _finishTimeSec: number)
-		if self._funnelService then
-			self._funnelService:RecordStepByUserId(userId, 4)
-		end
-	end)
+	self:_wireEventCallbacks()
 
 	if self._economyService then
 		self._economyService:SetLoadoutChangedCallback(function(player: Player, archetypeId: string)
@@ -605,6 +658,31 @@ function MatchService.Init(
 						"[MatchService] %s selected mode -> %s",
 						player.Name,
 						self._activeMode
+					)
+				)
+				if self._phase == "LOBBY" then
+					self:_broadcastState(ActiveProfile.session.lobbyWaitSec)
+				end
+			end
+		end)
+	)
+
+	self._janitor:Add(
+		remotes.EventSelect.OnServerEvent:Connect(function(player: Player, payload: any)
+			local nowSec = os.clock()
+			if not self._sanity:ConsumeRateLimit(player.UserId, "EventSelect", nowSec) then
+				return
+			end
+			if type(payload) ~= "table" or type(payload.eventId) ~= "string" then
+				return
+			end
+			if EventRegistry.IsSupported(payload.eventId) then
+				self._selectedEventId = payload.eventId
+				print(
+					string.format(
+						"[MatchService] %s selected event -> %s",
+						player.Name,
+						self._selectedEventId
 					)
 				)
 				if self._phase == "LOBBY" then

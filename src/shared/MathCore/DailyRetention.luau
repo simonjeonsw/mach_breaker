@@ -159,25 +159,45 @@ function DailyRetention.TryClaimQuest(
 	}
 end
 
--- Evaluates Personal Best improvement for lower_is_better sprint events.
--- Awards personalBestBonusCoins (+75) on first recorded finish OR any strictly faster finish.
+-- Evaluates Personal Best improvement with AFK/DQ guard:
+-- ONLY QUALIFIED or NEW_WORLD_RECORD runs may trigger personal_best_bonus (+75) or overwrite PB!
 function DailyRetention.EvaluatePersonalBest(
 	profile: ProfileMigration.ProfileData,
 	eventId: string,
-	finishTimeSec: number,
-	bonusCoinsOverride: number?
+	scoreValue: number,
+	bonusCoinsOverride: number?,
+	verdict: string?,
+	scoreDirection: string?
 ): PersonalBestOutcome
+	local prevBest = profile.personalBests[eventId]
+	local verdictCode = verdict or "QUALIFIED"
+	if verdictCode ~= "QUALIFIED" and verdictCode ~= "NEW_WORLD_RECORD" then
+		return {
+			isPersonalBest = false,
+			previousBestSec = prevBest,
+			newBestSec = prevBest or scoreValue,
+			bonusCoins = 0,
+		}
+	end
+
 	local bonusCoins = bonusCoinsOverride
 		or ActiveProfile.economy.matchRewards.personalBestBonusCoins
-	local prevBest = profile.personalBests[eventId]
-	local isImproved = (prevBest == nil) or (finishTimeSec < prevBest - 1e-4)
+	local isHigherBetter = (scoreDirection == "higher_is_better")
+	local isImproved: boolean
+	if prevBest == nil then
+		isImproved = true
+	elseif isHigherBetter then
+		isImproved = scoreValue > prevBest + 1e-4
+	else
+		isImproved = scoreValue < prevBest - 1e-4
+	end
 
 	if isImproved then
-		profile.personalBests[eventId] = finishTimeSec
+		profile.personalBests[eventId] = scoreValue
 		return {
 			isPersonalBest = true,
 			previousBestSec = prevBest,
-			newBestSec = finishTimeSec,
+			newBestSec = scoreValue,
 			bonusCoins = bonusCoins,
 		}
 	end

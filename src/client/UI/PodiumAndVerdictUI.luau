@@ -150,10 +150,19 @@ function PodiumAndVerdictUI.ShowVerdicts(
 	localUserId: number,
 	verdicts: { GameTypes.LaneVerdict },
 	coinsByLane: { [number]: number },
-	personalBestByLane: { [number]: boolean }?
+	personalBestByLane: { [number]: boolean }?,
+	scoreUnit: string?
 )
 	if not self._gui then
 		return
+	end
+
+	local unit = scoreUnit or "sec"
+	local fmtScore = function(val: number): string
+		if unit == "m" then
+			return string.format("%.1fm", val)
+		end
+		return string.format("%05.2fs", val)
 	end
 
 	local localVerdict: GameTypes.LaneVerdict? = nil
@@ -168,10 +177,10 @@ function PodiumAndVerdictUI.ShowVerdicts(
 			table.insert(
 				lines,
 				string.format(
-					"#%d  Lane %d  %05.2fs  [%s]%s",
+					"#%d  Lane %d  %s  [%s]%s",
 					rank,
 					v.laneIndex,
-					v.scoreValue,
+					fmtScore(v.scoreValue),
 					v.verdict,
 					tag
 				)
@@ -185,26 +194,28 @@ function PodiumAndVerdictUI.ShowVerdicts(
 
 	if localVerdict and self._headline and self._nearMissLabel and self._rewardLabel then
 		if localVerdict.verdict == "NEW_WORLD_RECORD" then
-			self._headline.Text = string.format("NEW WORLD RECORD! %.2fs", localVerdict.scoreValue)
+			self._headline.Text =
+				string.format("NEW WORLD RECORD! %s", fmtScore(localVerdict.scoreValue))
 			self._headline.TextColor3 = Color3.fromRGB(255, 208, 0)
 			self._nearMissLabel.Text = "UNBELIEVABLE PACE — RECORD SAVED!"
 		elseif localVerdict.verdict == "QUALIFIED" then
-			self._headline.Text = string.format("QUALIFIED!  %.2fs", localVerdict.scoreValue)
+			self._headline.Text = string.format("QUALIFIED!  %s", fmtScore(localVerdict.scoreValue))
 			self._headline.TextColor3 = Color3.fromRGB(0, 230, 118)
 			if localVerdict.nearMissDelta ~= nil then
 				self._nearMissLabel.Text = string.format(
-					"ONLY %.2fs FROM WORLD RECORD (%.2fs)!",
-					localVerdict.nearMissDelta,
-					localVerdict.worldRecord
+					"ONLY %s FROM WORLD RECORD (%s)!",
+					fmtScore(localVerdict.nearMissDelta),
+					fmtScore(localVerdict.worldRecord)
 				)
 			end
 		else
-			self._headline.Text = string.format("DISQUALIFIED  %.2fs", localVerdict.scoreValue)
+			self._headline.Text =
+				string.format("DISQUALIFIED  %s", fmtScore(localVerdict.scoreValue))
 			self._headline.TextColor3 = Color3.fromRGB(255, 46, 76)
 			local delta = localVerdict.nearMissDelta or 0
 			self._nearMissLabel.Text = string.format(
-				"SO CLOSE! %.2fs FROM QUALIFYING — ALTERNATE L/R FOR +12%% COMBO!",
-				delta
+				"SO CLOSE! %s FROM QUALIFYING — ALTERNATE L/R FOR +12%% COMBO!",
+				fmtScore(delta)
 			)
 		end
 

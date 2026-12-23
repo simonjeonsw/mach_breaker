@@ -3,7 +3,15 @@
 
 ---
 
-## [v0.3.5-phase3b-retention] — 2026-12-23 (Pending Tag after Brain Audit)
+## [v0.4.0-phase3c-multievent-mvp] — 2026-12-23
+### Added
+- **Phase 3C Multi-Event MVP Expansion & Audit Fixes (`TASK-037`)**:
+  - Remediated all 3 Phase 3B audit findings: `BRAKE_COAST` timeout DNF lock across all event modules, qualified-only Personal Best `+75` bonus & PB ghost guard, and full-duration `500-byte` (`250 samples @ 10 Hz`) `GhostCodec.luau` with backward-compatible `300-byte` decoding.
+  - Implemented `AeroGliderKinematics.luau` (`ev01_aero_glider`: high-drag RENDA `3.7491`, parabolic curve `0x009420`, oscillating `15°..65°` liftoff gate) & `TowerBreakerKinematics.luau` (`ev02_tower_breaker`: zero-drag uncapped mash, 24 slabs, `ACTION_CENTER` Power Smash).
+  - Built `EventRegistry.luau`, `AeroGliderServer.luau`, and `TowerBreakerServer.luau` implementing `IEventModule`, wired 3-event Knockout Cup rotation (`R1 Sprint -> R2 Glider -> Final Breaker`), Lobby event selector pills, `ACTION_CENTER` (`Space`/Mobile Pad) timing controls, and event-adaptive camera/HUD/verdict formatting.
+  - Expanded Lune tests to **12/12 PASS** and verified live 6-round multi-mode Studio Playtest (`CASUAL_HEAT`, `KNOCKOUT_TOURNAMENT` 3-event cup, and `RANKED_TIMETRIAL` Ghost spawning).
+
+## [v0.3.5-phase3b-retention] — 2026-12-23 (`5e15a33`)
 ### Added
 - **Phase 3B Modes, Ghost Replay & Daily Retention (`TASK-036`)**:
   - Added pure 300-byte `GhostCodec.luau` (`10 Hz` x `150` `u16` samples + 600-char DataStore-safe hex + mid-frame linear interpolator) and `GhostReplayService.luau` + client `GhostRenderer.luau` (PB & Server #1 holographic Ghosts in `RANKED_TIMETRIAL`).

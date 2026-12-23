@@ -85,6 +85,9 @@ retentionUI:Init({
 	onSelectMode = function(modeId: string)
 		remotes.ModeSelect:FireServer({ modeId = modeId })
 	end,
+	onSelectEvent = function(eventId: string)
+		remotes.EventSelect:FireServer({ eventId = eventId })
+	end,
 	onClaimQuest = function(questId: string)
 		remotes.QuestClaim:FireServer({ questId = questId })
 	end,
@@ -116,7 +119,11 @@ remotes.StateSync.OnClientEvent:Connect(function(state: any)
 	phaseStartClock = os.clock()
 
 	if type(state.modeId) == "string" then
-		retentionUI:SetActiveMode(state.modeId)
+		retentionUI:SetActiveMode(state.modeId, state.selectedEventId)
+	end
+	if type(state.eventId) == "string" then
+		hud:SetEventId(state.eventId)
+		cameraDirector:SetEventId(state.eventId)
 	end
 
 	local inRoster = false
@@ -286,7 +293,8 @@ remotes.VerdictSync.OnClientEvent:Connect(function(payload: any)
 		localPlayer.UserId,
 		payload.verdicts or {},
 		payload.coinsAwardedByLane or {},
-		payload.personalBestByLane
+		payload.personalBestByLane,
+		payload.scoreUnit
 	)
 end)
 
@@ -330,4 +338,4 @@ RunService.RenderStepped:Connect(function(dt: number)
 	end
 end)
 
-print("[ClientBootstrap] Hyper Stride: Apex Games Client Online (Phase 3B Modes & Retention)")
+print("[ClientBootstrap] Hyper Stride: Apex Games Client Online (Phase 3C Multi-Event MVP)")

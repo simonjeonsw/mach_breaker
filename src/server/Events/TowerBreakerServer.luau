@@ -1,0 +1,439 @@
+--!strict
+-- Authoritative Event 02 Implementation: Tower Breaker (Uncapped Zero-Drag Cumulative Mash)
+-- Implements IEventModule; spawns 8-lane Greybox reinforced monolith towers whose slabs shatter visually.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Janitor = require(ReplicatedStorage.Packages.Janitor)
+local ActiveProfile = require(ReplicatedStorage.Shared.Profiles.ActiveProfile)
+local GameTypes = require(ReplicatedStorage.Shared.Types.GameTypes)
+local NetworkSchema = require(ReplicatedStorage.Shared.Types.NetworkSchema)
+local TowerBreakerKinematics = require(ReplicatedStorage.Shared.MathCore.TowerBreakerKinematics)
+local BotController = require(ReplicatedStorage.Shared.MathCore.BotController)
+local VerdictEngine = require(ReplicatedStorage.Shared.MathCore.VerdictEngine)
+
+export type BreakerLaneState = {
+	roster: GameTypes.LaneRosterEntry,
+	breaker: TowerBreakerKinematics.TowerBreakerState,
+	breakerCfg: TowerBreakerKinematics.TowerBreakerConfig,
+	bot: BotController.BotState?,
+	botConfig: BotController.BotConfig?,
+	rankedValid: boolean,
+	rigPart: BasePart?,
+	towerPart: BasePart?,
+}
+
+local LANE_SPACING_STUDS = 7.5
+local INITIAL_TOWER_HEIGHT = 36.0
+
+local TowerBreakerServer = {}
+TowerBreakerServer.__index = TowerBreakerServer
+
+export type TowerBreakerServerInstance = typeof(setmetatable(
+	{} :: {
+		EventId: string,
+		DisplayName: string,
+		ScoreUnit: string,
+		ScoreDirection: GameTypes.ScoreDirection,
+		_janitor: any,
+		_arenaFolder: Folder?,
+		_lanes: { BreakerLaneState },
+		_baseCfg: TowerBreakerKinematics.TowerBreakerConfig,
+		_verdictRule: VerdictEngine.EventVerdictRule,
+		_eventDurationSec: number,
+		_worldRecord: number,
+		_timeoutLocked: boolean,
+		_onHumanOverdrive: ((userId: number) -> ())?,
+		_onHumanFinish: ((userId: number, scoreValue: number) -> ())?,
+	},
+	TowerBreakerServer
+))
+
+local function findEv02Spec()
+	for _, ev in ipairs(ActiveProfile.stagesOrEvents) do
+		if ev.id == "ev02_tower_breaker" then
+			return ev
+		end
+	end
+	error("[TowerBreakerServer] Missing ev02_tower_breaker in ActiveProfile")
+end
+
+local function laneX(laneIndex: number): number
+	return (laneIndex - 4.5) * LANE_SPACING_STUDS
+end
+
+function TowerBreakerServer.new(): TowerBreakerServerInstance
+	local ev02 = findEv02Spec()
+	local p = ev02.parameters
+
+	local baseCfg: TowerBreakerKinematics.TowerBreakerConfig = {
+		totalSlabs = p.totalSlabs :: number,
+		energyPerSlab = p.energyPerSlab :: number,
+		hitEnergyAlternating = p.hitEnergyAlternating :: number,
+		hitEnergySimultaneous = p.hitEnergySimultaneous :: number,
+		hitEnergySingle = p.hitEnergySingle :: number,
+		minAlternatingSeparationMs = ActiveProfile.controlsAndFeel.minAlternatingSeparationMs,
+		powerSmashGaugeMax = p.powerSmashGaugeMax :: number,
+		powerSmashBonusEnergy = p.powerSmashBonusEnergy :: number,
+		casualPowerMult = 1.0,
+	}
+
+	local verdictRule: VerdictEngine.EventVerdictRule = {
+		scoreDirection = ev02.scoreDirection :: GameTypes.ScoreDirection,
+		defaultWorldRecord = ev02.defaultWorldRecord,
+		qualifyingByDifficulty = ev02.qualifyingByDifficulty,
+		qualifyingMediumByLevel = ev02.qualifyingMediumByLevel,
+	}
+
+	return setmetatable({
+		EventId = ev02.id,
+		DisplayName = ev02.displayName,
+		ScoreUnit = ev02.scoreUnit,
+		ScoreDirection = ev02.scoreDirection :: GameTypes.ScoreDirection,
+		_janitor = Janitor.new(),
+		_arenaFolder = nil :: Folder?,
+		_lanes = {} :: { BreakerLaneState },
+		_baseCfg = baseCfg,
+		_verdictRule = verdictRule,
+		_eventDurationSec = ev02.durationSec,
+		_worldRecord = ev02.defaultWorldRecord,
+		_timeoutLocked = false,
+		_onHumanOverdrive = nil :: ((userId: number) -> ())?,
+		_onHumanFinish = nil :: ((userId: number, scoreValue: number) -> ())?,
+	}, TowerBreakerServer)
+end
+
+function TowerBreakerServer.SetTelemetryCallbacks(
+	self: TowerBreakerServerInstance,
+	onHumanOverdrive: ((userId: number) -> ())?,
+	onHumanFinish: ((userId: number, scoreValue: number) -> ())?
+)
+	self._onHumanOverdrive = onHumanOverdrive
+	self._onHumanFinish = onHumanFinish
+end
+
+function TowerBreakerServer.LockUnfinishedOnTimeout(self: TowerBreakerServerInstance)
+	self._timeoutLocked = true
+	for _, lane in pairs(self._lanes) do
+		TowerBreakerKinematics.LockOnTimeout(lane.breaker)
+	end
+end
+
+function TowerBreakerServer._spawnGreyboxArena(self: TowerBreakerServerInstance)
+	local arena = Instance.new("Folder")
+	arena.Name = "ActiveArena"
+	arena.Parent = workspace
+	self._janitor:Add(arena, "Destroy")
+	self._arenaFolder = arena
+
+	local platform = Instance.new("Part")
+	platform.Name = "TowerArenaDeck"
+	platform.Anchored = true
+	platform.CanCollide = true
+	platform.Material = Enum.Material.SmoothPlastic
+	platform.Color = Color3.fromRGB(36, 44, 62)
+	platform.Size = Vector3.new(76, 2, 40)
+	platform.CFrame = CFrame.new(0, -1, 8)
+	platform.Parent = arena
+end
+
+function TowerBreakerServer.Prepare(
+	self: TowerBreakerServerInstance,
+	matchConfig: GameTypes.MatchConfig,
+	laneRoster: { GameTypes.LaneRosterEntry }
+)
+	self:Cleanup()
+	self._timeoutLocked = false
+	self._lanes = {}
+
+	local isRanked = (matchConfig.modeId == "RANKED_TIMETRIAL")
+	self:_spawnGreyboxArena()
+	local arena = self._arenaFolder :: Folder
+
+	for _, entry in ipairs(laneRoster) do
+		local laneCfg = table.clone(self._baseCfg)
+		if
+			not isRanked
+			and (
+				entry.archetypeId == "archetype_heavy_titan"
+				or entry.archetypeId == "archetype_martial_power"
+			)
+		then
+			local bonus = (findEv02Spec().parameters.casualPowerArchetypeBonusPct :: number?) or 12
+			laneCfg.casualPowerMult = 1 + bonus / 100
+		else
+			laneCfg.casualPowerMult = 1.0
+		end
+
+		local botState: BotController.BotState? = nil
+		local botCfg: BotController.BotConfig? = nil
+		if entry.isBot then
+			local tierName = entry.botSkillTier or "pro"
+			local tier = ActiveProfile.aiBotController.botSkillTiers[tierName]
+				or ActiveProfile.aiBotController.botSkillTiers.pro
+			botState = BotController.NewState(0, 0x334455 + entry.laneIndex * 8191)
+			botCfg = {
+				rubberBandProportionalGainKp = ActiveProfile.aiBotController.rubberBandProportionalGainKp,
+				velocitySmoothingTauSec = ActiveProfile.aiBotController.velocitySmoothingTauSec,
+				minSpeedFloorNorm = ActiveProfile.aiBotController.minSpeedFloorNorm,
+				skillTier = tier,
+				enableRubberBand = false,
+			}
+		end
+
+		local lx = laneX(entry.laneIndex)
+		local rig = Instance.new("Part")
+		rig.Name = string.format("LaneRunner_%d", entry.laneIndex)
+		rig.Anchored = true
+		rig.CanCollide = false
+		rig.Material = Enum.Material.SmoothPlastic
+		rig.Color = if entry.isBot
+			then Color3.fromRGB(160, 175, 195)
+			else Color3.fromRGB(255, 107, 0)
+		rig.Size = Vector3.new(2.4, 6.2, 2.0)
+		rig.CFrame = CFrame.new(lx, 3.1, 0)
+		rig:SetAttribute("LaneIndex", entry.laneIndex)
+		rig:SetAttribute("IsBot", entry.isBot)
+		rig:SetAttribute("DisplayName", entry.displayName)
+		rig.Parent = arena
+
+		-- Greybox reinforced monolith tower (drops vertically as slabs shatter)
+		local tower = Instance.new("Part")
+		tower.Name = string.format("MonolithTower_%d", entry.laneIndex)
+		tower.Anchored = true
+		tower.CanCollide = false
+		tower.Material = Enum.Material.Concrete
+		tower.Color = if entry.isBot
+			then Color3.fromRGB(110, 120, 138)
+			else Color3.fromRGB(255, 46, 76)
+		tower.Size = Vector3.new(5.2, INITIAL_TOWER_HEIGHT, 5.2)
+		tower.CFrame = CFrame.new(lx, INITIAL_TOWER_HEIGHT * 0.5, 6.0)
+		tower.Parent = arena
+
+		self._lanes[entry.laneIndex] = {
+			roster = entry,
+			breaker = TowerBreakerKinematics.NewState(laneCfg),
+			breakerCfg = laneCfg,
+			bot = botState,
+			botConfig = botCfg,
+			rankedValid = true,
+			rigPart = rig,
+			towerPart = tower,
+		}
+	end
+end
+
+function TowerBreakerServer._applyPulseToLane(
+	self: TowerBreakerServerInstance,
+	lane: BreakerLaneState,
+	actionMask: GameTypes.ActionMask,
+	effectiveMult: number
+)
+	local outcome = TowerBreakerKinematics.ApplyInputPulse(
+		lane.breaker,
+		actionMask,
+		lane.breakerCfg,
+		effectiveMult
+	)
+	if not lane.roster.isBot or lane.roster.laneIndex == 1 then
+		if outcome.triggeredOverdrive then
+			print(
+				string.format(
+					"[TowerBreaker] Lane %d (%s) OVERDRIVE_50PCT_SLABS @ %.2fs",
+					lane.roster.laneIndex,
+					lane.roster.displayName,
+					lane.breaker.elapsedSec
+				)
+			)
+			if not lane.roster.isBot and lane.roster.userId and self._onHumanOverdrive then
+				self._onHumanOverdrive(lane.roster.userId)
+			end
+		end
+		if outcome.crossedFinish then
+			local finishSec = lane.breaker.finishTimeSec or lane.breaker.elapsedSec
+			print(
+				string.format(
+					"[TowerBreaker] Lane %d (%s) MONOLITH_SHATTERED @ %.2fs",
+					lane.roster.laneIndex,
+					lane.roster.displayName,
+					finishSec
+				)
+			)
+			if not lane.roster.isBot and lane.roster.userId and self._onHumanFinish then
+				self._onHumanFinish(lane.roster.userId, finishSec)
+			end
+		end
+	end
+end
+
+function TowerBreakerServer.OnInputPulse(
+	self: TowerBreakerServerInstance,
+	pulse: GameTypes.InputPulse
+)
+	local lane = self._lanes[pulse.laneIndex]
+	if self._timeoutLocked or not lane or lane.roster.isBot or lane.breaker.finished then
+		return
+	end
+	if pulse.effectiveMult < 0.99 then
+		lane.rankedValid = false
+	end
+	self:_applyPulseToLane(lane, pulse.actionMask, pulse.effectiveMult)
+end
+
+function TowerBreakerServer.Step(
+	self: TowerBreakerServerInstance,
+	dt: number,
+	elapsedSec: number
+): boolean
+	if self._timeoutLocked then
+		return true
+	end
+	if elapsedSec >= self._eventDurationSec then
+		self:LockUnfinishedOnTimeout()
+		return true
+	end
+
+	local allFinished = true
+	for _, lane in pairs(self._lanes) do
+		TowerBreakerKinematics.Step(lane.breaker, dt)
+
+		if lane.roster.isBot and lane.bot and lane.botConfig and not lane.breaker.finished then
+			if lane.breaker.powerSmashReady then
+				self:_applyPulseToLane(lane, GameTypes.ACTION_CENTER, 1.0)
+			else
+				local botPulse = BotController.StepSkillPulse(lane.bot, dt, lane.botConfig)
+				if botPulse ~= GameTypes.ACTION_NONE then
+					self:_applyPulseToLane(lane, botPulse, 1.0)
+				end
+			end
+		end
+
+		if lane.towerPart then
+			local fracLeft = lane.breaker.slabsRemaining / math.max(1, lane.breakerCfg.totalSlabs)
+			local h = math.max(0.4, INITIAL_TOWER_HEIGHT * fracLeft)
+			local lx = laneX(lane.roster.laneIndex)
+			lane.towerPart.Size = Vector3.new(5.2, h, 5.2)
+			lane.towerPart.CFrame = CFrame.new(lx, h * 0.5, 6.0)
+			lane.towerPart.Transparency = if lane.breaker.finished then 0.85 else 0
+		end
+
+		if not lane.breaker.finished then
+			allFinished = false
+		end
+	end
+
+	return allFinished
+end
+
+function TowerBreakerServer.GetHumanProgressMap(
+	self: TowerBreakerServerInstance
+): { [number]: number }
+	local out: { [number]: number } = {}
+	for _, lane in pairs(self._lanes) do
+		if not lane.roster.isBot and lane.roster.userId then
+			out[lane.roster.userId] = math.clamp(lane.breaker.progressNorm, 0, 1)
+		end
+	end
+	return out
+end
+
+function TowerBreakerServer.GetSnapshot(
+	self: TowerBreakerServerInstance,
+	elapsedSec: number
+): GameTypes.RaceSnapshot
+	local lanesOut: { GameTypes.LaneSnapshot } = table.create(GameTypes.MAX_LANES)
+	local smashGaugeNorm = 0
+	for i = 1, GameTypes.MAX_LANES do
+		local lane = self._lanes[i]
+		if lane then
+			if not lane.roster.isBot then
+				smashGaugeNorm = math.clamp(
+					lane.breaker.powerSmashCharge / math.max(1, lane.breakerCfg.powerSmashGaugeMax),
+					0,
+					1
+				)
+			end
+			lanesOut[i] = {
+				laneIndex = i,
+				posNorm = math.clamp(lane.breaker.progressNorm, 0, 1),
+				speedNorm = smashGaugeNorm,
+				isOverdrive = lane.breaker.powerSmashReady,
+				isFinished = lane.breaker.finished,
+			}
+		else
+			lanesOut[i] = {
+				laneIndex = i,
+				posNorm = 0,
+				speedNorm = 0,
+				isOverdrive = false,
+				isFinished = false,
+			}
+		end
+	end
+
+	return {
+		serverTickMs = math.floor(elapsedSec * 1000),
+		maglevPosNorm = smashGaugeNorm,
+		overdriveBitmask = 0,
+		finishedBitmask = 0,
+		reservedFlags = 2, -- Event 02 flag
+		lanes = lanesOut,
+	}
+end
+
+function TowerBreakerServer.WriteSnapshot(
+	self: TowerBreakerServerInstance,
+	elapsedSec: number,
+	outBuf: buffer
+): buffer
+	return NetworkSchema.PackRaceSnapshot(self:GetSnapshot(elapsedSec), outBuf)
+end
+
+function TowerBreakerServer.EvaluateVerdicts(
+	self: TowerBreakerServerInstance,
+	difficulty: GameTypes.DifficultyTier,
+	levelIndex: number
+): { GameTypes.LaneVerdict }
+	local verdicts: { GameTypes.LaneVerdict } = {}
+	for i = 1, GameTypes.MAX_LANES do
+		local lane = self._lanes[i]
+		if lane then
+			local finishTime = lane.breaker.finishTimeSec or self._eventDurationSec
+			local roundedTime = math.floor(finishTime * 100 + 0.5) / 100
+			local eval = VerdictEngine.Evaluate(
+				roundedTime,
+				self._verdictRule,
+				difficulty,
+				levelIndex,
+				self._worldRecord,
+				lane.rankedValid
+			)
+			if eval.verdict == "NEW_WORLD_RECORD" and not lane.roster.isBot then
+				self._worldRecord = roundedTime
+			end
+			table.insert(verdicts, {
+				laneIndex = i,
+				userId = lane.roster.userId,
+				scoreValue = roundedTime,
+				qualifyingThreshold = eval.qualifyingThreshold,
+				worldRecord = eval.worldRecord,
+				verdict = eval.verdict,
+				nearMissDelta = eval.nearMissDelta,
+				rankedValid = lane.rankedValid,
+				ghostBuffer = nil,
+			})
+		end
+	end
+	table.sort(verdicts, function(a, b)
+		return a.scoreValue < b.scoreValue
+	end)
+	return verdicts
+end
+
+function TowerBreakerServer.Cleanup(self: TowerBreakerServerInstance)
+	self._janitor:Cleanup()
+	self._arenaFolder = nil
+	self._lanes = {}
+end
+
+return TowerBreakerServer

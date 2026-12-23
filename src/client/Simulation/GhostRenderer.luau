@@ -118,11 +118,11 @@ function GhostRenderer.SetGhostPayload(
 
 	self._enabled = true
 	self._pbBuf = if type(payload.pbGhostBuf) == "buffer"
-			and buffer.len(payload.pbGhostBuf) == GhostCodec.GHOST_BYTES
+			and GhostCodec.IsSupportedByteLength(buffer.len(payload.pbGhostBuf))
 		then payload.pbGhostBuf
 		else nil
 	self._serverBuf = if type(payload.serverBestBuf) == "buffer"
-			and buffer.len(payload.serverBestBuf) == GhostCodec.GHOST_BYTES
+			and GhostCodec.IsSupportedByteLength(buffer.len(payload.serverBestBuf))
 		then payload.serverBestBuf
 		else nil
 

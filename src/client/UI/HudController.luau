@@ -30,8 +30,10 @@ export type HudControllerInstance = typeof(setmetatable(
 		_vfxButton: TextButton?,
 		_leftPad: TextButton?,
 		_rightPad: TextButton?,
+		_centerPad: TextButton?,
 		_leftStroke: UIStroke?,
 		_rightStroke: UIStroke?,
+		_activeEventId: string,
 	},
 	HudController
 ))
@@ -49,8 +51,10 @@ function HudController.new(): HudControllerInstance
 		_vfxButton = nil :: TextButton?,
 		_leftPad = nil :: TextButton?,
 		_rightPad = nil :: TextButton?,
+		_centerPad = nil :: TextButton?,
 		_leftStroke = nil :: UIStroke?,
 		_rightStroke = nil :: UIStroke?,
+		_activeEventId = "slice_01_turbo_sprint",
 	}, HudController)
 end
 
@@ -247,8 +251,22 @@ function HudController.Init(
 		UDim2.new(1, -16, 1, -16),
 		gui
 	)
+	local centerPad, centerStroke = makeThumbPad(
+		"CenterTimingPad",
+		"ACTION\n[SPACE]",
+		Vector2.new(1, 1),
+		UDim2.new(1, -16, 1, -168),
+		gui
+	)
+	centerPad.Size = UDim2.fromOffset(136, 92)
+	centerPad.BackgroundColor3 = Color3.fromRGB(255, 208, 0)
+	centerPad.TextColor3 = COLOR_DARK_BG
+	centerPad.Visible = false
+	centerStroke.Color = Color3.fromRGB(255, 255, 255)
+
 	self._leftPad = leftPad
 	self._rightPad = rightPad
+	self._centerPad = centerPad
 	self._leftStroke = leftStroke
 	self._rightStroke = rightStroke
 
@@ -264,6 +282,21 @@ function HudController.Init(
 		leftStroke.Color = COLOR_GOLD
 		onThumbPulse(GameTypes.ACTION_RIGHT)
 	end))
+
+	self._janitor:Add(centerPad.MouseButton1Down:Connect(function()
+		onThumbPulse(GameTypes.ACTION_CENTER)
+	end))
+end
+
+function HudController.SetEventId(self: HudControllerInstance, eventId: string)
+	self._activeEventId = eventId
+	if self._centerPad then
+		if eventId == "ev01_aero_glider" then
+			self._centerPad.Text = "LIFTOFF!\n[SPACE]"
+		elseif eventId == "ev02_tower_breaker" then
+			self._centerPad.Text = "SMASH!\n[SPACE]"
+		end
+	end
 end
 
 function HudController.SetPhaseBanner(self: HudControllerInstance, text: string, showPads: boolean)
@@ -275,6 +308,13 @@ function HudController.SetPhaseBanner(self: HudControllerInstance, text: string,
 	end
 	if self._rightPad then
 		self._rightPad.Visible = showPads
+	end
+	if self._centerPad then
+		local needsCenter = (
+			self._activeEventId == "ev01_aero_glider"
+			or self._activeEventId == "ev02_tower_breaker"
+		)
+		self._centerPad.Visible = showPads and needsCenter
 	end
 end
 
@@ -304,7 +344,19 @@ function HudController.UpdateTelemetry(
 		self._maglevDot.Position = UDim2.new(math.clamp(maglevNorm, 0, 1), 0, 0.5, 0)
 	end
 	if self._comboLabel then
-		if inOverdrive then
+		if self._activeEventId == "ev01_aero_glider" then
+			local angleDeg = 15 + math.clamp(maglevNorm, 0, 1) * 50
+			local sweet = if math.abs(angleDeg - 42) <= 6 then " [SWEET SPOT!]" else ""
+			self._comboLabel.Text = string.format(
+				"LAUNCH ANGLE: %d°%s — [SPACE] TO GLIDE!",
+				math.floor(angleDeg + 0.5),
+				sweet
+			)
+		elseif self._activeEventId == "ev02_tower_breaker" then
+			local slabsLeft = math.max(0, math.floor((1 - math.clamp(posNorm, 0, 1)) * 24 + 0.5))
+			local smashTxt = if maglevNorm >= 0.99 then " | POWER SMASH READY [SPACE]!" else ""
+			self._comboLabel.Text = string.format("SLABS LEFT: %d / 24%s", slabsLeft, smashTxt)
+		elseif inOverdrive then
 			self._comboLabel.Text =
 				string.format("OVERDRIVE!!  RHYTHM x%d", math.floor(comboStacks))
 		elseif comboStacks >= 2 then

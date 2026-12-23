@@ -68,4 +68,4 @@ ghostService:Start()
 tournamentService:Start()
 matchService:Start()
 
-print("[ServerBootstrap] Hyper Stride: Apex Games Server Online (Phase 3B Modes & Retention)")
+print("[ServerBootstrap] Hyper Stride: Apex Games Server Online (Phase 3C Multi-Event MVP)")

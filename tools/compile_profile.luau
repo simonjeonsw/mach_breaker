@@ -261,6 +261,10 @@ export type ActiveProfileType = {
 		rewardWhitelists: { string },
 	},
 	finishExplosions: { FinishExplosionSpec },
+	ghostConfig: {
+		ghostMaxDurationSec: number,
+		ghostSampleHz: number,
+	},
 	meta: {
 		displayName: string,
 		genre: string,
@@ -310,6 +314,7 @@ export type ActiveProfileType = {
 		championCoins: number,
 		championMedals: number,
 		cheerPredictionBonusCoins: number,
+		eventRotation: { string },
 		rounds: { number },
 	},
 }

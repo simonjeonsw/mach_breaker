@@ -1,18 +1,26 @@
 --!strict
--- Pure 300-Byte Compressed Ghost Replay Binary Codec & Linear Interpolator
--- 10 Hz sampling up to 15.0s = 150 samples x u16 progressNorm = 300 bytes exact binary buffer.
+-- Pure Full-Duration Compressed Ghost Replay Binary Codec & Linear Interpolator
+-- Parameterized from ActiveProfile.ghostConfig (default 10 Hz x 25.0s = 250 samples = 500 bytes).
+-- Backward-compatible decoding for legacy 300-byte (150-sample) Ghost buffers.
 -- Zero Roblox Instance dependencies; 100% testable headlessly in Lune.
 
-local SAMPLE_HZ = 10
+-- selene: allow(incorrect_standard_library_use)
+local ActiveProfile = require("../Profiles/ActiveProfile")
+
+local SAMPLE_HZ = ActiveProfile.ghostConfig.ghostSampleHz
+local MAX_DURATION_SEC = ActiveProfile.ghostConfig.ghostMaxDurationSec
 local SAMPLE_DT_SEC = 1 / SAMPLE_HZ
-local MAX_SAMPLES = 150
-local GHOST_BYTES = MAX_SAMPLES * 2 -- 300 bytes exact
+local MAX_SAMPLES = math.floor(SAMPLE_HZ * MAX_DURATION_SEC + 0.5) -- 250 samples
+local GHOST_BYTES = MAX_SAMPLES * 2 -- 500 bytes exact
+local LEGACY_GHOST_BYTES = 300 -- Backward-compatible 150-sample v1 buffer
 
 local GhostCodec = {
 	SAMPLE_HZ = SAMPLE_HZ,
+	MAX_DURATION_SEC = MAX_DURATION_SEC,
 	SAMPLE_DT_SEC = SAMPLE_DT_SEC,
 	MAX_SAMPLES = MAX_SAMPLES,
 	GHOST_BYTES = GHOST_BYTES,
+	LEGACY_GHOST_BYTES = LEGACY_GHOST_BYTES,
 }
 
 local function clamp01(x: number): number
@@ -27,12 +35,18 @@ local function clamp01(x: number): number
 	return x
 end
 
-function GhostCodec.Encode(samples: { number }): buffer
-	local buf = buffer.create(GHOST_BYTES)
+function GhostCodec.IsSupportedByteLength(byteLen: number): boolean
+	return byteLen == GHOST_BYTES or byteLen == LEGACY_GHOST_BYTES
+end
+
+function GhostCodec.Encode(samples: { number }, overrideSampleCount: number?): buffer
+	local sampleCount = overrideSampleCount or MAX_SAMPLES
+	local byteLen = sampleCount * 2
+	local buf = buffer.create(byteLen)
 	local count = #samples
 	local lastVal = if count > 0 then clamp01(samples[count]) else 0
 
-	for i = 1, MAX_SAMPLES do
+	for i = 1, sampleCount do
 		local rawVal = if i <= count then clamp01(samples[i]) else lastVal
 		local q16 = math.floor(rawVal * 65535 + 0.5)
 		buffer.writeu16(buf, (i - 1) * 2, q16)
@@ -42,26 +56,41 @@ function GhostCodec.Encode(samples: { number }): buffer
 end
 
 function GhostCodec.Decode(buf: buffer): { number }
-	assert(buffer.len(buf) == GHOST_BYTES, "Ghost buffer must be exactly 300 bytes")
-	local out: { number } = table.create(MAX_SAMPLES)
-	for i = 1, MAX_SAMPLES do
+	local byteLen = buffer.len(buf)
+	assert(
+		GhostCodec.IsSupportedByteLength(byteLen),
+		string.format(
+			"Ghost buffer must be %d bytes (or legacy %d bytes), got %d",
+			GHOST_BYTES,
+			LEGACY_GHOST_BYTES,
+			byteLen
+		)
+	)
+	local sampleCount = byteLen // 2
+	local out: { number } = table.create(sampleCount)
+	for i = 1, sampleCount do
 		out[i] = buffer.readu16(buf, (i - 1) * 2) / 65535
 	end
 	return out
 end
 
 -- Evaluates smooth linear-interpolated progressNorm in [0, 1] for any elapsedSec >= 0.
--- Sample index 1 corresponds to t = 0.0s, index 2 -> t = 0.1s, ..., index 150 -> t = 14.9s.
+-- Supports both 500-byte (25s) and legacy 300-byte (15s) ghost buffers transparently.
 function GhostCodec.EvaluateAt(buf: buffer, elapsedSec: number): number
-	assert(buffer.len(buf) == GHOST_BYTES, "Ghost buffer must be exactly 300 bytes")
+	local byteLen = buffer.len(buf)
+	assert(
+		GhostCodec.IsSupportedByteLength(byteLen),
+		string.format("Unsupported ghost buffer byte length: %d", byteLen)
+	)
+	local sampleCount = byteLen // 2
 	if elapsedSec ~= elapsedSec or elapsedSec <= 0 then
 		return buffer.readu16(buf, 0) / 65535
 	end
 
-	local floatIdx = elapsedSec * SAMPLE_HZ -- 0-based sample position
+	local floatIdx = elapsedSec * SAMPLE_HZ
 	local idx0 = math.floor(floatIdx)
-	if idx0 >= MAX_SAMPLES - 1 then
-		return buffer.readu16(buf, (MAX_SAMPLES - 1) * 2) / 65535
+	if idx0 >= sampleCount - 1 then
+		return buffer.readu16(buf, (sampleCount - 1) * 2) / 65535
 	end
 
 	local alpha = floatIdx - idx0
@@ -70,22 +99,30 @@ function GhostCodec.EvaluateAt(buf: buffer, elapsedSec: number): number
 	return v0 + (v1 - v0) * alpha
 end
 
--- ASCII hex serialization for 100% DataStore / ProfileStore JSON-safe persistence (600 ASCII chars)
+-- ASCII hex serialization for 100% DataStore / ProfileStore JSON-safe persistence
 function GhostCodec.EncodeToHex(buf: buffer): string
-	assert(buffer.len(buf) == GHOST_BYTES, "Ghost buffer must be exactly 300 bytes")
-	local parts: { string } = table.create(GHOST_BYTES)
-	for i = 0, GHOST_BYTES - 1 do
+	local byteLen = buffer.len(buf)
+	assert(
+		GhostCodec.IsSupportedByteLength(byteLen),
+		string.format("Unsupported ghost buffer byte length: %d", byteLen)
+	)
+	local parts: { string } = table.create(byteLen)
+	for i = 0, byteLen - 1 do
 		parts[i + 1] = string.format("%02x", buffer.readu8(buf, i))
 	end
 	return table.concat(parts)
 end
 
 function GhostCodec.DecodeFromHex(hexStr: string): buffer?
-	if type(hexStr) ~= "string" or #hexStr ~= GHOST_BYTES * 2 then
+	if type(hexStr) ~= "string" then
 		return nil
 	end
-	local buf = buffer.create(GHOST_BYTES)
-	for i = 0, GHOST_BYTES - 1 do
+	local byteLen = #hexStr // 2
+	if #hexStr % 2 ~= 0 or not GhostCodec.IsSupportedByteLength(byteLen) then
+		return nil
+	end
+	local buf = buffer.create(byteLen)
+	for i = 0, byteLen - 1 do
 		local byteHex = string.sub(hexStr, i * 2 + 1, i * 2 + 2)
 		local byteVal = tonumber(byteHex, 16)
 		if byteVal == nil then

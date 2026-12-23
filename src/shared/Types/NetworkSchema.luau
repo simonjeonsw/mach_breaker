@@ -20,6 +20,7 @@ local NetworkSchema = {
 		ActionCommit = "Rem_ActionCommit",
 		PurchaseRequest = "Rem_PurchaseRequest",
 		ModeSelect = "Rem_ModeSelect",
+		EventSelect = "Rem_EventSelect",
 		CheerPick = "Rem_CheerPick",
 		QuestClaim = "Rem_QuestClaim",
 		StateSync = "Rem_StateSync",

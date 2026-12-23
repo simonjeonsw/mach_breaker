@@ -21,6 +21,7 @@ export type CameraDirectorInstance = typeof(setmetatable(
 		_spectating: boolean,
 		_spectatorLanes: { number },
 		_spectatorCursor: number,
+		_eventId: string,
 	},
 	CameraDirector
 ))
@@ -44,7 +45,12 @@ function CameraDirector.new(): CameraDirectorInstance
 		_spectating = false,
 		_spectatorLanes = { 1, 2 },
 		_spectatorCursor = 1,
+		_eventId = "slice_01_turbo_sprint",
 	}, CameraDirector)
+end
+
+function CameraDirector.SetEventId(self: CameraDirectorInstance, eventId: string)
+	self._eventId = eventId
 end
 
 function CameraDirector.SetSpectatorMode(
@@ -122,9 +128,19 @@ function CameraDirector.Step(
 	self._currentFov += (targetFov - self._currentFov) * fovAlpha
 	camera.FieldOfView = self._currentFov
 
-	-- Neo-Arcade angled chase-side framing showing both player lane and parallel Maglev Express
-	local camOffset = Vector3.new(12, 8.5, -16)
-	local lookAhead = runnerWorldPos + Vector3.new(-3.5, 1.5, 18)
+	-- Event-adaptive Neo-Arcade camera framing
+	local camOffset: Vector3
+	local lookAhead: Vector3
+	if self._eventId == "ev01_aero_glider" then
+		camOffset = Vector3.new(16, 12, -24)
+		lookAhead = runnerWorldPos + Vector3.new(0, -2, 32)
+	elseif self._eventId == "ev02_tower_breaker" then
+		camOffset = Vector3.new(10, 6.5, -15)
+		lookAhead = runnerWorldPos + Vector3.new(0, 10, 6)
+	else
+		camOffset = Vector3.new(12, 8.5, -16)
+		lookAhead = runnerWorldPos + Vector3.new(-3.5, 1.5, 18)
+	end
 	local targetCf = CFrame.lookAt(runnerWorldPos + camOffset, lookAhead)
 	camera.CFrame = camera.CFrame:Lerp(targetCf, 1 - math.exp(-dt * 12))
 end

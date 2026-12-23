@@ -310,24 +310,42 @@
       "id": "ev01_aero_glider",
       "romEventId": 1,
       "displayName": "Aero Glider Launch",
-      "enabledInVerticalSlice": false,
+      "enabledInVerticalSlice": true,
       "daySlot": 2,
       "scoreUnit": "m",
       "scoreDirection": "higher_is_better",
-      "durationSec": 30,
+      "durationSec": 20,
       "defaultWorldRecord": 600.0,
       "qualifyingMediumByLevel": [410.0, 420.0, 430.0, 440.0, 490.0, 500.0, 510.0, 510.0],
       "parameters": {
+        "runwayDurationSec": 7.0,
+        "runwayLengthStuds": 160.0,
+        "canyonMaxMeters": 680.0,
+        "canyonLengthStuds": 680.0,
         "quadDragRatePerSec": 3.7491,
+        "linearDragPerSec": 0.02,
         "impulseAlternating": 0.07619,
-        "usesParabolicResponseCurve": true
+        "impulseSimultaneous": 0.01905,
+        "impulseSingle": 0.00952,
+        "parabolicCurveK": -96,
+        "usesParabolicResponseCurve": true,
+        "angleMinDeg": 15.0,
+        "angleMaxDeg": 65.0,
+        "optimalAngleDeg": 42.0,
+        "optimalToleranceDeg": 8.5,
+        "angleSweepFreqHz": 0.85,
+        "baseGlideMeters": 140.0,
+        "glideSpanMeters": 475.0,
+        "referenceCurvePeak": 0.625,
+        "glideDurationSec": 6.5,
+        "aeroCasualLiftBonusPct": 8
       }
     },
     {
       "id": "ev02_tower_breaker",
       "romEventId": 2,
       "displayName": "Tower Breaker",
-      "enabledInVerticalSlice": false,
+      "enabledInVerticalSlice": true,
       "daySlot": 2,
       "scoreUnit": "sec",
       "scoreDirection": "lower_is_better",
@@ -336,7 +354,16 @@
       "qualifyingMediumByLevel": [19.8, 18.8, 17.5, 15.8, 14.8, 14.0, 13.5, 13.5],
       "parameters": {
         "quadDragRatePerSec": 0.0,
-        "uncappedCumulativeMashMode": true
+        "linearDragPerSec": 0.0,
+        "uncappedCumulativeMashMode": true,
+        "totalSlabs": 24,
+        "energyPerSlab": 8.5,
+        "hitEnergyAlternating": 1.0,
+        "hitEnergySimultaneous": 0.25,
+        "hitEnergySingle": 0.125,
+        "powerSmashGaugeMax": 30,
+        "powerSmashBonusEnergy": 12.0,
+        "casualPowerArchetypeBonusPct": 12
       }
     },
     {
@@ -606,8 +633,13 @@
       }
     ]
   },
+  "ghostConfig": {
+    "ghostSampleHz": 10,
+    "ghostMaxDurationSec": 25
+  },
   "tournamentConfig": {
     "rounds": [8, 4, 2],
+    "eventRotation": ["slice_01_turbo_sprint", "ev01_aero_glider", "ev02_tower_breaker"],
     "advanceBonusCoins": 45,
     "championCoins": 250,
     "championMedals": 5,
@@ -643,6 +675,7 @@
       "PurchaseRequest": 2,
       "TradeOffer": 2,
       "ModeSelect": 3,
+      "EventSelect": 3,
       "CheerPick": 2,
       "QuestClaim": 3
     },

@@ -10,6 +10,7 @@ local ActiveProfile = require(ReplicatedStorage.Shared.Profiles.ActiveProfile)
 
 export type ModeAndRetentionCallbacks = {
 	onSelectMode: (modeId: string) -> (),
+	onSelectEvent: (eventId: string) -> (),
 	onClaimQuest: (questId: string) -> (),
 	onCheerPick: (contestantId: string) -> (),
 	onCycleSpectator: (delta: number) -> (),
@@ -29,6 +30,12 @@ local MODE_SPECS = {
 	{ id = "RANKED_TIMETRIAL", label = "RANKED GHOST" },
 }
 
+local EVENT_SPECS = {
+	{ id = "slice_01_turbo_sprint", label = "TURBO SPRINT" },
+	{ id = "ev01_aero_glider", label = "AERO GLIDER" },
+	{ id = "ev02_tower_breaker", label = "TOWER BREAKER" },
+}
+
 local ModeAndRetentionUI = {}
 ModeAndRetentionUI.__index = ModeAndRetentionUI
 
@@ -38,6 +45,9 @@ export type ModeAndRetentionUIInstance = typeof(setmetatable(
 		_gui: ScreenGui?,
 		_modeBar: Frame?,
 		_modeButtons: { [string]: TextButton },
+		_eventBar: Frame?,
+		_eventButtons: { [string]: TextButton },
+		_cupLabel: TextLabel?,
 		_dailyToggleBtn: TextButton?,
 		_dailyDrawer: Frame?,
 		_streakLabel: TextLabel?,
@@ -52,6 +62,7 @@ export type ModeAndRetentionUIInstance = typeof(setmetatable(
 		_lobbyAllowed: boolean,
 		_dailyOpen: boolean,
 		_activeMode: string,
+		_selectedEventId: string,
 		_dailyStreak: number,
 		_dailyQuests: { [string]: { progress: number, claimed: boolean } },
 		_callbacks: ModeAndRetentionCallbacks?,
@@ -65,6 +76,9 @@ function ModeAndRetentionUI.new(): ModeAndRetentionUIInstance
 		_gui = nil :: ScreenGui?,
 		_modeBar = nil :: Frame?,
 		_modeButtons = {} :: { [string]: TextButton },
+		_eventBar = nil :: Frame?,
+		_eventButtons = {} :: { [string]: TextButton },
+		_cupLabel = nil :: TextLabel?,
 		_dailyToggleBtn = nil :: TextButton?,
 		_dailyDrawer = nil :: Frame?,
 		_streakLabel = nil :: TextLabel?,
@@ -79,6 +93,7 @@ function ModeAndRetentionUI.new(): ModeAndRetentionUIInstance
 		_lobbyAllowed = true,
 		_dailyOpen = false,
 		_activeMode = "CASUAL_HEAT",
+		_selectedEventId = "slice_01_turbo_sprint",
 		_dailyStreak = 1,
 		_dailyQuests = {} :: { [string]: { progress: number, claimed: boolean } },
 		_callbacks = nil :: ModeAndRetentionCallbacks?,
@@ -91,6 +106,15 @@ function ModeAndRetentionUI._renderModeButtons(self: ModeAndRetentionUIInstance)
 		btn.TextColor3 = if modeId == self._activeMode
 			then COLOR_DARK
 			else Color3.fromRGB(235, 240, 250)
+	end
+	local isCup = (self._activeMode == "KNOCKOUT_TOURNAMENT")
+	for eventId, btn in pairs(self._eventButtons) do
+		btn.Visible = not isCup
+		btn.BackgroundColor3 = if eventId == self._selectedEventId then COLOR_COBALT else COLOR_CARD
+		btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	end
+	if self._cupLabel then
+		self._cupLabel.Visible = isCup
 	end
 end
 
@@ -254,6 +278,61 @@ function ModeAndRetentionUI.Init(
 			callbacks.onSelectMode(spec.id)
 		end))
 	end
+
+	-- 1B. Lobby Event Selector Pills (Turbo Sprint | Aero Glider | Tower Breaker) or 3-Event Cup Badge
+	local eventBar = Instance.new("Frame")
+	eventBar.Name = "LobbyEventBar"
+	eventBar.AnchorPoint = Vector2.new(0.5, 0)
+	eventBar.Position = UDim2.new(0.5, 0, 0, 112)
+	eventBar.Size = UDim2.fromOffset(396, 32)
+	eventBar.BackgroundColor3 = COLOR_DARK
+	eventBar.BackgroundTransparency = 0.25
+	eventBar.Parent = gui
+	self._eventBar = eventBar
+
+	local ebCorner = Instance.new("UICorner")
+	ebCorner.CornerRadius = UDim.new(0, 8)
+	ebCorner.Parent = eventBar
+
+	local ebLayout = Instance.new("UIListLayout")
+	ebLayout.FillDirection = Enum.FillDirection.Horizontal
+	ebLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	ebLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+	ebLayout.Padding = UDim.new(0, 6)
+	ebLayout.Parent = eventBar
+
+	for _, evSpec in ipairs(EVENT_SPECS) do
+		local eBtn = Instance.new("TextButton")
+		eBtn.Name = "Event_" .. evSpec.id
+		eBtn.Size = UDim2.fromOffset(124, 24)
+		eBtn.Font = Enum.Font.GothamBold
+		eBtn.TextSize = 10
+		eBtn.Text = evSpec.label
+		eBtn.Parent = eventBar
+
+		local ec = Instance.new("UICorner")
+		ec.CornerRadius = UDim.new(0, 6)
+		ec.Parent = eBtn
+
+		self._eventButtons[evSpec.id] = eBtn
+		self._janitor:Add(eBtn.Activated:Connect(function()
+			self._selectedEventId = evSpec.id
+			self:_renderModeButtons()
+			callbacks.onSelectEvent(evSpec.id)
+		end))
+	end
+
+	local cupLabel = Instance.new("TextLabel")
+	cupLabel.Name = "CupRotationBadge"
+	cupLabel.Size = UDim2.new(1, -12, 1, 0)
+	cupLabel.BackgroundTransparency = 1
+	cupLabel.Font = Enum.Font.GothamBlack
+	cupLabel.TextSize = 11
+	cupLabel.TextColor3 = COLOR_GOLD
+	cupLabel.Text = "3-EVENT CUP: R1 SPRINT -> R2 GLIDER -> FINAL BREAKER"
+	cupLabel.Visible = false
+	cupLabel.Parent = eventBar
+	self._cupLabel = cupLabel
 
 	-- 2. Daily Quests & Streak Toggle Button (Left, below Loadout button)
 	local dailyBtn = Instance.new("TextButton")
@@ -464,6 +543,9 @@ function ModeAndRetentionUI.SetLobbyAllowed(self: ModeAndRetentionUIInstance, al
 	if self._modeBar then
 		self._modeBar.Visible = allowed
 	end
+	if self._eventBar then
+		self._eventBar.Visible = allowed
+	end
 	if self._dailyToggleBtn then
 		self._dailyToggleBtn.Visible = allowed
 	end
@@ -472,8 +554,15 @@ function ModeAndRetentionUI.SetLobbyAllowed(self: ModeAndRetentionUIInstance, al
 	end
 end
 
-function ModeAndRetentionUI.SetActiveMode(self: ModeAndRetentionUIInstance, modeId: string)
+function ModeAndRetentionUI.SetActiveMode(
+	self: ModeAndRetentionUIInstance,
+	modeId: string,
+	selectedEventId: string?
+)
 	self._activeMode = modeId
+	if type(selectedEventId) == "string" then
+		self._selectedEventId = selectedEventId
+	end
 	self:_renderModeButtons()
 end
 

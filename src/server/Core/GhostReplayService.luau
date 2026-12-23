@@ -112,51 +112,58 @@ function GhostReplayService.FinalizeLaneGhost(
 	userId: number,
 	displayName: string,
 	eventId: string,
-	finishTimeSec: number,
-	isPersonalBest: boolean
+	scoreValue: number,
+	isPersonalBest: boolean,
+	scoreDirection: string?,
+	isQualified: boolean?
 ): buffer?
 	local samples = self._activeSamplesByUser[userId]
 	if not samples or #samples == 0 then
 		return nil
 	end
 
-	-- Ensure final sample reaches 1.0 if runner finished cleanly
-	if samples[#samples] < 1.0 and #samples < GhostCodec.MAX_SAMPLES then
-		table.insert(samples, 1.0)
-	end
-
 	local buf = GhostCodec.Encode(samples)
 	local hex = GhostCodec.EncodeToHex(buf)
+	local qualified = if isQualified ~= nil then isQualified else isPersonalBest
 
-	if isPersonalBest and self._dataService then
+	if isPersonalBest and qualified and self._dataService then
 		local prof = self._dataService:GetProfileDataByUserId(userId)
 		if prof then
 			prof.pbGhosts[eventId] = hex
 		end
 		print(
 			string.format(
-				"[GhostReplayService] Recorded 300B PB Ghost for %s (event=%s, time=%.2fs, samples=%d)",
+				"[GhostReplayService] Recorded %dB PB Ghost for %s (event=%s, score=%.2f, samples=%d)",
+				buffer.len(buf),
 				displayName,
 				eventId,
-				finishTimeSec,
+				scoreValue,
 				#samples
 			)
 		)
 	end
 
 	local currentBest = self._serverBestByEvent[eventId]
-	if currentBest == nil or finishTimeSec < currentBest.timeSec then
+	local isHigherBetter = (scoreDirection == "higher_is_better")
+	local beatsServerBest = qualified
+		and (
+			currentBest == nil
+			or (isHigherBetter and scoreValue > currentBest.timeSec)
+			or (not isHigherBetter and scoreValue < currentBest.timeSec)
+		)
+
+	if beatsServerBest then
 		self._serverBestByEvent[eventId] = {
 			holderName = displayName,
-			timeSec = finishTimeSec,
+			timeSec = scoreValue,
 			buf = buf,
 		}
 		print(
 			string.format(
-				"[GhostReplayService] New Server #1 Ghost for %s: %s (%.2fs)",
+				"[GhostReplayService] New Server #1 Ghost for %s: %s (%.2f)",
 				eventId,
 				displayName,
-				finishTimeSec
+				scoreValue
 			)
 		)
 
@@ -168,7 +175,7 @@ function GhostReplayService.FinalizeLaneGhost(
 						MemoryStoreService:GetSortedMap("HyperStride_ServerBest_" .. eventId)
 					map:SetAsync("server_best", {
 						holderName = displayName,
-						timeSec = finishTimeSec,
+						timeSec = scoreValue,
 						hex = hex,
 					}, 3600)
 				end)

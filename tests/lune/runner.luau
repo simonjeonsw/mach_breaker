@@ -35,6 +35,10 @@ local TournamentBracket = require("../../src/shared/MathCore/TournamentBracket")
 -- selene: allow(incorrect_standard_library_use)
 local DailyRetention = require("../../src/shared/MathCore/DailyRetention")
 -- selene: allow(incorrect_standard_library_use)
+local AeroGliderKinematics = require("../../src/shared/MathCore/AeroGliderKinematics")
+-- selene: allow(incorrect_standard_library_use)
+local TowerBreakerKinematics = require("../../src/shared/MathCore/TowerBreakerKinematics")
+-- selene: allow(incorrect_standard_library_use)
 local SanityValidator = require("../../src/server/Security/SanityValidator")
 -- selene: allow(incorrect_standard_library_use)
 local AntiMacroDetector = require("../../src/server/Security/AntiMacroDetector")
@@ -813,23 +817,23 @@ table.insert(tests, {
 	end,
 })
 
--- Test 8: GhostCodec 300-Byte Exact Binary Roundtrip, Hex Persistence & Mid-Frame Interpolation
+-- Test 8: GhostCodec 500-Byte (25s) Roundtrip, Backward-Compat 300B Decode & Interpolation
 table.insert(tests, {
-	name = "Test_8_GhostCodec_300B_Roundtrip_Interp",
+	name = "Test_8_GhostCodec_500B_And_300B_Compat",
 	fn = function()
 		local samples: { number } = table.create(GhostCodec.MAX_SAMPLES)
 		for i = 1, GhostCodec.MAX_SAMPLES do
-			samples[i] = math.min(1.0, (i - 1) / 100.0) -- reaches 1.0 at t=10.0s (sample 101)
+			samples[i] = math.min(1.0, (i - 1) / 200.0) -- reaches 1.0 at t=20.0s (sample 201)
 		end
 
 		local buf = GhostCodec.Encode(samples)
-		assert(buffer.len(buf) == 300, "Ghost buffer MUST be exactly 300 bytes")
+		assert(buffer.len(buf) == 500, "Full-duration ghost buffer MUST be exactly 500 bytes")
 
-		-- Hex serialization roundtrip for DataStore/ProfileStore safety
+		-- Hex serialization roundtrip for DataStore/ProfileStore safety (1000 ASCII chars)
 		local hex = GhostCodec.EncodeToHex(buf)
-		assert(#hex == 600, "Hex ghost string must be 600 ASCII chars")
+		assert(#hex == 1000, "Hex ghost string must be 1000 ASCII chars")
 		local restored = GhostCodec.DecodeFromHex(hex)
-		assert(restored ~= nil and buffer.len(restored :: buffer) == 300, "Hex decode failed")
+		assert(restored ~= nil and buffer.len(restored :: buffer) == 500, "Hex decode failed")
 
 		local decoded = GhostCodec.Decode(restored :: buffer)
 		local maxErr = 0.0
@@ -844,16 +848,28 @@ table.insert(tests, {
 			string.format("Ghost roundtrip quantization error %.6f >= 0.0001", maxErr)
 		)
 
-		-- Mid-frame linear interpolation at t = 4.25s (halfway between 0.42 and 0.43 -> 0.425)
-		local midVal = GhostCodec.EvaluateAt(restored :: buffer, 4.25)
-		local midErr = math.abs(midVal - 0.425)
+		-- Mid-frame linear interpolation at t = 18.25s (past legacy 15s cutoff -> 0.9125)
+		local midVal = GhostCodec.EvaluateAt(restored :: buffer, 18.25)
+		local midErr = math.abs(midVal - 0.9125)
 		assert(
 			midErr < 0.0001,
-			string.format("Mid-frame interpolation mismatch: got %.6f vs 0.425", midVal)
+			string.format("Mid-frame interpolation mismatch: got %.6f vs 0.9125", midVal)
 		)
 
+		-- Backward-compatible decode of legacy 300-byte (150-sample) ghost buffer
+		local legacyBuf = GhostCodec.Encode(samples, 150)
+		assert(buffer.len(legacyBuf) == 300, "Legacy 150-sample buffer must be 300 bytes")
+		local legacyHex = GhostCodec.EncodeToHex(legacyBuf)
+		local legacyRestored = GhostCodec.DecodeFromHex(legacyHex)
+		assert(
+			legacyRestored ~= nil and buffer.len(legacyRestored :: buffer) == 300,
+			"Legacy 300B hex decode must remain backward-compatible"
+		)
+		local legacyMid = GhostCodec.EvaluateAt(legacyRestored :: buffer, 10.0)
+		assert(math.abs(legacyMid - 0.5) < 0.0001, "Legacy 300B evaluation failed")
+
 		return string.format(
-			"bytes=%d | hex=%d | maxErr=%.6f (< 0.0001) | interp(4.25s)=%.5f",
+			"bytes=%d(hex=%d) | legacy300B=OK | maxErr=%.6f | interp(18.25s)=%.5f",
 			buffer.len(buf),
 			#hex,
 			maxErr,
@@ -1021,18 +1037,263 @@ table.insert(tests, {
 			"Double-claim rejected"
 		)
 
-		-- 4. Personal Best improvement (+75 bonus) vs non-PB run (0 bonus)
-		local slower = DailyRetention.EvaluatePersonalBest(migrated, "slice_01_turbo_sprint", 13.10)
+		-- 4. Personal Best AFK/DQ guard + improvement (+75 bonus)
+		local freshProfile = ProfileMigration.CreateTemplate()
+		local dqRes = DailyRetention.EvaluatePersonalBest(
+			freshProfile,
+			"slice_01_turbo_sprint",
+			22.64,
+			nil,
+			"DISQUALIFIED",
+			"lower_is_better"
+		)
+		assert(
+			not dqRes.isPersonalBest
+				and dqRes.bonusCoins == 0
+				and freshProfile.personalBests["slice_01_turbo_sprint"] == nil,
+			"DISQUALIFIED/AFK run must NEVER earn PB +75 bonus or store PB"
+		)
+
+		local slower = DailyRetention.EvaluatePersonalBest(
+			migrated,
+			"slice_01_turbo_sprint",
+			13.10,
+			nil,
+			"QUALIFIED",
+			"lower_is_better"
+		)
 		assert(not slower.isPersonalBest and slower.bonusCoins == 0, "Slower run gives 0 PB bonus")
-		local faster = DailyRetention.EvaluatePersonalBest(migrated, "slice_01_turbo_sprint", 11.95)
+		local faster = DailyRetention.EvaluatePersonalBest(
+			migrated,
+			"slice_01_turbo_sprint",
+			11.95,
+			nil,
+			"QUALIFIED",
+			"lower_is_better"
+		)
 		assert(
 			faster.isPersonalBest
 				and faster.bonusCoins == 75
 				and migrated.personalBests["slice_01_turbo_sprint"] == 11.95,
-			"Faster run must trigger PB +75 bonus and update personalBests"
+			"Qualified faster run must trigger PB +75 bonus and update personalBests"
 		)
 
-		return "Migration v1->v2 PASS | Streak(100->150->reset) PASS | Quest(+125/no-dup) & PB(+75) PASS"
+		return "Migration v1->v2 PASS | Streak(100->150->reset) | Quest(+125) | DQ PB blocked & Qualified PB(+75) PASS"
+	end,
+})
+
+-- Test 11: Ev01 AeroGliderKinematics Parabolic Curve, Launch Angle & 45Hz Anti-Macro Guard
+table.insert(tests, {
+	name = "Test_11_Ev01_AeroGlider_Parabolic_Macro",
+	fn = function()
+		local ev01: ActiveProfile.EventStageSpec? = nil
+		for _, ev in ipairs(ActiveProfile.stagesOrEvents) do
+			if ev.id == "ev01_aero_glider" then
+				ev01 = ev
+				break
+			end
+		end
+		assert(ev01 ~= nil, "ev01_aero_glider missing from ActiveProfile")
+		local p = (ev01 :: ActiveProfile.EventStageSpec).parameters
+
+		local cfg: AeroGliderKinematics.AeroGliderConfig = {
+			runwayDurationSec = p.runwayDurationSec :: number,
+			canyonMaxMeters = p.canyonMaxMeters :: number,
+			quadDragRatePerSec = p.quadDragRatePerSec :: number,
+			linearDragPerSec = p.linearDragPerSec :: number,
+			impulseAlternating = p.impulseAlternating :: number,
+			impulseSimultaneous = p.impulseSimultaneous :: number,
+			impulseSingle = p.impulseSingle :: number,
+			minAlternatingSeparationMs = ActiveProfile.controlsAndFeel.minAlternatingSeparationMs,
+			parabolicCurveK = p.parabolicCurveK :: number,
+			angleMinDeg = p.angleMinDeg :: number,
+			angleMaxDeg = p.angleMaxDeg :: number,
+			optimalAngleDeg = p.optimalAngleDeg :: number,
+			optimalToleranceDeg = p.optimalToleranceDeg :: number,
+			playerHitboxGenerosityPct = ActiveProfile.controlsAndFeel.playerHitboxGenerosityPct,
+			angleSweepFreqHz = p.angleSweepFreqHz :: number,
+			baseGlideMeters = p.baseGlideMeters :: number,
+			glideSpanMeters = p.glideSpanMeters :: number,
+			referenceCurvePeak = p.referenceCurvePeak :: number,
+			glideDurationSec = p.glideDurationSec :: number,
+			casualLiftMult = 1.0,
+		}
+
+		local function simGlider(hz: number, launchAngleDeg: number, useAntiMacro: boolean): number
+			local st = AeroGliderKinematics.NewState()
+			local det = AntiMacroDetector.new({
+				slidingWindowSec = ActiveProfile.security.antiMacroSlidingWindowSec,
+				maxInputsPerSec = ActiveProfile.security.antiMacroMaxInputsPerSec,
+				minIntervalStdDevMs = ActiveProfile.security.antiMacroMinIntervalStdDevMs,
+				entropySampleSize = ActiveProfile.security.antiMacroEntropySampleSize,
+				penaltyMult = ActiveProfile.security.antiMacroPenaltyMult,
+				entropyMinCheckHz = 9.0,
+			})
+			local sched =
+				generateAlternatingSchedule(hz, cfg.runwayDurationSec, if hz <= 16 then 12.0 else 0)
+			local cursor = 1
+			local dt = 1 / 60
+			local t = 0
+			while t < cfg.runwayDurationSec - 0.5 do
+				local frameEnd = t + dt
+				while cursor <= #sched and sched[cursor].timeSec <= frameEnd do
+					local mult = 1.0
+					if useAntiMacro then
+						mult = det:EvaluatePulse(1, sched[cursor].timeSec).effectiveMult
+					end
+					AeroGliderKinematics.ApplyInputPulse(st, sched[cursor].mask, cfg, mult)
+					cursor += 1
+				end
+				AeroGliderKinematics.Step(st, dt, cfg, 0)
+				t = frameEnd
+			end
+			AeroGliderKinematics.TriggerLaunch(st, cfg, launchAngleDeg)
+			for _ = 1, 500 do
+				if st.finished then
+					break
+				end
+				AeroGliderKinematics.Step(st, dt, cfg, 0)
+			end
+			return st.targetDistanceMeters
+		end
+
+		local d12Opt = simGlider(12.0, 42.0, true)
+		local d14Opt = simGlider(14.0, 42.0, true)
+		local d12Poor = simGlider(12.0, 15.0, true)
+		local d45Macro = simGlider(45.0, 42.0, true)
+
+		assert(
+			d12Opt >= 410 and d12Opt <= 620,
+			string.format("12Hz optimal glide %.1fm outside [410, 620]m", d12Opt)
+		)
+		assert(
+			d14Opt >= 580 and d14Opt <= 640,
+			string.format("14Hz optimal glide %.1fm outside [580, 640]m", d14Opt)
+		)
+		assert(
+			d12Opt - d12Poor >= 120,
+			string.format("Poor launch angle reduction too small: %.1fm vs %.1fm", d12Opt, d12Poor)
+		)
+		assert(
+			d45Macro < 600.0 and d45Macro < d12Opt - 100,
+			string.format("45Hz macro was NOT penalized properly: %.1fm", d45Macro)
+		)
+
+		return string.format(
+			"12Hz@42deg=%.1fm | 14Hz@42deg=%.1fm | 12Hz@15deg=%.1fm | 45HzMacro=%.1fm (<600m WR)",
+			d12Opt,
+			d14Opt,
+			d12Poor,
+			d45Macro
+		)
+	end,
+})
+
+-- Test 12: Ev02 TowerBreakerKinematics Zero-Drag Mash, Anti-Macro & Post-Timeout DNF Guard
+table.insert(tests, {
+	name = "Test_12_Ev02_TowerBreaker_And_DNF_Guard",
+	fn = function()
+		local ev02: ActiveProfile.EventStageSpec? = nil
+		for _, ev in ipairs(ActiveProfile.stagesOrEvents) do
+			if ev.id == "ev02_tower_breaker" then
+				ev02 = ev
+				break
+			end
+		end
+		assert(ev02 ~= nil, "ev02_tower_breaker missing from ActiveProfile")
+		local p = (ev02 :: ActiveProfile.EventStageSpec).parameters
+
+		local cfg: TowerBreakerKinematics.TowerBreakerConfig = {
+			totalSlabs = p.totalSlabs :: number,
+			energyPerSlab = p.energyPerSlab :: number,
+			hitEnergyAlternating = p.hitEnergyAlternating :: number,
+			hitEnergySimultaneous = p.hitEnergySimultaneous :: number,
+			hitEnergySingle = p.hitEnergySingle :: number,
+			minAlternatingSeparationMs = ActiveProfile.controlsAndFeel.minAlternatingSeparationMs,
+			powerSmashGaugeMax = p.powerSmashGaugeMax :: number,
+			powerSmashBonusEnergy = p.powerSmashBonusEnergy :: number,
+			casualPowerMult = 1.0,
+		}
+
+		local function simBreaker(
+			hz: number,
+			jitterSec: number,
+			usePowerSmash: boolean
+		): (boolean, number)
+			local st = TowerBreakerKinematics.NewState(cfg)
+			local det = AntiMacroDetector.new({
+				slidingWindowSec = ActiveProfile.security.antiMacroSlidingWindowSec,
+				maxInputsPerSec = ActiveProfile.security.antiMacroMaxInputsPerSec,
+				minIntervalStdDevMs = ActiveProfile.security.antiMacroMinIntervalStdDevMs,
+				entropySampleSize = ActiveProfile.security.antiMacroEntropySampleSize,
+				penaltyMult = ActiveProfile.security.antiMacroPenaltyMult,
+				entropyMinCheckHz = 9.0,
+			})
+			local sched = generateAlternatingSchedule(hz, 25.0, jitterSec)
+			local cursor = 1
+			local dt = 1 / 60
+			local t = 0
+			while t < 25.0 and not st.finished do
+				local frameEnd = t + dt
+				while cursor <= #sched and sched[cursor].timeSec <= frameEnd and not st.finished do
+					local mult = det:EvaluatePulse(1, sched[cursor].timeSec).effectiveMult
+					TowerBreakerKinematics.ApplyInputPulse(st, sched[cursor].mask, cfg, mult)
+					if usePowerSmash and st.powerSmashReady then
+						TowerBreakerKinematics.ApplyInputPulse(
+							st,
+							GameTypes.ACTION_CENTER,
+							cfg,
+							1.0
+						)
+					end
+					cursor += 1
+				end
+				TowerBreakerKinematics.Step(st, dt)
+				t = frameEnd
+			end
+			return st.finished, st.finishTimeSec or 25.0
+		end
+
+		local ok12, t12 = simBreaker(12.0, 12.0, true)
+		local ok14, t14 = simBreaker(14.0, 12.0, true)
+		local ok45, t45 = simBreaker(45.0, 0, true)
+		local okBot, tBot = simBreaker(15.5, 0, true)
+
+		assert(
+			ok12 and t12 >= 12.0 and t12 <= 19.8,
+			string.format("12Hz breaker time %.2fs outside ROM [12.0, 19.8]s", t12)
+		)
+		assert(
+			ok14 and t14 >= 10.5 and t14 <= 15.0,
+			string.format("14Hz breaker time %.2fs outside expected fast clear band", t14)
+		)
+		assert(
+			not ok45 and t45 >= 25.0,
+			string.format("45Hz macro must NOT clear tower (got %.2fs)", t45)
+		)
+		assert(
+			not okBot and tBot >= 25.0,
+			string.format("15.5Hz 0ms robotic macro must NOT clear tower (got %.2fs)", tBot)
+		)
+
+		-- Verify Brain Audit Fix #1: Timeout DNF lock rejects any post-timeout FINISH during BRAKE_COAST
+		local dnfState = TowerBreakerKinematics.NewState(cfg)
+		dnfState.cumulativeEnergy = dnfState.totalRequiredEnergy - 0.5
+		TowerBreakerKinematics.LockOnTimeout(dnfState)
+		local blocked =
+			TowerBreakerKinematics.ApplyInputPulse(dnfState, GameTypes.ACTION_LEFT, cfg, 1.0)
+		assert(
+			not blocked.crossedFinish and not dnfState.finished and dnfState.finishTimeSec == nil,
+			"Timeout DNF lock must block post-timeout FINISH writes"
+		)
+
+		return string.format(
+			"12Hz=%.2fs | 14Hz=%.2fs | 45Hz=DNF(%.1fs) | 15.5Hz_0ms=DNF(%.1fs) | DNF_Lock=PASS",
+			t12,
+			t14,
+			t45,
+			tBot
+		)
 	end,
 })
 

@@ -68,6 +68,14 @@ function TournamentService.IsActive(self: TournamentServiceInstance): boolean
 	return self._bracket ~= nil and not self._bracket.isComplete
 end
 
+function TournamentService.GetActiveRoundEventId(self: TournamentServiceInstance): string
+	local rot = ActiveProfile.tournamentConfig.eventRotation
+	local roundIdx = if self._bracket and not self._bracket.isComplete
+		then self._bracket.roundIndex
+		else 1
+	return rot[((roundIdx - 1) % #rot) + 1] or "slice_01_turbo_sprint"
+end
+
 function TournamentService.Reset(self: TournamentServiceInstance)
 	self._bracket = nil
 	self._laneToContestantId = {}
@@ -100,6 +108,8 @@ function TournamentService._broadcastBracket(self: TournamentServiceInstance)
 		totalRounds = #bracket.roundsConfig,
 		targetCutoff = TournamentBracket.GetTargetCutoff(bracket),
 		isFinalRound = TournamentBracket.IsFinalRound(bracket),
+		eventId = self:GetActiveRoundEventId(),
+		eventRotation = ActiveProfile.tournamentConfig.eventRotation,
 		activeContestants = finalists,
 		eliminatedUserIds = bracket.eliminatedUserIds,
 		cheerPicks = bracket.cheerPicks,
@@ -199,7 +209,8 @@ end
 
 function TournamentService.ResolveRoundVerdicts(
 	self: TournamentServiceInstance,
-	verdicts: { GameTypes.LaneVerdict }
+	verdicts: { GameTypes.LaneVerdict },
+	scoreDirection: string?
 ): TournamentBracket.RoundAdvanceOutcome?
 	local bracket = self._bracket
 	if not bracket then
@@ -219,8 +230,12 @@ function TournamentService.ResolveRoundVerdicts(
 	end
 
 	local cfg = ActiveProfile.tournamentConfig
-	local outcome =
-		TournamentBracket.ResolveRound(bracket, roundResults, cfg.cheerPredictionBonusCoins)
+	local outcome = TournamentBracket.ResolveRound(
+		bracket,
+		roundResults,
+		cfg.cheerPredictionBonusCoins,
+		scoreDirection
+	)
 
 	if self._economyService then
 		if outcome.isTournamentComplete then

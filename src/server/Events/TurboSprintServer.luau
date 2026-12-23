@@ -39,6 +39,9 @@ TurboSprintServer.__index = TurboSprintServer
 export type TurboSprintServerInstance = typeof(setmetatable(
 	{} :: {
 		EventId: string,
+		DisplayName: string,
+		ScoreUnit: string,
+		ScoreDirection: GameTypes.ScoreDirection,
 		_janitor: any,
 		_arenaFolder: Folder?,
 		_maglevPart: BasePart?,
@@ -52,6 +55,7 @@ export type TurboSprintServerInstance = typeof(setmetatable(
 		_eventDurationSec: number,
 		_worldRecord: number,
 		_trackLengthStuds: number,
+		_timeoutLocked: boolean,
 		_onHumanOverdrive: ((userId: number) -> ())?,
 		_onHumanFinish: ((userId: number, finishTimeSec: number) -> ())?,
 	},
@@ -135,6 +139,9 @@ function TurboSprintServer.new(): TurboSprintServerInstance
 
 	return setmetatable({
 		EventId = ev00.id,
+		DisplayName = ev00.displayName,
+		ScoreUnit = ev00.scoreUnit,
+		ScoreDirection = ev00.scoreDirection :: GameTypes.ScoreDirection,
 		_janitor = Janitor.new(),
 		_arenaFolder = nil :: Folder?,
 		_maglevPart = nil :: BasePart?,
@@ -148,9 +155,14 @@ function TurboSprintServer.new(): TurboSprintServerInstance
 		_eventDurationSec = ev00.durationSec,
 		_worldRecord = ev00.defaultWorldRecord,
 		_trackLengthStuds = sprintCfg.trackLengthStuds,
+		_timeoutLocked = false,
 		_onHumanOverdrive = nil :: ((userId: number) -> ())?,
 		_onHumanFinish = nil :: ((userId: number, finishTimeSec: number) -> ())?,
 	}, TurboSprintServer)
+end
+
+function TurboSprintServer.LockUnfinishedOnTimeout(self: TurboSprintServerInstance)
+	self._timeoutLocked = true
 end
 
 function TurboSprintServer.SetTelemetryCallbacks(
@@ -275,6 +287,7 @@ function TurboSprintServer.Prepare(
 	self:Cleanup()
 	self._matchConfig = matchConfig
 	self._maglevPosNorm = 0
+	self._timeoutLocked = false
 	self._lanes = {}
 
 	local isRanked = (matchConfig.modeId == "RANKED_TIMETRIAL")
@@ -390,7 +403,7 @@ function TurboSprintServer.OnInputPulse(
 	pulse: GameTypes.InputPulse
 )
 	local lane = self._lanes[pulse.laneIndex]
-	if not lane or lane.roster.isBot or lane.runner.finished then
+	if self._timeoutLocked or not lane or lane.roster.isBot or lane.runner.finished then
 		return
 	end
 
@@ -413,6 +426,14 @@ function TurboSprintServer.Step(
 	dt: number,
 	elapsedSec: number
 ): boolean
+	-- Brain Audit Fix #1: Once timeout-locked (BRAKE_COAST / post-durationSec), block all unfinished lane progress & FINISH writes
+	if self._timeoutLocked then
+		return true
+	end
+	if elapsedSec >= self._eventDurationSec then
+		self:LockUnfinishedOnTimeout()
+		return true
+	end
 	-- Determine current leader position for Casual Lag-Assist LUT
 	local leaderPos = 0.0
 	local humanLeaderPos = 0.0

@@ -95,17 +95,22 @@ end
 function TournamentBracket.ResolveRound(
 	state: BracketState,
 	results: { RoundResultEntry },
-	cheerBonusCoins: number
+	cheerBonusCoins: number,
+	scoreDirection: string?
 ): RoundAdvanceOutcome
 	local byId: { [string]: Contestant } = {}
 	for _, c in ipairs(state.activeContestants) do
 		byId[c.id] = c
 	end
 
-	-- Deterministic sort: lowest scoreValue first; exact tie broken by lower laneIndex
+	-- Deterministic sort: lowest scoreValue for lower_is_better, highest for higher_is_better; ties broken by laneIndex
+	local isHigherBetter = (scoreDirection == "higher_is_better")
 	local sorted = table.clone(results)
 	table.sort(sorted, function(a, b)
 		if math.abs(a.scoreValue - b.scoreValue) > 1e-6 then
+			if isHigherBetter then
+				return a.scoreValue > b.scoreValue
+			end
 			return a.scoreValue < b.scoreValue
 		end
 		return a.laneIndex < b.laneIndex

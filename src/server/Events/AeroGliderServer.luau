@@ -1,0 +1,512 @@
+--!strict
+-- Authoritative Event 01 Implementation: Aero Glider Launch (Parabolic Curve + Sweet-Spot Liftoff)
+-- Implements IEventModule; spawns stud-snapped Greybox runway, cliff takeoff zone, canyon distance markers & glider wings.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Janitor = require(ReplicatedStorage.Packages.Janitor)
+local ActiveProfile = require(ReplicatedStorage.Shared.Profiles.ActiveProfile)
+local GameTypes = require(ReplicatedStorage.Shared.Types.GameTypes)
+local NetworkSchema = require(ReplicatedStorage.Shared.Types.NetworkSchema)
+local AeroGliderKinematics = require(ReplicatedStorage.Shared.MathCore.AeroGliderKinematics)
+local BotController = require(ReplicatedStorage.Shared.MathCore.BotController)
+local VerdictEngine = require(ReplicatedStorage.Shared.MathCore.VerdictEngine)
+
+export type GliderLaneState = {
+	roster: GameTypes.LaneRosterEntry,
+	glider: AeroGliderKinematics.AeroGliderState,
+	gliderCfg: AeroGliderKinematics.AeroGliderConfig,
+	bot: BotController.BotState?,
+	botConfig: BotController.BotConfig?,
+	botLaunchTargetSec: number,
+	rankedValid: boolean,
+	rigPart: BasePart?,
+	wingPart: BasePart?,
+}
+
+local LANE_SPACING_STUDS = 6.5
+
+local AeroGliderServer = {}
+AeroGliderServer.__index = AeroGliderServer
+
+export type AeroGliderServerInstance = typeof(setmetatable(
+	{} :: {
+		EventId: string,
+		DisplayName: string,
+		ScoreUnit: string,
+		ScoreDirection: GameTypes.ScoreDirection,
+		_janitor: any,
+		_arenaFolder: Folder?,
+		_lanes: { GliderLaneState },
+		_baseCfg: AeroGliderKinematics.AeroGliderConfig,
+		_verdictRule: VerdictEngine.EventVerdictRule,
+		_eventDurationSec: number,
+		_worldRecord: number,
+		_runwayLengthStuds: number,
+		_canyonLengthStuds: number,
+		_timeoutLocked: boolean,
+		_onHumanOverdrive: ((userId: number) -> ())?,
+		_onHumanFinish: ((userId: number, scoreValue: number) -> ())?,
+	},
+	AeroGliderServer
+))
+
+local function findEv01Spec()
+	for _, ev in ipairs(ActiveProfile.stagesOrEvents) do
+		if ev.id == "ev01_aero_glider" then
+			return ev
+		end
+	end
+	error("[AeroGliderServer] Missing ev01_aero_glider in ActiveProfile")
+end
+
+local function laneX(laneIndex: number): number
+	return (laneIndex - 4.5) * LANE_SPACING_STUDS
+end
+
+function AeroGliderServer.new(): AeroGliderServerInstance
+	local ev01 = findEv01Spec()
+	local p = ev01.parameters
+
+	local baseCfg: AeroGliderKinematics.AeroGliderConfig = {
+		runwayDurationSec = p.runwayDurationSec :: number,
+		canyonMaxMeters = p.canyonMaxMeters :: number,
+		quadDragRatePerSec = p.quadDragRatePerSec :: number,
+		linearDragPerSec = p.linearDragPerSec :: number,
+		impulseAlternating = p.impulseAlternating :: number,
+		impulseSimultaneous = p.impulseSimultaneous :: number,
+		impulseSingle = p.impulseSingle :: number,
+		minAlternatingSeparationMs = ActiveProfile.controlsAndFeel.minAlternatingSeparationMs,
+		parabolicCurveK = p.parabolicCurveK :: number,
+		angleMinDeg = p.angleMinDeg :: number,
+		angleMaxDeg = p.angleMaxDeg :: number,
+		optimalAngleDeg = p.optimalAngleDeg :: number,
+		optimalToleranceDeg = p.optimalToleranceDeg :: number,
+		playerHitboxGenerosityPct = ActiveProfile.controlsAndFeel.playerHitboxGenerosityPct,
+		angleSweepFreqHz = p.angleSweepFreqHz :: number,
+		baseGlideMeters = p.baseGlideMeters :: number,
+		glideSpanMeters = p.glideSpanMeters :: number,
+		referenceCurvePeak = p.referenceCurvePeak :: number,
+		glideDurationSec = p.glideDurationSec :: number,
+		casualLiftMult = 1.0,
+	}
+
+	local verdictRule: VerdictEngine.EventVerdictRule = {
+		scoreDirection = ev01.scoreDirection :: GameTypes.ScoreDirection,
+		defaultWorldRecord = ev01.defaultWorldRecord,
+		qualifyingByDifficulty = ev01.qualifyingByDifficulty,
+		qualifyingMediumByLevel = ev01.qualifyingMediumByLevel,
+	}
+
+	return setmetatable({
+		EventId = ev01.id,
+		DisplayName = ev01.displayName,
+		ScoreUnit = ev01.scoreUnit,
+		ScoreDirection = ev01.scoreDirection :: GameTypes.ScoreDirection,
+		_janitor = Janitor.new(),
+		_arenaFolder = nil :: Folder?,
+		_lanes = {} :: { GliderLaneState },
+		_baseCfg = baseCfg,
+		_verdictRule = verdictRule,
+		_eventDurationSec = ev01.durationSec,
+		_worldRecord = ev01.defaultWorldRecord,
+		_runwayLengthStuds = p.runwayLengthStuds :: number,
+		_canyonLengthStuds = p.canyonLengthStuds :: number,
+		_timeoutLocked = false,
+		_onHumanOverdrive = nil :: ((userId: number) -> ())?,
+		_onHumanFinish = nil :: ((userId: number, scoreValue: number) -> ())?,
+	}, AeroGliderServer)
+end
+
+function AeroGliderServer.SetTelemetryCallbacks(
+	self: AeroGliderServerInstance,
+	onHumanOverdrive: ((userId: number) -> ())?,
+	onHumanFinish: ((userId: number, scoreValue: number) -> ())?
+)
+	self._onHumanOverdrive = onHumanOverdrive
+	self._onHumanFinish = onHumanFinish
+end
+
+function AeroGliderServer.LockUnfinishedOnTimeout(self: AeroGliderServerInstance)
+	self._timeoutLocked = true
+	for _, lane in pairs(self._lanes) do
+		AeroGliderKinematics.LockOnTimeout(lane.glider)
+	end
+end
+
+function AeroGliderServer._spawnGreyboxArena(self: AeroGliderServerInstance)
+	local arena = Instance.new("Folder")
+	arena.Name = "ActiveArena"
+	arena.Parent = workspace
+	self._janitor:Add(arena, "Destroy")
+	self._arenaFolder = arena
+
+	-- Elevated launch runway deck (0 .. runwayLengthStuds)
+	local runway = Instance.new("Part")
+	runway.Name = "AeroRunwayDeck"
+	runway.Anchored = true
+	runway.CanCollide = true
+	runway.Material = Enum.Material.SmoothPlastic
+	runway.Color = Color3.fromRGB(48, 60, 82)
+	runway.Size = Vector3.new(64, 4, self._runwayLengthStuds)
+	runway.CFrame = CFrame.new(0, 26, self._runwayLengthStuds * 0.5)
+	runway.Parent = arena
+
+	-- Glowing cliff takeoff strip
+	local takeoff = Instance.new("Part")
+	takeoff.Name = "CliffTakeoffStrip"
+	takeoff.Anchored = true
+	takeoff.CanCollide = false
+	takeoff.Material = Enum.Material.Neon
+	takeoff.Color = Color3.fromRGB(0, 212, 255)
+	takeoff.Size = Vector3.new(60, 0.5, 4)
+	takeoff.CFrame = CFrame.new(0, 28.3, self._runwayLengthStuds)
+	takeoff.Parent = arena
+
+	-- Canyon floor & distance marker bands (100m .. 650m)
+	local canyon = Instance.new("Part")
+	canyon.Name = "CanyonLandingFloor"
+	canyon.Anchored = true
+	canyon.CanCollide = true
+	canyon.Material = Enum.Material.SmoothPlastic
+	canyon.Color = Color3.fromRGB(28, 36, 52)
+	canyon.Size = Vector3.new(96, 2, self._canyonLengthStuds + 64)
+	canyon.CFrame =
+		CFrame.new(0, -1, self._runwayLengthStuds + (self._canyonLengthStuds + 64) * 0.5)
+	canyon.Parent = arena
+
+	for distM = 100, 650, 50 do
+		local zPos = self._runwayLengthStuds
+			+ (distM / self._baseCfg.canyonMaxMeters) * self._canyonLengthStuds
+		local strip = Instance.new("Part")
+		strip.Name = string.format("CanyonMarker_%dm", distM)
+		strip.Anchored = true
+		strip.CanCollide = false
+		strip.Material = Enum.Material.Neon
+		strip.Color = if distM >= 600
+			then Color3.fromRGB(255, 208, 0)
+			elseif distM >= 450 then Color3.fromRGB(0, 230, 118)
+			else Color3.fromRGB(0, 102, 255)
+		strip.Size = Vector3.new(68, 0.3, 1.4)
+		strip.CFrame = CFrame.new(0, 0.2, zPos)
+		strip.Parent = arena
+	end
+end
+
+function AeroGliderServer.Prepare(
+	self: AeroGliderServerInstance,
+	matchConfig: GameTypes.MatchConfig,
+	laneRoster: { GameTypes.LaneRosterEntry }
+)
+	self:Cleanup()
+	self._timeoutLocked = false
+	self._lanes = {}
+
+	local isRanked = (matchConfig.modeId == "RANKED_TIMETRIAL")
+	self:_spawnGreyboxArena()
+	local arena = self._arenaFolder :: Folder
+
+	for _, entry in ipairs(laneRoster) do
+		local laneCfg = table.clone(self._baseCfg)
+		if not isRanked and entry.archetypeId == "archetype_precision_dash" then
+			local liftBonus = (findEv01Spec().parameters.aeroCasualLiftBonusPct :: number?) or 8
+			laneCfg.casualLiftMult = 1 + liftBonus / 100
+		else
+			laneCfg.casualLiftMult = 1.0
+		end
+
+		local botState: BotController.BotState? = nil
+		local botCfg: BotController.BotConfig? = nil
+		local botLaunchSec = laneCfg.runwayDurationSec * 0.88
+		if entry.isBot then
+			local tierName = entry.botSkillTier or "pro"
+			local tier = ActiveProfile.aiBotController.botSkillTiers[tierName]
+				or ActiveProfile.aiBotController.botSkillTiers.pro
+			botState = BotController.NewState(0.2, 0x223344 + entry.laneIndex * 7919)
+			botCfg = {
+				rubberBandProportionalGainKp = ActiveProfile.aiBotController.rubberBandProportionalGainKp,
+				velocitySmoothingTauSec = ActiveProfile.aiBotController.velocitySmoothingTauSec,
+				minSpeedFloorNorm = ActiveProfile.aiBotController.minSpeedFloorNorm,
+				skillTier = tier,
+				enableRubberBand = false,
+			}
+			botLaunchSec = laneCfg.runwayDurationSec * (0.76 + (entry.laneIndex % 3) * 0.06)
+		end
+
+		local lx = laneX(entry.laneIndex)
+		local rig = Instance.new("Part")
+		rig.Name = string.format("LaneRunner_%d", entry.laneIndex)
+		rig.Anchored = true
+		rig.CanCollide = false
+		rig.Material = Enum.Material.SmoothPlastic
+		rig.Color = if entry.isBot
+			then Color3.fromRGB(160, 175, 195)
+			else Color3.fromRGB(0, 212, 255)
+		rig.Size = Vector3.new(2.2, 5.8, 1.8)
+		rig.CFrame = CFrame.new(lx, 31, 0)
+		rig:SetAttribute("LaneIndex", entry.laneIndex)
+		rig:SetAttribute("IsBot", entry.isBot)
+		rig:SetAttribute("DisplayName", entry.displayName)
+		rig.Parent = arena
+
+		local wing = Instance.new("Part")
+		wing.Name = string.format("GliderWing_%d", entry.laneIndex)
+		wing.Anchored = true
+		wing.CanCollide = false
+		wing.Material = Enum.Material.Neon
+		wing.Color = if entry.isBot
+			then Color3.fromRGB(120, 145, 180)
+			else Color3.fromRGB(255, 208, 0)
+		wing.Size = Vector3.new(5.6, 0.3, 3.2)
+		wing.CFrame = CFrame.new(lx, 34.5, 0)
+		wing.Parent = arena
+
+		self._lanes[entry.laneIndex] = {
+			roster = entry,
+			glider = AeroGliderKinematics.NewState(),
+			gliderCfg = laneCfg,
+			bot = botState,
+			botConfig = botCfg,
+			botLaunchTargetSec = botLaunchSec,
+			rankedValid = true,
+			rigPart = rig,
+			wingPart = wing,
+		}
+	end
+end
+
+function AeroGliderServer.OnInputPulse(self: AeroGliderServerInstance, pulse: GameTypes.InputPulse)
+	local lane = self._lanes[pulse.laneIndex]
+	if self._timeoutLocked or not lane or lane.roster.isBot or lane.glider.finished then
+		return
+	end
+	if pulse.effectiveMult < 0.99 then
+		lane.rankedValid = false
+	end
+	local outcome = AeroGliderKinematics.ApplyInputPulse(
+		lane.glider,
+		pulse.actionMask,
+		lane.gliderCfg,
+		pulse.effectiveMult
+	)
+	if outcome.launched then
+		print(
+			string.format(
+				"[AeroGlider] Lane %d (%s) LIFTOFF angle=%.1fdeg -> target=%.1fm",
+				lane.roster.laneIndex,
+				lane.roster.displayName,
+				lane.glider.lockedAngleDeg or 0,
+				lane.glider.targetDistanceMeters
+			)
+		)
+	end
+end
+
+function AeroGliderServer.Step(
+	self: AeroGliderServerInstance,
+	dt: number,
+	elapsedSec: number
+): boolean
+	if self._timeoutLocked then
+		return true
+	end
+	if elapsedSec >= self._eventDurationSec then
+		self:LockUnfinishedOnTimeout()
+		return true
+	end
+
+	local allFinished = true
+	for _, lane in pairs(self._lanes) do
+		if lane.roster.isBot and lane.bot and lane.botConfig and not lane.glider.finished then
+			if lane.glider.phase == "RUNWAY" then
+				local botPulse = BotController.StepSkillPulse(lane.bot, dt, lane.botConfig)
+				if botPulse ~= GameTypes.ACTION_NONE then
+					AeroGliderKinematics.ApplyInputPulse(lane.glider, botPulse, lane.gliderCfg, 1.0)
+				end
+				if lane.glider.runwayElapsedSec >= lane.botLaunchTargetSec then
+					-- Bots aim near optimal angle with skill-based variance
+					local variance = if lane.roster.botSkillTier == "champion"
+						then 2.0
+						elseif lane.roster.botSkillTier == "pro" then 6.0
+						else 14.0
+					local botAngle = lane.gliderCfg.optimalAngleDeg
+						+ ((lane.roster.laneIndex % 2 == 0) and variance or -variance)
+					AeroGliderKinematics.TriggerLaunch(lane.glider, lane.gliderCfg, botAngle)
+				end
+			end
+		end
+
+		local stepEv = AeroGliderKinematics.Step(lane.glider, dt, lane.gliderCfg, 0)
+		if not lane.roster.isBot or lane.roster.laneIndex == 1 then
+			if stepEv.triggeredOverdrive then
+				print(
+					string.format(
+						"[AeroGlider] Lane %d (%s) OVERDRIVE_RUNWAY @ %.2fs",
+						lane.roster.laneIndex,
+						lane.roster.displayName,
+						elapsedSec
+					)
+				)
+				if not lane.roster.isBot and lane.roster.userId and self._onHumanOverdrive then
+					self._onHumanOverdrive(lane.roster.userId)
+				end
+			end
+			if stepEv.touchedDown then
+				local distM = math.floor(lane.glider.targetDistanceMeters * 10 + 0.5) / 10
+				print(
+					string.format(
+						"[AeroGlider] Lane %d (%s) TOUCHDOWN @ %.1fm",
+						lane.roster.laneIndex,
+						lane.roster.displayName,
+						distM
+					)
+				)
+				if not lane.roster.isBot and lane.roster.userId and self._onHumanFinish then
+					self._onHumanFinish(lane.roster.userId, distM)
+				end
+			end
+		end
+
+		-- Update greybox runner & glider wing world positions
+		if lane.rigPart then
+			local lx = laneX(lane.roster.laneIndex)
+			local zPos: number
+			local yPos: number
+			if lane.glider.phase == "RUNWAY" then
+				zPos = lane.glider.runwayProgressNorm * self._runwayLengthStuds
+				yPos = 31.0
+			else
+				zPos = self._runwayLengthStuds
+					+ (lane.glider.currentDistanceMeters / self._baseCfg.canyonMaxMeters)
+						* self._canyonLengthStuds
+				yPos = 3.0
+					+ lane.glider.altitudeNorm * 46.0
+					+ (1 - lane.glider.glideElapsedSec / self._baseCfg.glideDurationSec) * 26.0
+				yPos = math.max(3.0, yPos)
+			end
+			lane.rigPart.CFrame = CFrame.new(lx, yPos, zPos)
+			if lane.wingPart then
+				lane.wingPart.CFrame = CFrame.new(lx, yPos + 3.4, zPos)
+			end
+		end
+
+		if not lane.glider.finished then
+			allFinished = false
+		end
+	end
+
+	return allFinished
+end
+
+function AeroGliderServer.GetHumanProgressMap(self: AeroGliderServerInstance): { [number]: number }
+	local out: { [number]: number } = {}
+	for _, lane in pairs(self._lanes) do
+		if not lane.roster.isBot and lane.roster.userId then
+			out[lane.roster.userId] = math.clamp(lane.glider.progressNorm, 0, 1)
+		end
+	end
+	return out
+end
+
+function AeroGliderServer.GetSnapshot(
+	self: AeroGliderServerInstance,
+	elapsedSec: number
+): GameTypes.RaceSnapshot
+	local lanesOut: { GameTypes.LaneSnapshot } = table.create(GameTypes.MAX_LANES)
+	local angleNorm = 0.5
+	for i = 1, GameTypes.MAX_LANES do
+		local lane = self._lanes[i]
+		if lane then
+			if not lane.roster.isBot then
+				angleNorm = math.clamp(
+					(lane.glider.currentAngleDeg - self._baseCfg.angleMinDeg)
+						/ math.max(1, self._baseCfg.angleMaxDeg - self._baseCfg.angleMinDeg),
+					0,
+					1
+				)
+			end
+			lanesOut[i] = {
+				laneIndex = i,
+				posNorm = math.clamp(lane.glider.progressNorm, 0, 1),
+				speedNorm = math.clamp(lane.glider.renda.speedNorm, 0, 1),
+				isOverdrive = lane.glider.phase == "GLIDING",
+				isFinished = lane.glider.finished,
+			}
+		else
+			lanesOut[i] = {
+				laneIndex = i,
+				posNorm = 0,
+				speedNorm = 0,
+				isOverdrive = false,
+				isFinished = false,
+			}
+		end
+	end
+
+	return {
+		serverTickMs = math.floor(elapsedSec * 1000),
+		maglevPosNorm = angleNorm, -- Reuses 16-bit slot to transmit live launch-angle needle norm [0, 1]
+		overdriveBitmask = 0,
+		finishedBitmask = 0,
+		reservedFlags = 1, -- Event 01 flag
+		lanes = lanesOut,
+	}
+end
+
+function AeroGliderServer.WriteSnapshot(
+	self: AeroGliderServerInstance,
+	elapsedSec: number,
+	outBuf: buffer
+): buffer
+	return NetworkSchema.PackRaceSnapshot(self:GetSnapshot(elapsedSec), outBuf)
+end
+
+function AeroGliderServer.EvaluateVerdicts(
+	self: AeroGliderServerInstance,
+	difficulty: GameTypes.DifficultyTier,
+	levelIndex: number
+): { GameTypes.LaneVerdict }
+	local verdicts: { GameTypes.LaneVerdict } = {}
+	for i = 1, GameTypes.MAX_LANES do
+		local lane = self._lanes[i]
+		if lane then
+			local distM = if lane.glider.finished
+				then math.floor(lane.glider.targetDistanceMeters * 10 + 0.5) / 10
+				else math.floor(lane.glider.currentDistanceMeters * 10 + 0.5) / 10
+			local eval = VerdictEngine.Evaluate(
+				distM,
+				self._verdictRule,
+				difficulty,
+				levelIndex,
+				self._worldRecord,
+				lane.rankedValid
+			)
+			if eval.verdict == "NEW_WORLD_RECORD" and not lane.roster.isBot then
+				self._worldRecord = distM
+			end
+			table.insert(verdicts, {
+				laneIndex = i,
+				userId = lane.roster.userId,
+				scoreValue = distM,
+				qualifyingThreshold = eval.qualifyingThreshold,
+				worldRecord = eval.worldRecord,
+				verdict = eval.verdict,
+				nearMissDelta = eval.nearMissDelta,
+				rankedValid = lane.rankedValid,
+				ghostBuffer = nil,
+			})
+		end
+	end
+	table.sort(verdicts, function(a, b)
+		return a.scoreValue > b.scoreValue -- higher_is_better
+	end)
+	return verdicts
+end
+
+function AeroGliderServer.Cleanup(self: AeroGliderServerInstance)
+	self._janitor:Cleanup()
+	self._arenaFolder = nil
+	self._lanes = {}
+end
+
+return AeroGliderServer
