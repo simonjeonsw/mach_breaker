@@ -11,6 +11,8 @@ dist/
 *.rbxl.lock
 *.rbxlx.lock
 sourcemap.json
+.luaurc
+.vscode/
 
 # Package caches
 Packages/

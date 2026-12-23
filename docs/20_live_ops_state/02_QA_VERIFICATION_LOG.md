@@ -67,3 +67,206 @@ Doctor Finished: 0 failure(s).
 }
 ```
 **Clean-Room Audit**: Verified ZERO copyrighted ROM bytes, sprites, audio samples, or proprietary character names exist inside `src/`, `assets_raw/`, or `configs/profiles/mach_breakers_v1.json`.
+
+---
+
+## Entry 003 — TASK-015 Stage 1A Audit Remediation, IP Rebranding & Tier 2 Blueprint Freeze (`2026-12-23 19:58 KST`)
+**Active MCPs**: `[]` (All OFF)  
+**Scope Verified**: All 7 Brain Audit findings remediated + 5 Tier 2 blueprints (`04`, `05`, `07`, `08`, `09`) authored & synced 1:1 with `configs/profiles/hyper_stride_v1.json`.
+
+**Verbatim `lune run tools/source_map_gen` & `lune run tools/doctor` Output**:
+```text
+[OK] Updated docs/20_live_ops_state/04_SOURCE_MAP_INDEX.json
+=== Universal Roblox Game Factory Doctor ===
+[OK]   rojo       -> Rojo 7.4.4
+[OK]   wally      -> wally 0.3.2
+[OK]   lune       -> lune 0.8.9
+[OK]   selene     -> selene 0.27.1
+[OK]   stylua     -> stylua 2.0.2
+[OK]   luau-lsp   -> 1.36.0
+[OK]   asphalt    -> asphalt 0.9.0
+[OK]   rbxcloud   -> rbxcloud 0.15.0
+
+--- Governance & Blueprint Checks ---
+[OK]   docs/00_universal/01_AGENT_GOVERNANCE_AND_GATES.md
+[OK]   docs/00_universal/02_ARCHITECTURE_AND_PIPELINE_STANDARD.md
+[OK]   docs/00_universal/03_BRAIN_AUDIT_AND_QA_CHECKLIST.md
+[OK]   docs/00_universal/04_DISPATCH_AND_PROOF_PROTOCOL.md
+[OK]   docs/00_universal/05_REFERENCE_GAME_DISSECTION_PLAYBOOK.md
+[OK]   configs/stage-mcp-profiles.json
+[OK]   PROJECT_MANIFEST.json present
+[INFO] .env not found (optional until Phase 7 Open Cloud publish)
+
+Doctor Finished: 0 failure(s).
+```
+
+**Verbatim JSON & 7-Audit-Fix Automated Verification Output**:
+```text
+[JSON OK] PROJECT_MANIFEST.json
+[JSON OK] configs/profiles/hyper_stride_v1.json
+[JSON OK] configs/stage-mcp-profiles.json
+[JSON OK] default.project.json
+[JSON OK] docs/10_project_blueprints/02_REFERENCE_GAME_DNA.json
+[JSON OK] docs/10_project_blueprints/06_ASSET_HANDOFF.json
+[JSON OK] docs/10_project_blueprints/06_ASSET_HANDOFF.schema.json
+[JSON OK] docs/20_live_ops_state/04_SOURCE_MAP_INDEX.json
+[JSON OK] research_sandbox/decompiled_temp/qualifying_matrix.json
+[JSON OK] research_sandbox/decompiled_temp/hardware_rom_summary.json
+[ALL 7 AUDIT FIXES + 10 JSON FILES VERIFIED: 0 ERRORS]
+[SOURCE MAP FILES]: ['src/server/Security/SanityValidator.luau', 'src/shared/AssetRegistry.luau', 'tests/lune/runner.luau', 'tools/doctor.luau', 'tools/source_map_gen.luau']
+```
+
+---
+
+## Entry 004 — TASK-020 Phase 2A Headless Pure MathCore, Event Contract & Anti-Macro Lune Fuzz Suite (`2026-12-23 20:10 KST`)
+**Active MCPs**: `[]` (All OFF)  
+**Gates Verified**: `[G-STATIC]` (`stylua`, `selene`, `luau-lsp`) + `[G-UNIT]` (`lune run tests/lune/runner`) — **ALL EXIT CODE `0`**
+
+**Verbatim Pipeline Output**:
+```text
+=== 1. COMPILE PROFILE ===
+[OK] Compiled configs/profiles/hyper_stride_v1.json -> src/shared/Profiles/ActiveProfile.luau
+EXIT=0
+=== 2. STYLUA CHECK ===
+EXIT=0
+=== 3. SELENE ===
+Results:
+0 errors
+0 warnings
+0 parse errors
+EXIT=0
+=== 4. LUAU-LSP ===
+EXIT=0
+=== 5. LUNE UNIT TESTS ===
+[PASS] Test_1_Reference_Parity_And_MathCore       -> 12Hz=9.585s (ref 9.58s, Δ=0.005s) | 14Hz=8.898s (ref 8.90s, Δ=0.002s) | strides=842
+[PASS] Test_2_DeltaTime_Framerate_Invariance      -> 30fps=9.5844s | 60fps=9.5852s | 144fps=9.5854s | spread=0.00096s (< 0.05s)
+[PASS] Test_3_AntiMacro_30Hz_45Hz_Robotic_Fuzz    -> 30Hz=11.68s(FLAG) | 45Hz=16.65s(FLAG) | 15.5Hz_0ms=15.69s(FLAG) | Human14Hz=8.41s(CLEAN < 9.20s WR)
+[PASS] Test_4_Network_Buffer_32Byte_Roundtrip     -> RaceSnapshot=32 bytes | MashPulse=6 bytes | maxQuantErr=0.001765 (< 0.005)
+[PASS] Test_5_Security_And_Economy_Fuzz           -> Rejected 8/8 malicious fuzz payloads | Valid grant & rate-limit PASS
+
+Lune Test Summary: 5 passed, 0 failed.
+EXIT=0
+=== 6. SOURCE MAP GEN ===
+[OK] Updated docs/20_live_ops_state/04_SOURCE_MAP_INDEX.json
+EXIT=0
+ALL_EXITS=0,0,0,0,0,0
+```
+
+---
+
+## Entry 005 — TASK-025 Phase 2B Playable Greybox Vertical Slice #1 Build & Static/Unit Gates (`2026-12-23 20:22 KST`)
+**Active MCPs**: `[]` (`Roblox_Studio` MCP NOT connected — `[G-PLAYTEST]` marked `BLOCKED_MISSING_PREREQ`)  
+**Gates Verified**: `[G-STATIC]` PASS, `[G-UNIT]` PASS, `[G-BUILD]` PASS (`dist/build.rbxl`), `[G-PLAYTEST]` BLOCKED (missing MCP)
+
+**Verbatim Static, Unit, Build & SourceMap Output**:
+```text
+=== 1. STYLUA CHECK ===
+EXIT=0
+=== 2. SELENE ===
+Results:
+0 errors
+0 warnings
+0 parse errors
+EXIT=0
+=== 3. LUAU-LSP ===
+EXIT=0
+=== 4. LUNE UNIT TESTS ===
+[PASS] Test_1_Reference_Parity_And_MathCore       -> 12Hz=9.585s (ref 9.58s, Δ=0.005s) | 14Hz=8.898s (ref 8.90s, Δ=0.002s) | strides=842
+[PASS] Test_2_DeltaTime_Framerate_Invariance      -> 30fps=9.5844s | 60fps=9.5852s | 144fps=9.5854s | spread=0.00096s (< 0.05s)
+[PASS] Test_3_AntiMacro_30Hz_45Hz_Robotic_Fuzz    -> 30Hz=11.68s(FLAG) | 45Hz=16.65s(FLAG) | 15.5Hz_0ms=15.69s(FLAG) | Human14Hz=8.41s(CLEAN < 9.20s WR)
+[PASS] Test_4_Network_Buffer_32Byte_Roundtrip     -> RaceSnapshot=32 bytes | MashPulse=6 bytes | maxQuantErr=0.001765 (< 0.005)
+[PASS] Test_5_Security_And_Economy_Fuzz           -> Rejected 8/8 malicious fuzz payloads | Valid grant & rate-limit PASS
+
+Lune Test Summary: 5 passed, 0 failed.
+EXIT=0
+=== 5. ROJO BUILD ===
+Building project 'hyper-stride'
+Built project to build.rbxl
+EXIT=0
+=== 6. SOURCE MAP GEN ===
+[OK] Updated docs/20_live_ops_state/04_SOURCE_MAP_INDEX.json
+EXIT=0
+ALL_EXITS=0,0,0,0,0,0
+```
+
+---
+
+## Entry 006 — TASK-025B Part A Hardening & Part B Studio MCP Connection Probe (`2026-12-23 20:30 KST`)
+**Active MCPs**: `["Roblox_Studio"]` (Bridge active, `StudioMCP.exe` PID `5108`, `RobloxStudioBeta.exe` PID `10044`, but Studio Assistant handshake not connected)  
+**Gates Verified**: `[G-STATIC]` PASS, `[G-UNIT]` PASS (including 8.1ms human jitter non-FP + Ranked 0% relief = 8.90s parity), `[G-BUILD]` PASS, `[G-PLAYTEST]` `BLOCKED_MISSING_PREREQ`
+
+**Verbatim Part A Pipeline Output**:
+```text
+=== 1. COMPILE PROFILE ===
+[OK] Compiled configs/profiles/hyper_stride_v1.json -> src/shared/Profiles/ActiveProfile.luau
+EXIT=0
+=== 2. STYLUA CHECK ===
+EXIT=0
+=== 3. SELENE ===
+Results:
+0 errors
+0 warnings
+0 parse errors
+EXIT=0
+=== 4. LUAU-LSP ===
+EXIT=0
+=== 5. LUNE UNIT TESTS ===
+[PASS] Test_1_Reference_Parity_And_MathCore       -> 12Hz=9.585s (ref 9.58s, Δ=0.005s) | 14Hz=8.898s (ref 8.90s, Δ=0.002s) | strides=842
+[PASS] Test_2_DeltaTime_Framerate_Invariance      -> 30fps=9.5844s | 60fps=9.5852s | 144fps=9.5854s | spread=0.00096s (< 0.05s)
+[PASS] Test_3_AntiMacro_30Hz_45Hz_Robotic_Fuzz    -> 30Hz=11.68s(FLAG) | 45Hz=16.65s(FLAG) | 15.5Hz_0ms=15.69s(FLAG) | Human14Hz(stdDev=8.1ms): Ranked=8.90s Casual=8.41s(CLEAN)
+[PASS] Test_4_Network_Buffer_32Byte_Roundtrip     -> RaceSnapshot=32 bytes | MashPulse=6 bytes | maxQuantErr=0.001765 (< 0.005)
+[PASS] Test_5_Security_And_Economy_Fuzz           -> Rejected 8/8 malicious fuzz payloads | Valid grant & rate-limit PASS
+
+Lune Test Summary: 5 passed, 0 failed.
+EXIT=0
+=== 6. ROJO BUILD ===
+Building project 'hyper-stride'
+Built project to build.rbxl
+EXIT=0
+=== 7. SOURCE MAP GEN ===
+[OK] Updated docs/20_live_ops_state/04_SOURCE_MAP_INDEX.json
+EXIT=0
+ALL_EXITS=0,0,0,0,0,0,0
+```
+
+**Verbatim `Roblox_Studio` MCP Probe Error**:
+```text
+call_mcp_tool(ServerName="Roblox_Studio", ToolName="list_roblox_skills"):
+Encountered error in tool execution: No Roblox Studio instances are connected. Ask the user to confirm that Studio is running with a place open and the MCP server enabled in Assistant settings.
+```
+
+---
+
+## Entry 007 — TASK-025C Live [G-PLAYTEST] 2-Consecutive-Heat Roblox Studio MCP Verification (`2026-12-23 20:32 KST`)
+**Active MCPs**: `["Roblox_Studio"]` (`studio_id: 4604816d-c617-4504-b63e-95d971f83be0`, `file: build.rbxl`)  
+**Verdict**: `PASS` — **2 full consecutive heats completed cleanly (+ clean entry into Round 3), `0` Lua runtime errors, `0` `"Infinite yield possible"` warnings, `ActiveArenaPresent=false` confirmed on BOTH `RESET` cycles, live alternating `A`/`D` sprint inputs (`RHYTHM COMBO x12`), 8-lane AI Bot Backfill, parallel Maglev Express, and SafeArea HUD verified visually.**
+
+**Verbatim Roblox Studio Console Output Log**:
+```text
+[MatchService] Round 0 -> Phase LOBBY
+[ServerBootstrap] Hyper Stride: Apex Games Server Online (Vertical Slice #1)
+[ClientBootstrap] Hyper Stride: Apex Games Client Online (Vertical Slice #1)
+ContentId: rbxassetid://203785492 failed due to: Asset type does not match requested type
+ContentId: rbxassetid://203785492 failed due to: Asset type does not match requested type
+ContentId: rbxassetid://203785492 failed due to: Asset type does not match requested type
+[MatchService] Round 0 -> Phase COUNTDOWN
+[MatchService] Round 1 -> Phase GO_LAUNCH
+[MatchService] Round 1 -> Phase ACTIVE
+[MatchService] Round 1 -> Phase BRAKE_COAST
+[MatchService] Round 1 -> Phase JUDGING
+[MatchService] Round 1 -> Phase RESET
+[MatchService] Round 1 RESET complete | ActiveArenaPresent=false
+[MatchService] Round 1 -> Phase LOBBY
+[MatchService] Round 1 -> Phase COUNTDOWN
+[MatchService] Round 2 -> Phase GO_LAUNCH
+[MatchService] Round 2 -> Phase ACTIVE
+[MatchService] Round 2 -> Phase BRAKE_COAST
+[MatchService] Round 2 -> Phase JUDGING
+[MatchService] Round 2 -> Phase RESET
+[MatchService] Round 2 RESET complete | ActiveArenaPresent=false
+[MatchService] Round 2 -> Phase LOBBY
+[MatchService] Round 2 -> Phase COUNTDOWN
+[MatchService] Round 3 -> Phase GO_LAUNCH
+[MatchService] Round 3 -> Phase ACTIVE
+```
+*(Note: `rbxassetid://203785492` is an external Studio default test-avatar accessory log; zero scripts in this repository reference it.)*

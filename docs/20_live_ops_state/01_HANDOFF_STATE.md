@@ -1,32 +1,34 @@
-# Live Project Handoff State — Mach Breakers
+# Live Project Handoff State — Hyper Stride: Apex Games
 **Document Tier**: Tier 3 (Updated Every Session by Agent, Audited by Brain)  
-**Last Updated**: `2026-12-22 23:30 KST`  
+**Last Updated**: `2026-12-23 20:32 KST`  
 **Updated By**: `Antigravity`
 
 ## 1. Current Roadmap Position
-- **Active Phase**: `Phase_1_Research` (Phase 0 Bootstrap + Stage 1A Clean-Room ROM Dissection COMPLETE; ready for Brain Audit & Gate 1 Blueprint Review)
-- **Active Stage Profile (MCPs ON)**: `stage_1a_reference_dissection` (Local Python + Capstone M68K + Rokit CLI ONLY; `roblox-studio` & `blender-assets` OFF)
-- **Last Verified Git Commit / Build Hash**: `Bootstrap + Stage 1A Dissection (uncommitted workspace)`
-- **Last Brain Audit Verdict**: `PENDING` (`READY_FOR_BRAIN_AUDIT`)
+- **Active Phase**: `Phase_2_Greybox` (**Vertical Slice #1 COMPLETE — ALL Phase 2 Gates `[G-STATIC]`, `[G-UNIT]`, `[G-BUILD]`, `[G-PLAYTEST]` PASSED!**)
+- **Active Stage Profile (MCPs ON)**: `stage_2_roblox_greybox_and_qa` (`["Roblox_Studio"]` — verified live 2+ consecutive heats)
+- **Project Identity**: `hyper-stride` / `Hyper Stride: Apex Games` (`configs/profiles/hyper_stride_v1.json`)
+- **Last Verified Git Commit / Build Hash**: `2d55e46` + verified `dist/build.rbxl` (ready to commit & push Phase 1B + Phase 2A + Phase 2B)
+- **Last Brain Audit Verdict**: `READY_FOR_BRAIN_AUDIT` (`TASK-025C` `[G-PLAYTEST]` PASS → ready for Human Director **Gate 2 Greybox Fun Check**)
 
 ## 2. Gate Status Dashboard
-- `[G-RESEARCH]` (Reference Game DNA): `PASS_PENDING_BRAIN_AUDIT` (24/24 ROMs verified, 68EC020 RENDA/Event/Stat/Qualifying tables extracted, `telemetry_curve_fitter.py` verified)
-- `[G-STATIC]` (Selene / StyLua / Luau-LSP): `NOT_RUN` (Phase 2 — toolchain installed & verified via `lune run tools/doctor`)
-- `[G-UNIT]` (Lune Tests): `NOT_RUN` (Phase 2)
-- `[G-BUILD]` (Rojo Build): `NOT_RUN` (Phase 2)
-- `[G-PLAYTEST]` (Studio MCP Playtest): `NOT_RUN` (Phase 2)
-- `[G-ASSET3D]` (Blender Normalization): `NOT_RUN` (Phase 4A — `06_ASSET_HANDOFF.json` ready)
+- `[G-RESEARCH]` (Reference Game DNA + 7 Audit Fixes): `PASS`
+- `[G-STATIC]` (StyLua / Selene / Luau-LSP w/ Roblox globalTypes + sourcemap): `PASS` (`0` errors, `0` warnings, `0` diffs)
+- `[G-UNIT]` (Lune Headless MathCore + Anti-Macro + 8.1ms Human Jitter + Buffer + Economy Fuzz): `PASS` (`5/5` passed, `0` failed)
+- `[G-BUILD]` (Rojo Build `dist/build.rbxl`): `PASS` (`Exit code 0`)
+- `[G-PLAYTEST]` (Studio MCP 2-Heat Live Playtest): `PASS` (`0` Lua errors, `0` Infinite Yield warnings, Round 1 & Round 2 `ActiveArenaPresent=false` verified, live screenshots captured)
+- `[G-ASSET3D]` (Blender Normalization): `NOT_RUN` (Phase 4A — after Gate 2 Fun Check & Gate 3 Concept Turnarounds)
 - `[G-MOTION]` (Animation & Markers): `NOT_RUN` (Phase 4B)
 - `[G-POLICY]` (PolicyService / TextService): `NOT_RUN` (Phase 7)
 
 ## 3. Completed Milestones
-- **Phase 0 Bootstrap**: Installed `Rojo.Rokit 1.2.0` + all 8 pinned Roblox CLI tools (`rojo 7.4.4`, `wally 0.3.2`, `lune 0.8.9`, `selene 0.27.1`, `stylua 2.0.2`, `luau-lsp 1.36.0`, `asphalt 0.9.0`, `rbxcloud 0.15.0`); instantiated all 16 template files via `bootstrap_project.py`; passed `lune run tools/doctor` with `0 failure(s)`; updated `04_SOURCE_MAP_INDEX.json`.
-- **Stage 1A Clean-Room ROM Dissection**: Installed Python `capstone 5.0.7` (M68K 68020), reconstructed `maincpu` (1MB) & `data` (512KB) strictly inside gitignored `research_sandbox/`, extracted exact RENDA quadratic-drag + 2-frame anti-macro physics, parabolic response curve, all 13 event metadata & 416 qualifying thresholds, 7-archetype stat table (plus `0x009112` original ROM bug discovery), Event 00 full 13-state sprint kinematics & CPU rubber-banding controller, and mapped everything into `02_REFERENCE_GAME_DNA.json`, `02_REFERENCE_MECHANICS_SPEC.md`, `configs/profiles/mach_breakers_v1.json`, `01_GDD_AND_ECONOMY.md`, `03_STYLE_BIBLE_AND_ASSET_CONTRACT.md`, and `06_ASSET_HANDOFF.json`.
-- **Clean-Room Firewall Hardening**: Added `data/` and `research_sandbox/*.csv|*.py|*.json` to `.gitignore` so zero raw ROMs or temporary scripts can enter Git.
+- **Phase 0 Bootstrap**: Rokit + 8 pinned Roblox CLI tools verified (`0 failure(s)`).
+- **Stage 1A & 1B (`TASK-015`)**: Clean-room ROM dissection, IP rebranding (`hyper-stride`), 7 audit fixes, Tier 2 blueprint freeze (`01`–`09`).
+- **Phase 2A (`TASK-020`) & Part A Hardening (`TASK-025B`)**: Profile compiler, pure `--!strict` `MathCore`, `NetworkSchema` 32B `buffer`, `SanityValidator`, `AntiMacroDetector`, Ranked `0%` vs Casual `12%` drag relief, and 5-suite Lune unit/fuzz tests (`ALL_EXITS=0`).
+- **Phase 2B & 2C (`TASK-025` / `TASK-025C`)**: Full Server/Client Greybox Vertical Slice #1 (`slice_01_turbo_sprint`) wired with Wally `Janitor`/`Promise`, built to `dist/build.rbxl`, and verified live via `Roblox_Studio` MCP across **2+ full consecutive heats** (`Round 1` & `Round 2` full FSM cycle + `ActiveArenaPresent=false` clean `Janitor` teardown + Round 3 clean start, `0` Lua errors, `0` Infinite Yield warnings).
 
 ## 4. Active Blockers / Open Questions for Brain or Director
-- Fill `robloxEnvironments` (`groupId`, `universeId`, 4 `placeId`s) in `PROJECT_MANIFEST.json` before Phase 2/7 Studio/Open Cloud sync.
-- Director sign-off on Gate 1 (`01_GDD_AND_ECONOMY.md`, `02_REFERENCE_GAME_DNA.json`, `03_STYLE_BIBLE_AND_ASSET_CONTRACT.md`, `mach_breakers_v1.json`) before writing Luau vertical slice code in Phase 2.
+- None! Ready for Brain final `[G-PLAYTEST]` audit and **Human Director Gate 2: Greybox Fun Check** (`dist/build.rbxl` playable directly in Roblox Studio!).
+- Optional housekeeping: commit & push `TASK-015` + `TASK-020` + `TASK-025/B/C` to `origin/main`.
 
 ## 5. Immediate Next Authorized Task
-- `TASK-015 / Gate 1`: Brain audit of `[G-RESEARCH]` + Director sign-off → then transition to `stage_2_roblox_greybox_and_qa` to implement `src/shared/MathCore/RendaPhysics.luau`, `src/shared/Profiles/MachBreakersProfile.luau`, and the playable `slice_01_turbo_sprint` Greybox Vertical Slice!
+- **Gate 2 (Human Director Fun Check)** → **Phase 3 (`ProfileStore` persistence, Ghost Replay, Lobby Archetype/Mode UI, PolicyService/TextService/AnalyticsService FTUE)** OR **Phase 4A (2D Concept Turnarounds & Blender 3D Asset Normalization)**.

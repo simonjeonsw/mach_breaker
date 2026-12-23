@@ -23,10 +23,18 @@ jobs:
           fi
 
       - name: "[G-STATIC] Selene Lint"
-        run: selene src/
+        run: selene src/ tests/
 
       - name: "[G-STATIC] StyLua Format Check"
-        run: stylua --check src/
+        run: stylua --check src/ tests/ tools/
+
+      - name: "[G-STATIC] Luau-LSP Type Analysis"
+        run: |
+          mkdir -p ServerPackages
+          lune setup
+          rojo sourcemap default.project.json --output sourcemap.json
+          curl -sSL https://raw.githubusercontent.com/JohnnyMorganz/luau-lsp/1.36.0/scripts/globalTypes.d.luau -o /tmp/globalTypes.d.luau
+          luau-lsp analyze --definitions=/tmp/globalTypes.d.luau --sourcemap=sourcemap.json src/ tests/
 
       - name: "[G-UNIT] Lune Headless Unit Tests"
         run: lune run tests/lune/runner

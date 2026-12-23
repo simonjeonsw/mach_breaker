@@ -18,7 +18,11 @@ function SanityValidator.IsFiniteNumber(value: any): boolean
 	return type(value) == "number" and value == value and value ~= math.huge and value ~= -math.huge
 end
 
-function SanityValidator:ConsumeRateLimit(playerId: number, remoteName: string, nowSec: number): boolean
+function SanityValidator:ConsumeRateLimit(
+	playerId: number,
+	remoteName: string,
+	nowSec: number
+): boolean
 	local maxPerSec = self._limits[remoteName] or 10
 	local key = tostring(playerId) .. ":" .. remoteName
 	local bucket = self._buckets[key]

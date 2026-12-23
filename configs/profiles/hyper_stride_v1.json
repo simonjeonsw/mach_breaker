@@ -1,8 +1,9 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "meta": {
-    "profileId": "mach_breakers_v1",
-    "displayName": "Mach Breakers",
+    "profileId": "hyper_stride_v1",
+    "projectSlug": "hyper-stride",
+    "displayName": "Hyper Stride: Apex Games",
     "schemaVersion": 1,
     "genre": "Arcade Superhuman Athletics / Party Sports",
     "referenceDnaRef": "docs/10_project_blueprints/02_REFERENCE_GAME_DNA.json"
@@ -15,7 +16,12 @@
     "countdownSec": 3,
     "goLaunchBurstSec": 0.05,
     "finishCoastHoldSec": 2.0,
-    "resultScreenSec": 8
+    "resultScreenSec": 8,
+    "gameModes": [
+      "CASUAL_HEAT",
+      "RANKED_TIMETRIAL",
+      "KNOCKOUT_TOURNAMENT"
+    ]
   },
   "controlsAndFeel": {
     "inputBufferMs": 120,
@@ -23,12 +29,18 @@
     "playerHitboxGenerosityPct": 15,
     "hitstopMs": 60,
     "minAlternatingSeparationMs": 33.33,
+    "antiMacroSlidingWindowSec": [0.5, 1.0],
     "antiMacroMaxInputsPerSec": 16,
+    "antiMacroMinIntervalStdDevMs": 4.0,
+    "antiMacroEntropySampleSize": 12,
+    "antiMacroPenaltyMult": 0.25,
+    "rhythmComboDragReliefMaxPct": 12,
+    "rankedRhythmComboDragReliefMaxPct": 0,
     "simultaneousPressPenaltyMult": 0.25,
     "singleButtonRepeatPenaltyMult": 0.125,
     "mobileThumbLayoutVerified": false,
     "cameraFovBaseDeg": 70,
-    "cameraFovMachMaxDeg": 88,
+    "cameraFovOverdriveMaxDeg": 88,
     "strideCycleTriggerStuds": 0.4246
   },
   "rendaPhysicsDefaults": {
@@ -54,14 +66,14 @@
     "currencies": [
       {
         "id": "soft_coin",
-        "displayName": "Mach Coins",
+        "displayName": "Apex Coins",
         "startingAmount": 0,
         "maxSoftCap": 10000000,
         "maxGainPerMinuteSanityCap": 5000
       },
       {
         "id": "prestige_token",
-        "displayName": "Hyper Medals",
+        "displayName": "Apex Medals",
         "startingAmount": 0,
         "maxSoftCap": 100000,
         "maxGainPerMinuteSanityCap": 50
@@ -82,10 +94,18 @@
       "serverRecordBonusMedals": 3
     }
   },
+  "archetypeBalanceRules": {
+    "rankedNormalizeArchetypeStats": true,
+    "rankedNormalizedBaseSpeedMult": 1.0,
+    "rankedNormalizedBasePowerMult": 1.0,
+    "rankedDisableCasualPassives": true,
+    "casualPassivesEnabledModes": ["CASUAL_HEAT", "KNOCKOUT_TOURNAMENT"]
+  },
   "archetypes": [
     {
       "id": "archetype_allrounder",
-      "displayName": "Vanguard (All-Rounder)",
+      "displayName": "Vanguard",
+      "roleTitle": "Balanced All-Rounder",
       "romSlotIndex": 0,
       "stats": {
         "speedNorm": 0.5,
@@ -93,11 +113,19 @@
         "speedMult": 1.0,
         "powerMult": 1.0,
         "staminaMult": 1.0
+      },
+      "casualPassive": {
+        "id": "passive_steady_cadence",
+        "displayName": "Steady Cadence",
+        "bonus": "Rhythm Combo builds 20% faster; +5% forgiving simultaneous-press window.",
+        "tradeoff": "Zero peak top-speed bonus beyond 1.00x cap.",
+        "parameters": { "comboBuildMult": 1.2, "peakCapBonus": 0.0 }
       }
     },
     {
       "id": "archetype_agile_sprinter",
-      "displayName": "Zephyr (Agile Sprinter)",
+      "displayName": "Zephyr",
+      "roleTitle": "Agile Sprinter",
       "romSlotIndex": 1,
       "stats": {
         "speedNorm": 0.75,
@@ -105,11 +133,19 @@
         "speedMult": 1.04,
         "powerMult": 0.94,
         "staminaMult": 1.0
+      },
+      "casualPassive": {
+        "id": "passive_tailwind_launch",
+        "displayName": "Tailwind Launch",
+        "bonus": "+8% GO! launch burst impulse for first 1.5s.",
+        "tradeoff": "+6% quadratic drag above 85% speed if cadence drops.",
+        "parameters": { "launchBurstBonusPct": 8, "highSpeedDragPenaltyPct": 6 }
       }
     },
     {
       "id": "archetype_power_hybrid",
-      "displayName": "Pulse (Power Hybrid)",
+      "displayName": "Pulse",
+      "roleTitle": "Power Hybrid",
       "romSlotIndex": 2,
       "stats": {
         "speedNorm": 0.375,
@@ -117,11 +153,19 @@
         "speedMult": 0.98,
         "powerMult": 1.06,
         "staminaMult": 1.02
+      },
+      "casualPassive": {
+        "id": "passive_kinetic_surge",
+        "displayName": "Kinetic Surge",
+        "bonus": "+10% acceleration surge on Overdrive trigger (70% track) for 2.0s.",
+        "tradeoff": "-3% initial launch burst on GO!.",
+        "parameters": { "overdriveSurgePct": 10, "launchBurstPenaltyPct": 3 }
       }
     },
     {
       "id": "archetype_precision_dash",
-      "displayName": "Aero (Precision Dash)",
+      "displayName": "Aero",
+      "roleTitle": "Precision Dash Specialist",
       "romSlotIndex": 3,
       "stats": {
         "speedNorm": 0.75,
@@ -129,11 +173,19 @@
         "speedMult": 1.04,
         "powerMult": 0.94,
         "staminaMult": 1.02
+      },
+      "casualPassive": {
+        "id": "passive_slipstream_lock",
+        "displayName": "Slipstream Lock",
+        "bonus": "+15% Rhythm Combo drag relief efficiency when maintaining >= 8 alternating hits.",
+        "tradeoff": "Mistimed double-tap resets Rhythm Combo immediately instead of decaying.",
+        "parameters": { "dragReliefEfficiencyMult": 1.15, "hardResetOnMistime": true }
       }
     },
     {
       "id": "archetype_heavy_titan",
-      "displayName": "Colossus (Heavy Titan)",
+      "displayName": "Colossus",
+      "roleTitle": "Heavyweight Titan",
       "romSlotIndex": 4,
       "stats": {
         "speedNorm": 0.125,
@@ -141,11 +193,19 @@
         "speedMult": 0.94,
         "powerMult": 1.1,
         "staminaMult": 1.05
+      },
+      "casualPassive": {
+        "id": "passive_juggernaut_inertia",
+        "displayName": "Juggernaut Inertia",
+        "bonus": "-14% quadratic speed decay (retains momentum through micro-pauses) & +12% strength event power.",
+        "tradeoff": "-8% per-tap impulse during early acceleration (0-40% track).",
+        "parameters": { "quadDragReductionPct": 14, "earlyImpulsePenaltyPct": 8 }
       }
     },
     {
       "id": "archetype_ultra_speed",
-      "displayName": "Flash (Ultra Speed)",
+      "displayName": "Flashpoint",
+      "roleTitle": "Ultra-Speed Lightweight",
       "romSlotIndex": 5,
       "stats": {
         "speedNorm": 0.875,
@@ -153,11 +213,19 @@
         "speedMult": 1.06,
         "powerMult": 0.9,
         "staminaMult": 0.96
+      },
+      "casualPassive": {
+        "id": "passive_hyper_redline",
+        "displayName": "Hyper Redline",
+        "bonus": "Highest casual sprint ceiling (+6% speed mult) & early Overdrive trigger at 65% track.",
+        "tradeoff": "+12% quadratic drag decay when cadence pauses & -10% strength event power.",
+        "parameters": { "overdriveTriggerNorm": 0.65, "quadDragPenaltyPct": 12 }
       }
     },
     {
       "id": "archetype_martial_power",
-      "displayName": "Ironclad (Martial Power)",
+      "displayName": "Ironclad",
+      "roleTitle": "Martial Power Striker",
       "romSlotIndex": 6,
       "stats": {
         "speedNorm": 0.25,
@@ -165,6 +233,13 @@
         "speedMult": 0.96,
         "powerMult": 1.07,
         "staminaMult": 1.03
+      },
+      "casualPassive": {
+        "id": "passive_iron_finish",
+        "displayName": "Iron Finish",
+        "bonus": "+7% homestretch velocity boost (last 20% of track) & +10% timing-window generosity.",
+        "tradeoff": "-4% base cruising speed during middle segment (20-80% track).",
+        "parameters": { "homestretchBoostPct": 7, "midTrackSpeedPenaltyPct": 4 }
       }
     }
   ],
@@ -172,22 +247,28 @@
     {
       "id": "slice_01_turbo_sprint",
       "romEventId": 0,
-      "displayName": "Turbo Sprint (100m vs Bullet Train)",
+      "displayName": "Turbo Sprint (100m vs Maglev Express)",
       "enabledInVerticalSlice": true,
       "daySlot": 1,
       "scoreUnit": "sec",
       "scoreDirection": "lower_is_better",
       "durationSec": 25,
       "defaultWorldRecord": 9.2,
+      "qualifyingByDifficulty": {
+        "EASY": [16.5, 15.7, 14.9, 14.2, 13.5, 13.5, 13.5, 13.5],
+        "MEDIUM": [15.8, 15.0, 14.2, 13.5, 12.8, 12.8, 12.8, 12.8],
+        "HARD": [15.5, 14.7, 13.9, 13.2, 11.8, 11.8, 11.8, 11.8],
+        "VERY_HARD": [13.5, 13.5, 13.5, 12.8, 11.0, 11.0, 11.0, 11.0]
+      },
       "qualifyingMediumByLevel": [15.8, 15.0, 14.2, 13.5, 12.8, 12.8, 12.8, 12.8],
       "parameters": {
         "trackLengthMeters": 100.0,
         "trackLengthStuds": 357.14,
-        "machBoostTriggerNorm": 0.6953,
+        "overdriveTriggerNorm": 0.6953,
         "homestretchTriggerNorm": 0.9182,
         "launchBurstNorm": 0.62515,
         "minSpeedFloorNorm": 0.25,
-        "maxSpeedNormPerSec": 0.13823,
+        "maxSpeedNormPerSec": 0.141,
         "quadDragRatePerSec": 1.1276,
         "linearDragPerSec": 0.01465,
         "impulseAlternating": 0.05275,
@@ -394,6 +475,12 @@
       "PurchaseRequest": 2,
       "TradeOffer": 2
     },
+    "antiMacroSlidingWindowSec": [0.5, 1.0],
+    "antiMacroMaxInputsPerSec": 16,
+    "antiMacroMinIntervalStdDevMs": 4.0,
+    "antiMacroEntropySampleSize": 12,
+    "antiMacroPenaltyMult": 0.25,
+    "rhythmComboDragReliefMaxPct": 12,
     "enforcePolicyService": true,
     "enforceTextFiltering": true
   },

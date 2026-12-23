@@ -1,10 +1,12 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "meta": {
+    "targetProjectSlug": "hyper-stride",
+    "targetProfileId": "hyper_stride_v1",
     "referenceGameName": "Mach Breakers: Numan Athletics 2",
     "referenceGameSlug": "machbrkr",
     "originalPlatformHardware": "Namco NB-2 (MC68EC020 @ 24.576MHz, C355 2D Sprites, C123 Tilemaps, C169 ROZ, C352 32ch PCM, C75 MCU, 60Hz VBlank)",
-    "romSetVerified": "machbrkrj (Japan MB1, 24 ROM files, 41,254,912 bytes uncompressed)",
+    "romSetVerified": "machbrkrj (Japan MB1, 24 ROM files, 39,337,984 bytes / 37.52 MB uncompressed)",
     "evidenceTrackUsed": "hybrid_static_68020_disassembly_and_bit_accurate_telemetry",
     "cleanRoomCertified": true,
     "provenanceArtifacts": [
@@ -30,6 +32,13 @@
         "sha1": "019b1d645a07619036522f42e0b9a537f39b6b93"
       },
       {
+        "file": "research_sandbox/decompiled_temp/hardware_rom_summary.json",
+        "type": "rom_inventory_sum",
+        "totalFiles": 24,
+        "totalBytes": 39337984,
+        "totalMB": 37.52
+      },
+      {
         "file": "research_sandbox/fitted_ev00_decay.json",
         "type": "telemetry_curve_fitter_output",
         "rSquaredExp": 0.925915,
@@ -53,9 +62,9 @@
       "READY_SET_COUNTDOWN",
       "GO_LAUNCH_BURST",
       "ACTIVE_SPRINT_PHASE_1",
-      "ACTIVE_MACH_BOOST_PHASE_2",
+      "ACTIVE_OVERDRIVE_PHASE_2",
       "ACTIVE_HOMESTRETCH_PHASE_3",
-      "FINISH_COAST",
+      "FINISH_BRAKE_COAST",
       "JUDGING_VERDICT",
       "RESULT_POSE_AND_RANK",
       "EXHIBITION_OR_NEXT_EVENT",
@@ -100,15 +109,15 @@
       },
       {
         "from": "ACTIVE_SPRINT_PHASE_1",
-        "to": "ACTIVE_MACH_BOOST_PHASE_2",
+        "to": "ACTIVE_OVERDRIVE_PHASE_2",
         "trigger": "distance_threshold_reached",
         "thresholdNorm": 0.6953,
-        "details": "pos >= 0x251C (9500 / 13600 units); triggers Mach Aura VFX and hyper-sprint animation",
+        "details": "pos >= 0x251C (9500 / 13600 units); triggers Overdrive Aura VFX and hyper-sprint animation",
         "confidence": "measured",
         "provenanceRef": "maincpu:0x0ADF00-0x0ADF24"
       },
       {
-        "from": "ACTIVE_MACH_BOOST_PHASE_2",
+        "from": "ACTIVE_OVERDRIVE_PHASE_2",
         "to": "ACTIVE_HOMESTRETCH_PHASE_3",
         "trigger": "distance_threshold_reached",
         "thresholdNorm": 0.9182,
@@ -118,7 +127,7 @@
       },
       {
         "from": "ACTIVE_HOMESTRETCH_PHASE_3",
-        "to": "FINISH_COAST",
+        "to": "FINISH_BRAKE_COAST",
         "trigger": "finish_line_crossed",
         "thresholdNorm": 1.0,
         "details": "pos >= 0x3520 (13600 units) locks finish time; coasts to 0x36B0 (14000 units)",
@@ -126,7 +135,7 @@
         "provenanceRef": "maincpu:0x0ADFE4-0x0AE04C"
       },
       {
-        "from": "FINISH_COAST",
+        "from": "FINISH_BRAKE_COAST",
         "to": "JUDGING_VERDICT",
         "trigger": "timer_elapsed",
         "durationSec": 2.0,
@@ -146,7 +155,7 @@
     "robloxLobbyOverrides": {
       "recommendShortenedIntroSec": 2.5,
       "recommendCountdownSec": 3.0,
-      "rationale": "Arcade attract-paced 9.0s pre-race walk-in should be compressed to 3.0s countdown in Roblox multiplayer to maximize retention.",
+      "rationale": "Arcade attract-paced 9.0s pre-race walk-in is compressed to 3.0s countdown in Roblox multiplayer to maximize retention.",
       "confidence": "inferred"
     }
   },
@@ -158,11 +167,17 @@
         "mechanicPattern": "rapid_alternate_mash",
         "originalHardwareMapping": "Alternating LEFT (0x40) <-> RIGHT (0x10) rising edges with >= 2 frames (33.33ms) separation",
         "robloxPcBinding": "KeyA / KeyD (or KeyJ / KeyL, LeftArrow / RightArrow)",
-        "robloxMobileBinding": "Dedicated Left & Right Large Ergonomic Thumb Pads",
+        "robloxMobileBinding": "Dedicated Left & Right 136x136pt Thumb Pads (CoreUISafeInsets, default Jump suppressed)",
         "robloxConsoleBinding": "ButtonL1 / ButtonR1 or ButtonX / ButtonB",
         "inputBufferMs": 120,
         "minAlternatingSeparationMs": 33.33,
+        "antiMacroSlidingWindowSec": [0.5, 1.0],
         "antiMacroMaxPerSec": 16,
+        "antiMacroMinIntervalStdDevMs": 4.0,
+        "antiMacroEntropySampleSize": 12,
+        "antiMacroPenaltyMult": 0.25,
+        "rhythmComboDragReliefMaxPct": 12,
+        "aliasingMitigationNote": "Original 60Hz 2-frame check is vulnerable to 45Hz (22.2ms) software auto-clicker aliasing; Roblox server adds dual sliding-window frequency cap (<=16 Hz) + 12-sample interval std-dev entropy check (>=4.0 ms) + Rhythm Combo drag relief reward (up to 12%).",
         "penaltyRules": {
           "simultaneousPressMultiplier": 0.25,
           "sub33msAlternatingDowngradeMultiplier": 0.25,
@@ -174,7 +189,7 @@
       {
         "intentId": "TIMING_ACTION_PRESS",
         "mechanicPattern": "timing_press",
-        "originalHardwareMapping": "CENTER button (0x20) for liftoff angle, dive/jump timing, punch impact, or catch/throw release",
+        "originalHardwareMapping": "CENTER button (0x20) for liftoff angle, dive/jump timing, strike impact, or throw release",
         "robloxPcBinding": "Space / Mouse1",
         "robloxMobileBinding": "Dedicated Center Action Button (Thumb Right Upper)",
         "robloxConsoleBinding": "ButtonA / ButtonR2",
@@ -185,7 +200,7 @@
       {
         "intentId": "LANE_MOVE_AND_FIRE",
         "mechanicPattern": "directional_dodge_and_shoot",
-        "originalHardwareMapping": "LEFT (0x40) move left, RIGHT (0x10) move right, CENTER (0x20) fire (Beast Hole / Future Gate)",
+        "originalHardwareMapping": "LEFT (0x40) move left, RIGHT (0x10) move right, CENTER (0x20) fire",
         "robloxPcBinding": "KeyA / KeyD + Space",
         "robloxMobileBinding": "Left / Right Strafe Pads + Center Fire Pad",
         "robloxConsoleBinding": "DPadLeft / DPadRight + ButtonA",
@@ -200,7 +215,7 @@
     "formulas": [
       {
         "formulaId": "renda_quadratic_drag_and_impulse_dt",
-        "expression": "du/dt = -(K_quad * u^2 + K_lin); on valid alt press (dt_since >= 0.0333s): u = min(1.0, u + W_alt); on simul or dt_since < 0.0333s: u = min(1.0, u + W_simul); on same-side repeat: u = min(1.0, u + W_single)",
+        "expression": "du/dt = -(K_quad * (1 - R_combo) * u^2 + K_lin); on valid alt press (dt_since >= 0.0333s & AntiMacro pass): u = min(1.0, u + W_alt); on simul / sub33ms / AntiMacro fail: u = min(1.0, u + W_alt * 0.25); on same-side repeat: u = min(1.0, u + W_single)",
         "exact60HzOrigin": "d3 = ((v*v) >> 8) * COEFF; if d3!=0: v-=1; v -= (d3>>16); v = clamp(v + W, 0, 4095)",
         "rSquared": 0.99999,
         "exponentialApproxR2": 0.925915,
@@ -213,7 +228,7 @@
             "W_simul": 0.01758,
             "W_single": 0.00879
           },
-          "ev00_maximum_speed": {
+          "ev00_turbo_sprint": {
             "rawCoeff": 77,
             "K_quadPerSec": 1.1276,
             "K_linPerSec": 0.01465,
@@ -223,7 +238,7 @@
             "launchBurstNorm": 0.62515,
             "minSpeedFloorNorm": 0.25006
           },
-          "ev01_hyper_glider": {
+          "ev01_aero_glider": {
             "rawCoeff": 256,
             "K_quadPerSec": 3.7491,
             "K_linPerSec": 0.01465,
@@ -231,14 +246,14 @@
             "W_simul": 0.01758,
             "W_single": 0.00879
           },
-          "ev02_block_buster": {
+          "ev02_tower_breaker": {
             "rawCoeff": 0,
             "K_quadPerSec": 0.0,
             "K_linPerSec": 0.0,
             "W_altRaw": 1568,
             "uncappedCounterMode": true
           },
-          "ev06_ground_spike": {
+          "ev06_meteor_slam": {
             "rawCoeff": 160,
             "K_quadPerSec": 2.3432,
             "K_linPerSec": 0.01465,
@@ -246,7 +261,7 @@
             "W_simul": 0.01758,
             "W_single": 0.00586
           },
-          "ev10_bombs_away": {
+          "ev10_payload_throw": {
             "rawCoeff": 102,
             "K_quadPerSec": 1.4937,
             "K_linPerSec": 0.01465,
@@ -254,7 +269,7 @@
             "W_simul": 0.01758,
             "W_single": 0.00879
           },
-          "ev11_monster_drag": {
+          "ev11_titan_haul": {
             "rawCoeff": 160,
             "K_quadPerSec": 2.3432,
             "K_linPerSec": 0.01465,
@@ -273,7 +288,7 @@
         "parameters": {
           "kRange": "signed int16 (k < 0: concave fast acceleration; k > 0: convex steep high-end effort)",
           "usedInEvents": [
-            "ev01_hyper_glider"
+            "ev01_aero_glider"
           ]
         },
         "confidence": "measured",
@@ -285,7 +300,7 @@
         "rSquared": 0.99999,
         "parameters": {
           "trackStartRaw": 144,
-          "trackMachBoostRaw": 9500,
+          "trackOverdriveRaw": 9500,
           "trackHomestretchRaw": 12500,
           "trackFinishRaw": 13600,
           "trackStopRaw": 14000,
@@ -341,27 +356,27 @@
       "confidence": "measured",
       "provenanceRef": "maincpu:0x0ADEC8-0x0ADEE4"
     },
-    "cameraFeedbackNotes": "Side-scrolling high-speed chase camera with bullet train parallax rival; transitions to hyper-aura + afterimages at 70% track distance (Mach Boost). In Roblox 3D, use dynamic FOV expansion (70 -> 88 deg) coupled to normalized speed u and Mach Boost shockwave ring.",
+    "cameraFeedbackNotes": "Side-scrolling high-speed chase camera with Maglev Express parallax rival; transitions to Overdrive aura + afterimages at 70% track distance. In Roblox 3D, couple dynamic FOV expansion (70 -> 88 deg, scalable by 4-tier VFX Quality toggle) to normalized speed u.",
     "audioVfxCues": [
       {
         "cueId": "STARTING_GUN_LAUNCH",
         "trigger": "State 7 GO! (0x0ADE2A)",
-        "vfx": "First Aura burst + dust plume"
+        "vfx": "Kinetic Core Ignition burst + dust plume"
       },
       {
-        "cueId": "MACH_BOOST_BREAK",
+        "cueId": "OVERDRIVE_BARRIER_BREAK",
         "trigger": "Track >= 70% (0x251C)",
-        "vfx": "Sonic cone + Dash Aura + Player Afterimage trail"
+        "vfx": "Overdrive Sonic Cone + plasma aura + afterimage trail"
       },
       {
         "cueId": "FINISH_PHOTO_FLASH",
         "trigger": "Track >= 100% (0x3520)",
-        "vfx": "Tape snap + camera flash + slow coast"
+        "vfx": "Tape snap + camera flash + 1.2s brake skid coast"
       },
       {
-        "cueId": "VERDICT_FANFARE_OR_FAIL",
+        "cueId": "VERDICT_FANFARE_OR_NEAR_MISS",
         "trigger": "State 12 Judging (0x0AE0D4)",
-        "vfx": "New World Record gold confetti / Qualified cheer / Disqualified stumble"
+        "vfx": "New World Record gold confetti / Qualified cheer / Near-Miss retry callout"
       }
     ]
   },
@@ -370,6 +385,7 @@
       {
         "slotIndex": 0,
         "cleanRoomArchetypeId": "archetype_allrounder",
+        "displayName": "Vanguard",
         "role": "Balanced All-Rounder",
         "romSpeedHex": "0x8000",
         "romPowerHex": "0x8000",
@@ -383,6 +399,7 @@
       {
         "slotIndex": 1,
         "cleanRoomArchetypeId": "archetype_agile_sprinter",
+        "displayName": "Zephyr",
         "role": "Agile High-Speed Sprinter",
         "romSpeedHex": "0xC000",
         "romPowerHex": "0x4000",
@@ -396,6 +413,7 @@
       {
         "slotIndex": 2,
         "cleanRoomArchetypeId": "archetype_power_hybrid",
+        "displayName": "Pulse",
         "role": "Power-Leaning Hybrid",
         "romSpeedHex": "0x6000",
         "romPowerHex": "0xC000",
@@ -409,6 +427,7 @@
       {
         "slotIndex": 3,
         "cleanRoomArchetypeId": "archetype_precision_dash",
+        "displayName": "Aero",
         "role": "Precision Speed Specialist",
         "romSpeedHex": "0xC000",
         "romPowerHex": "0x4000",
@@ -422,6 +441,7 @@
       {
         "slotIndex": 4,
         "cleanRoomArchetypeId": "archetype_heavy_titan",
+        "displayName": "Colossus",
         "role": "Maximum Power Heavyweight",
         "romSpeedHex": "0x2000",
         "romPowerHex": "0xE000",
@@ -435,6 +455,7 @@
       {
         "slotIndex": 5,
         "cleanRoomArchetypeId": "archetype_ultra_speed",
+        "displayName": "Flashpoint",
         "role": "Maximum Speed Lightweight",
         "romSpeedHex": "0xE000",
         "romPowerHex": "0x2000",
@@ -448,6 +469,7 @@
       {
         "slotIndex": 6,
         "cleanRoomArchetypeId": "archetype_martial_power",
+        "displayName": "Ironclad",
         "role": "Heavy Martial Striker",
         "romSpeedHex": "0x4000",
         "romPowerHex": "0xC000",
@@ -459,27 +481,32 @@
         "provenanceRef": "maincpu:0x0090F6-0x0090FA"
       }
     ],
-    "originalRomBugNote": "At maincpu:0x009112, `move.w $2(a0, d0.w), d2` omitted `* 4` scaling on d0 when reading Power stats, causing unaligned/corrupted Power reads for char_id > 0. Our clean-room Roblox implementation uses the intended 4-byte-strided table cleanly without reproducing the bug.",
-    "roundDifficultyScaling": "4 Global Difficulty Tiers (EASY, MEDIUM, HARD, VERY_HARD) x 8 Tournament Progression Levels (LEVEL 1..LEVEL 8), stored as 416 exact thresholds at 0x0F827A-0x0F88FA. Medium Level 1 -> Level 5 escalates e.g. Maximum Speed 15.80s -> 12.80s (Default WR 9.20s)."
+    "originalRomAnomaliesNoted": [
+      "maincpu:0x009112 (`move.w $2(a0, d0.w), d2`): omitted `* 4` scaling on d0 when reading Power stats; clean-room Roblox uses intended 4-byte strided table.",
+      "maincpu:0x0F827A (Event 00 HARD Level 8): original ROM table holds 1280 (12.8s), higher than HARD Level 5-7 (11.8s). Normalized monotonically to 11.8s in configs/profiles/hyper_stride_v1.json.",
+      "maincpu:0x0F85FA (Event 07): raw 32-bit entries pack high-16-bit flag 0xFFFC with unsigned 16-bit score (8000..22400) in lower 16 bits; parsed cleanly via `& 0xFFFF` with `high16BitFlags` separated.",
+      "maincpu:0x0F867A (Event 08): verified as time-based (`unit: sec`, `direction: lower_is_better`, WR 13.00s, comparator `cmp.l d1, d0` at `0x0DFF22`)."
+    ],
+    "roundDifficultyScaling": "4 Global Difficulty Tiers (EASY, MEDIUM, HARD, VERY_HARD) x 8 Tournament Progression Levels (LEVEL 1..LEVEL 8), stored as 416 exact thresholds at 0x0F827A-0x0F88FA. Medium Level 1 -> Level 5 escalates Ev00 15.80s -> 12.80s (Default WR 9.20s)."
   },
   "robloxMultiplayerTranslationNotes": {
     "serverAuthoritativeBoundaries": [
-      "Match FSM & Phase Timers (LOBBY -> COUNTDOWN -> ACTIVE -> JUDGING -> RESULT -> RESET)",
-      "Input Impulse Validation (enforce >= 33.3ms alternating separation and <= 16 Hz anti-macro cap on server)",
-      "Track Distance Integration, Finish Time Lock, Qualifying Verdict, and World Record / Leaderboard Persistence",
+      "Match FSM & Phase Timers (LOBBY -> COUNTDOWN -> ACTIVE -> BRAKE_COAST -> JUDGING -> RESULT -> RESET)",
+      "AntiMacroDetector Validation (33.33ms min separation + [0.5s, 1.0s] <=16 Hz sliding windows + 12-sample std-dev >=4.0ms entropy guard)",
+      "Track Distance Integration, Finish Time Lock, Qualifying Verdict, 292-byte Ghost Replay Capture, and Leaderboard Persistence",
       "Currency Grants & Anti-Cheat Sanity Checks (SanityValidator.luau)"
     ],
     "clientPredictedVisuals": [
       "Immediate Thumb/Key Press VFX, Haptics, and Sound",
-      "Local RENDA Speed Gauge & Dynamic Camera FOV (70-88 deg)",
-      "Distance-Driven Stride Animation & Mach Boost Afterimage Trail",
-      "Local Bullet Train / Rival Runner Interpolation"
+      "Local Kinetic Core Gauge & Dynamic Camera FOV (70-88 deg, 4-tier VFX Quality toggle)",
+      "Distance-Driven Stride Animation & Overdrive Afterimage Trail",
+      "20Hz 32-byte UnreliableRemoteEvent Buffer Interpolation for Rival Lanes & Maglev Express"
     ],
-    "physicsControllerRecommendation": "custom_kinematic_server_authoritative_with_client_interpolation (do NOT rely on default Humanoid WalkSpeed alone for deterministic 0.01s photo-finish times)",
-    "multiplayerScalingNotes": "Original NB-2 hardware supports 2P/4P simultaneous lanes; Roblox expands cleanly to 8-lane stadium with AI Bot Backfill using the measured proportional rubber-band controller (Kp=1.125, tau=0.267s) and optional lag-assist toggle (disabled in Ranked Time Trial, enabled in Casual Party Mode)."
+    "physicsControllerRecommendation": "custom_kinematic_server_authoritative_with_client_interpolation (do NOT rely on default Humanoid WalkSpeed for deterministic 0.01s photo-finish times)",
+    "multiplayerScalingNotes": "Expands original 2P/4P arcade lanes to an 8-lane orbital stadium with AI Bot Backfill (Kp=1.125, tau=0.2667s). RANKED_TIMETRIAL normalizes all 7 archetypes to 1.00x base stats with passives & lag-assist OFF to eliminate meta lock-in/P2W; CASUAL_HEAT enables archetype passives and optional lag-assist."
   },
   "unknowns": [
-    "Exact sub-state equations inside secondary events (Events 03-11: Beast Hole, Super Stunt, Deep Diver, Ground Spike, Future Gate, Rapid Jump, Ice Crusher, Bomb's Away, Monster Drag) beyond their verified RENDA tuning overrides, character-stat hooks, and 416 qualifying thresholds — scoped for Phase 6 expansion.",
+    "Exact sub-state equations inside secondary events (Events 03-11) beyond their verified RENDA tuning overrides, character-stat hooks, and 416 qualifying thresholds — scoped for Phase 6 expansion.",
     "Exact C352 PCM voice/SFX index mapping inside c75.bin sound MCU ROM — not required for clean-room Roblox audio authoring.",
     "Live MAME headless framebuffer/RAM verification was not executed because MAME binary is not installed; all 68EC020 formulas were verified bit-accurately from reconstructed ROM instructions and validated via tools/telemetry_curve_fitter.py."
   ]

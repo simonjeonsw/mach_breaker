@@ -1,22 +1,640 @@
--- Headless Lune Unit Test Runner (`lune run tests/lune/runner`)
+--!strict
+-- Headless Lune Unit & Fuzz Test Suite (`lune run tests/lune/runner`)
+-- Proves: (1) ROM Reference Parity, (2) dt Invariance, (3) 30Hz/45Hz/Robotic Anti-Macro,
+--         (4) 32-byte RaceSnapshot Buffer Roundtrip, (5) Security & Economy Sanity Fuzzing.
+
+-- selene: allow(incorrect_standard_library_use)
 local process = require("@lune/process")
 
-local tests = {}
+-- selene: allow(incorrect_standard_library_use)
+local ActiveProfile = require("../../src/shared/Profiles/ActiveProfile")
+-- selene: allow(incorrect_standard_library_use)
+local GameTypes = require("../../src/shared/Types/GameTypes")
+-- selene: allow(incorrect_standard_library_use)
+local NetworkSchema = require("../../src/shared/Types/NetworkSchema")
+-- selene: allow(incorrect_standard_library_use)
+local RendaPhysics = require("../../src/shared/MathCore/RendaPhysics")
+-- selene: allow(incorrect_standard_library_use)
+local RhythmCombo = require("../../src/shared/MathCore/RhythmCombo")
+-- selene: allow(incorrect_standard_library_use)
+local SprintKinematics = require("../../src/shared/MathCore/SprintKinematics")
+-- selene: allow(incorrect_standard_library_use)
+local BotController = require("../../src/shared/MathCore/BotController")
+-- selene: allow(incorrect_standard_library_use)
+local VerdictEngine = require("../../src/shared/MathCore/VerdictEngine")
+-- selene: allow(incorrect_standard_library_use)
+local SanityValidator = require("../../src/server/Security/SanityValidator")
+-- selene: allow(incorrect_standard_library_use)
+local AntiMacroDetector = require("../../src/server/Security/AntiMacroDetector")
 
-function tests.sanity_finite_number_check()
-	local nanVal = 0 / 0
-	assert(nanVal ~= nanVal, "NaN check sanity")
+-- Helper: locate Event 00 (slice_01_turbo_sprint) strictly from compiled ActiveProfile
+local function getEv00Spec()
+	for _, ev in ipairs(ActiveProfile.stagesOrEvents) do
+		if ev.id == "slice_01_turbo_sprint" then
+			return ev
+		end
+	end
+	error("slice_01_turbo_sprint missing from ActiveProfile")
 end
 
+local ev00 = getEv00Spec()
+local ev00Params = ev00.parameters
+
+local function buildEv00RendaConfig(): RendaPhysics.RendaConfig
+	return {
+		quadDragRatePerSec = ev00Params.quadDragRatePerSec :: number,
+		linearDragPerSec = ev00Params.linearDragPerSec :: number,
+		impulseAlternating = ev00Params.impulseAlternating :: number,
+		impulseSimultaneous = ev00Params.impulseSimultaneous :: number,
+		impulseSingle = ev00Params.impulseSingle :: number,
+		minAlternatingSeparationMs = ActiveProfile.controlsAndFeel.minAlternatingSeparationMs,
+		uncappedZeroDragMode = false,
+	}
+end
+
+local function buildEv00SprintConfig(lagAssistEnabled: boolean): SprintKinematics.SprintConfig
+	return {
+		trackLengthMeters = ev00Params.trackLengthMeters :: number,
+		trackLengthStuds = ev00Params.trackLengthStuds :: number,
+		overdriveTriggerNorm = ev00Params.overdriveTriggerNorm :: number,
+		homestretchTriggerNorm = ev00Params.homestretchTriggerNorm :: number,
+		launchBurstNorm = ev00Params.launchBurstNorm :: number,
+		minSpeedFloorNorm = ev00Params.minSpeedFloorNorm :: number,
+		maxSpeedNormPerSec = ev00Params.maxSpeedNormPerSec :: number,
+		lagAssistEnabled = lagAssistEnabled,
+		lagAssistMultipliers = ev00Params.lagAssistMultipliers :: { number },
+		strideCycleTriggerStuds = ActiveProfile.controlsAndFeel.strideCycleTriggerStuds,
+		archetypeSpeedMult = 1.0,
+	}
+end
+
+local function buildAntiMacroConfig(): AntiMacroDetector.AntiMacroConfig
+	return {
+		slidingWindowSec = ActiveProfile.security.antiMacroSlidingWindowSec,
+		maxInputsPerSec = ActiveProfile.security.antiMacroMaxInputsPerSec,
+		minIntervalStdDevMs = ActiveProfile.security.antiMacroMinIntervalStdDevMs,
+		entropySampleSize = ActiveProfile.security.antiMacroEntropySampleSize,
+		penaltyMult = ActiveProfile.security.antiMacroPenaltyMult,
+		entropyMinCheckHz = 9.0,
+	}
+end
+
+-- Helper: deterministic pulse schedule generator (with optional realistic human jitter)
+type ScheduledPulse = {
+	timeSec: number,
+	mask: number,
+}
+
+local function generateAlternatingSchedule(
+	hz: number,
+	durationSec: number,
+	jitterAmplitudeMs: number?
+): { ScheduledPulse }
+	local pulses: { ScheduledPulse } = {}
+	local basePeriod = 1.0 / hz
+	local jitterSec = (jitterAmplitudeMs or 0) / 1000
+	-- Deterministic jitter pattern (mean ~0, realistic human stdDev ~0.68 * jitterAmplitudeMs)
+	local jitterPattern = { -0.9, 0.7, -0.4, 1.0, -0.8, 0.5, 0.9, -0.6, 0.3, -1.0, 0.8, -0.2 }
+
+	local t = 0.0
+	local idx = 0
+	while t <= durationSec do
+		idx += 1
+		local offset = if jitterSec > 0
+			then jitterPattern[((idx - 1) % #jitterPattern) + 1] * jitterSec
+			else 0
+		local pulseTime = math.max(0.0, t + offset)
+		-- Ensure strictly non-decreasing schedule timestamps
+		if #pulses > 0 and pulseTime <= pulses[#pulses].timeSec then
+			pulseTime = pulses[#pulses].timeSec + 0.001
+		end
+		local mask = if idx % 2 == 1 then GameTypes.ACTION_LEFT else GameTypes.ACTION_RIGHT
+		table.insert(pulses, { timeSec = pulseTime, mask = mask })
+		t += basePeriod
+	end
+	return pulses
+end
+
+-- Simulates a full 100m Ev00 sprint with configurable FPS, pulse schedule, and optional AntiMacro/Combo
+local function simulateEv00Sprint(
+	fps: number,
+	schedule: { ScheduledPulse },
+	useAntiMacro: boolean,
+	useRhythmCombo: boolean
+): {
+	finishTimeSec: number,
+	overdriveTriggered: boolean,
+	homestretchTriggered: boolean,
+	anyAntiMacroFlag: boolean,
+	rankedValid: boolean,
+	strideSteps: number,
+}
+	local dt = 1.0 / fps
+	local rendaCfg = buildEv00RendaConfig()
+	local sprintCfg = buildEv00SprintConfig(false)
+	local rendaState = RendaPhysics.NewState(sprintCfg.launchBurstNorm)
+	local runner = SprintKinematics.NewRunnerState()
+	local detector = AntiMacroDetector.new(buildAntiMacroConfig())
+	local comboState = RhythmCombo.NewState()
+	local comboCfg: RhythmCombo.RhythmComboConfig = {
+		maxDragReliefPct = ActiveProfile.controlsAndFeel.rhythmComboDragReliefMaxPct,
+	}
+
+	local pulseCursor = 1
+	local currentTime = 0.0
+	local overdriveTriggered = false
+	local homestretchTriggered = false
+	local anyFlag = false
+
+	-- Advance frame-by-frame, splitting sub-steps cleanly at exact pulse timestamps for dt invariance
+	while not runner.finished and currentTime < ev00.durationSec do
+		local frameEnd = currentTime + dt
+		local segStart = currentTime
+
+		while pulseCursor <= #schedule and schedule[pulseCursor].timeSec <= frameEnd do
+			local p = schedule[pulseCursor]
+			local subDt = math.max(0, p.timeSec - segStart)
+			if subDt > 0 then
+				local relief = if useRhythmCombo
+					then RhythmCombo.Step(comboState, subDt, comboCfg)
+					else 0
+				local v0 = rendaState.speedNorm
+				local v1 = RendaPhysics.Step(rendaState, subDt, rendaCfg, relief)
+				local evs =
+					SprintKinematics.StepRunner(runner, v0, v1, runner.posNorm, subDt, sprintCfg)
+				if evs.triggeredOverdrive then
+					overdriveTriggered = true
+				end
+				if evs.triggeredHomestretch then
+					homestretchTriggered = true
+				end
+				if runner.finished then
+					break
+				end
+			end
+
+			segStart = p.timeSec
+			local extMult = 1.0
+			local antiMacroClean = true
+			if useAntiMacro then
+				local verdict = detector:EvaluatePulse(1, p.timeSec)
+				extMult = verdict.effectiveMult
+				if verdict.isFlagged then
+					anyFlag = true
+					antiMacroClean = false
+				end
+			end
+
+			local outcome = RendaPhysics.ApplyInputPulse(rendaState, p.mask, rendaCfg, extMult)
+			if useRhythmCombo then
+				RhythmCombo.RecordPulse(
+					comboState,
+					outcome.wasCleanAlternating,
+					antiMacroClean,
+					comboCfg
+				)
+			end
+			pulseCursor += 1
+		end
+
+		if not runner.finished then
+			local remDt = math.max(0, frameEnd - segStart)
+			if remDt > 0 then
+				local relief = if useRhythmCombo
+					then RhythmCombo.Step(comboState, remDt, comboCfg)
+					else 0
+				local v0 = rendaState.speedNorm
+				local v1 = RendaPhysics.Step(rendaState, remDt, rendaCfg, relief)
+				local evs =
+					SprintKinematics.StepRunner(runner, v0, v1, runner.posNorm, remDt, sprintCfg)
+				if evs.triggeredOverdrive then
+					overdriveTriggered = true
+				end
+				if evs.triggeredHomestretch then
+					homestretchTriggered = true
+				end
+			end
+		end
+
+		currentTime = frameEnd
+	end
+
+	local pState = detector:GetPlayerState(1)
+	return {
+		finishTimeSec = runner.finishTimeSec or ev00.durationSec,
+		overdriveTriggered = overdriveTriggered,
+		homestretchTriggered = homestretchTriggered,
+		anyAntiMacroFlag = anyFlag,
+		rankedValid = pState.rankedValid,
+		strideSteps = runner.strideStepCount,
+	}
+end
+
+-- ============================================================================
+-- TEST SUITES (5 MANDATORY SUITES)
+-- ============================================================================
+local tests: { { name: string, fn: () -> string } } = {}
+
+-- Test 1: Reference Parity + MathCore Subsystems (Parabolic Curve, Zero-Drag Ev02, BotController, VerdictEngine)
+table.insert(tests, {
+	name = "Test_1_Reference_Parity_And_MathCore",
+	fn = function()
+		local sched12 = generateAlternatingSchedule(12.0, 20.0, 0)
+		local sched14 = generateAlternatingSchedule(14.0, 20.0, 0)
+
+		local run12 = simulateEv00Sprint(60, sched12, false, false)
+		local run14 = simulateEv00Sprint(60, sched14, false, false)
+
+		local diff12 = math.abs(run12.finishTimeSec - 9.58)
+		local diff14 = math.abs(run14.finishTimeSec - 8.90)
+		assert(
+			diff12 <= 0.15,
+			string.format(
+				"12Hz parity mismatch: got %.4fs vs 9.58s (diff %.4fs)",
+				run12.finishTimeSec,
+				diff12
+			)
+		)
+		assert(
+			diff14 <= 0.15,
+			string.format(
+				"14Hz parity mismatch: got %.4fs vs 8.90s (diff %.4fs)",
+				run14.finishTimeSec,
+				diff14
+			)
+		)
+		assert(run12.overdriveTriggered and run12.homestretchTriggered, "Milestones must trigger")
+		assert(run12.strideSteps > 800, "Distance-driven stride steps expected ~841")
+
+		-- Verify parabolic response curve (0x009420): f(0.5; 0) == 0.5, f(0.5; -128) == 0.625, f(0.5; 128) == 0.375
+		assert(
+			math.abs(RendaPhysics.ApplyParabolicCurve(0.5, 0) - 0.5) < 1e-6,
+			"Parabolic curve k=0 failed"
+		)
+		assert(
+			math.abs(RendaPhysics.ApplyParabolicCurve(0.5, -128) - 0.625) < 1e-6,
+			"Parabolic curve k=-128 failed"
+		)
+		assert(
+			math.abs(RendaPhysics.ApplyParabolicCurve(0.5, 128) - 0.375) < 1e-6,
+			"Parabolic curve k=128 failed"
+		)
+
+		-- Verify uncapped zero-drag mode (Ev02 Tower Breaker)
+		local ev02State = RendaPhysics.NewState(0)
+		local ev02Cfg: RendaPhysics.RendaConfig = {
+			quadDragRatePerSec = 0,
+			linearDragPerSec = 0,
+			impulseAlternating = 0.5,
+			impulseSimultaneous = 0.125,
+			impulseSingle = 0.0625,
+			minAlternatingSeparationMs = 33.33,
+			uncappedZeroDragMode = true,
+		}
+		RendaPhysics.ApplyInputPulse(ev02State, GameTypes.ACTION_LEFT, ev02Cfg, 1.0)
+		RendaPhysics.Step(ev02State, 0.1, ev02Cfg, 0)
+		RendaPhysics.ApplyInputPulse(ev02State, GameTypes.ACTION_RIGHT, ev02Cfg, 1.0)
+		RendaPhysics.Step(ev02State, 0.1, ev02Cfg, 0)
+		RendaPhysics.ApplyInputPulse(ev02State, GameTypes.ACTION_LEFT, ev02Cfg, 1.0)
+		assert(ev02State.speedNorm == 1.5, "Uncapped zero-drag mode must exceed 1.0 without decay")
+
+		-- Verify BotController rubber-band convergence (Kp=1.125, tau=0.2667s)
+		local botState = BotController.NewState(0.5, 12345)
+		local botCfg: BotController.BotConfig = {
+			rubberBandProportionalGainKp = ActiveProfile.aiBotController.rubberBandProportionalGainKp,
+			velocitySmoothingTauSec = ActiveProfile.aiBotController.velocitySmoothingTauSec,
+			minSpeedFloorNorm = ActiveProfile.aiBotController.minSpeedFloorNorm,
+			skillTier = ActiveProfile.aiBotController.botSkillTiers.pro,
+			enableRubberBand = true,
+		}
+		local boosted = BotController.StepRubberBandSpeed(botState, 0.60, 0.40, 0.70, 0.1, botCfg)
+		assert(boosted > 0.5 and boosted <= 1.0, "Bot rubber-band should accelerate when trailing")
+
+		-- Verify VerdictEngine across difficulties & normalized HARD Lv8 (11.8s)
+		local verdictRule: VerdictEngine.EventVerdictRule = {
+			scoreDirection = ev00.scoreDirection :: GameTypes.ScoreDirection,
+			defaultWorldRecord = ev00.defaultWorldRecord,
+			qualifyingByDifficulty = ev00.qualifyingByDifficulty,
+			qualifyingMediumByLevel = ev00.qualifyingMediumByLevel,
+		}
+		local vWr = VerdictEngine.Evaluate(run14.finishTimeSec, verdictRule, "MEDIUM", 1)
+		local vQual = VerdictEngine.Evaluate(12.50, verdictRule, "MEDIUM", 5)
+		local vDq = VerdictEngine.Evaluate(12.00, verdictRule, "HARD", 8)
+		assert(vWr.verdict == "NEW_WORLD_RECORD", "14Hz run must earn NEW_WORLD_RECORD")
+		assert(vQual.verdict == "QUALIFIED", "12.50s must qualify Medium Lv5 (12.80s)")
+		assert(
+			vDq.verdict == "DISQUALIFIED" and vDq.qualifyingThreshold == 11.8,
+			"12.00s must fail normalized HARD Lv8 (11.80s)"
+		)
+
+		return string.format(
+			"12Hz=%.3fs (ref 9.58s, Δ=%.3fs) | 14Hz=%.3fs (ref 8.90s, Δ=%.3fs) | strides=%d",
+			run12.finishTimeSec,
+			diff12,
+			run14.finishTimeSec,
+			diff14,
+			run12.strideSteps
+		)
+	end,
+})
+
+-- Test 2: dt Framerate Invariance (30 FPS vs 60 FPS vs 144 FPS < 0.05s spread)
+table.insert(tests, {
+	name = "Test_2_DeltaTime_Framerate_Invariance",
+	fn = function()
+		local sched12 = generateAlternatingSchedule(12.0, 20.0, 0)
+		local t30 = simulateEv00Sprint(30, sched12, false, false).finishTimeSec
+		local t60 = simulateEv00Sprint(60, sched12, false, false).finishTimeSec
+		local t144 = simulateEv00Sprint(144, sched12, false, false).finishTimeSec
+
+		local minT = math.min(t30, t60, t144)
+		local maxT = math.max(t30, t60, t144)
+		local spread = maxT - minT
+
+		assert(
+			spread < 0.05,
+			string.format(
+				"dt spread %.5fs exceeds 0.05s (30fps=%.4fs, 60fps=%.4fs, 144fps=%.4fs)",
+				spread,
+				t30,
+				t60,
+				t144
+			)
+		)
+
+		return string.format(
+			"30fps=%.4fs | 60fps=%.4fs | 144fps=%.4fs | spread=%.5fs (< 0.05s)",
+			t30,
+			t60,
+			t144,
+			spread
+		)
+	end,
+})
+
+-- Test 3: Anti-Macro Fuzz (30Hz, 45Hz Aliasing, 15.5Hz Robotic vs Organic 14Hz Human)
+table.insert(tests, {
+	name = "Test_3_AntiMacro_30Hz_45Hz_Robotic_Fuzz",
+	fn = function()
+		local wr = ev00.defaultWorldRecord -- 9.20s
+
+		local sched30 = generateAlternatingSchedule(30.0, 25.0, 0)
+		local sched45 = generateAlternatingSchedule(45.0, 25.0, 0)
+		local sched155Robotic = generateAlternatingSchedule(15.5, 25.0, 0)
+		-- Calibrated natural human jitter (~8.0ms interval stdDev at 14Hz: jitterAmplitudeMs=6.2 -> stdDev ~8.06ms)
+		local sched14Human = generateAlternatingSchedule(14.0, 25.0, 6.2)
+
+		-- Direct AntiMacroDetector assertion: natural human jitter (stdDev ~8ms at 14Hz) MUST NEVER false-positive
+		local directDetector = AntiMacroDetector.new(buildAntiMacroConfig())
+		local observedStdDev: number = 0
+		for idx = 1, math.min(60, #sched14Human) do
+			local v = directDetector:EvaluatePulse(777, sched14Human[idx].timeSec)
+			assert(
+				not v.isFlagged and v.rankedValid,
+				string.format("False positive on organic 14Hz human at pulse %d: %s", idx, v.reason)
+			)
+			if v.intervalStdDevMs ~= nil then
+				observedStdDev = v.intervalStdDevMs
+			end
+		end
+		assert(
+			observedStdDev >= 6.0 and observedStdDev <= 11.0,
+			string.format("Expected human stdDev ~8ms, got %.2fms", observedStdDev)
+		)
+
+		-- Verify Ranked mode config disables RhythmCombo drag relief (0%) preserving exact 14Hz ~8.90s WR parity
+		assert(
+			ActiveProfile.controlsAndFeel.rankedRhythmComboDragReliefMaxPct == 0,
+			"Ranked rhythmComboDragReliefMaxPct must be 0"
+		)
+		local resHumanRanked = simulateEv00Sprint(60, sched14Human, true, false)
+		assert(
+			not resHumanRanked.anyAntiMacroFlag and resHumanRanked.rankedValid,
+			"Organic 14Hz human in Ranked must remain clean"
+		)
+		assert(
+			math.abs(resHumanRanked.finishTimeSec - 8.90) <= 0.15,
+			string.format(
+				"Ranked 14Hz parity mismatch: %.3fs vs 8.90s",
+				resHumanRanked.finishTimeSec
+			)
+		)
+
+		local res30 = simulateEv00Sprint(60, sched30, true, true)
+		local res45 = simulateEv00Sprint(60, sched45, true, true)
+		local res155 = simulateEv00Sprint(60, sched155Robotic, true, true)
+		local resHuman = simulateEv00Sprint(60, sched14Human, true, true)
+
+		-- All 3 macros MUST be flagged, marked rankedValid=false, and blocked from beating 9.20s WR
+		assert(res30.anyAntiMacroFlag and not res30.rankedValid, "30Hz macro must be flagged")
+		assert(
+			res30.finishTimeSec > wr,
+			string.format("30Hz macro beat WR: %.3fs <= %.2fs", res30.finishTimeSec, wr)
+		)
+
+		assert(
+			res45.anyAntiMacroFlag and not res45.rankedValid,
+			"45Hz aliasing macro must be flagged"
+		)
+		assert(
+			res45.finishTimeSec > wr,
+			string.format("45Hz macro beat WR: %.3fs <= %.2fs", res45.finishTimeSec, wr)
+		)
+
+		assert(
+			res155.anyAntiMacroFlag and not res155.rankedValid,
+			"15.5Hz robotic macro must be flagged"
+		)
+		assert(
+			res155.finishTimeSec > wr,
+			string.format("15.5Hz robotic macro beat WR: %.3fs <= %.2fs", res155.finishTimeSec, wr)
+		)
+
+		-- Legitimate organic 14Hz human must NOT be falsely flagged and SHOULD beat WR
+		assert(
+			not resHuman.anyAntiMacroFlag and resHuman.rankedValid,
+			"Organic 14Hz human must NOT be falsely flagged"
+		)
+		assert(
+			resHuman.finishTimeSec < wr,
+			string.format("Organic 14Hz human should beat WR: %.3fs", resHuman.finishTimeSec)
+		)
+
+		return string.format(
+			"30Hz=%.2fs(FLAG) | 45Hz=%.2fs(FLAG) | 15.5Hz_0ms=%.2fs(FLAG) | Human14Hz(stdDev=%.1fms): Ranked=%.2fs Casual=%.2fs(CLEAN)",
+			res30.finishTimeSec,
+			res45.finishTimeSec,
+			res155.finishTimeSec,
+			observedStdDev,
+			resHumanRanked.finishTimeSec,
+			resHuman.finishTimeSec
+		)
+	end,
+})
+
+-- Test 4: 32-Byte Rem_RaceSnapshot Buffer Pack/Unpack Roundtrip (< 0.005 error)
+table.insert(tests, {
+	name = "Test_4_Network_Buffer_32Byte_Roundtrip",
+	fn = function()
+		local lanes: { GameTypes.LaneSnapshot } = {}
+		for i = 1, 8 do
+			lanes[i] = {
+				laneIndex = i,
+				posNorm = (i - 1) / 7.5 + 0.031,
+				speedNorm = math.clamp(0.15 + i * 0.105, 0, 1),
+				isOverdrive = (i % 2 == 0),
+				isFinished = (i == 1 or i == 8),
+			}
+		end
+
+		local original: GameTypes.RaceSnapshot = {
+			serverTickMs = 8420,
+			maglevPosNorm = 0.7845,
+			overdriveBitmask = 0,
+			finishedBitmask = 0,
+			reservedFlags = 0x0003,
+			lanes = lanes,
+		}
+
+		local packed = NetworkSchema.PackRaceSnapshot(original)
+		assert(
+			buffer.len(packed) == 32,
+			string.format("Expected 32 bytes, got %d", buffer.len(packed))
+		)
+
+		local unpacked = NetworkSchema.UnpackRaceSnapshot(packed)
+		assert(unpacked.serverTickMs == original.serverTickMs, "serverTickMs mismatch")
+		assert(unpacked.reservedFlags == original.reservedFlags, "reservedFlags mismatch")
+
+		local maxErr = math.abs(unpacked.maglevPosNorm - original.maglevPosNorm)
+		for i = 1, 8 do
+			local a = original.lanes[i]
+			local b = unpacked.lanes[i]
+			assert(a.isOverdrive == b.isOverdrive, "isOverdrive mismatch lane " .. i)
+			assert(a.isFinished == b.isFinished, "isFinished mismatch lane " .. i)
+			maxErr = math.max(maxErr, math.abs(a.posNorm - b.posNorm))
+			maxErr = math.max(maxErr, math.abs(a.speedNorm - b.speedNorm))
+		end
+
+		assert(maxErr < 0.005, string.format("Quantization error %.6f >= 0.005", maxErr))
+
+		-- Also validate 6-byte MashPulse roundtrip
+		local pulseBuf = NetworkSchema.PackMashPulse({
+			actionMask = GameTypes.ACTION_LEFT,
+			seqId = 42,
+			clientElapsedSec = 5.125,
+		})
+		assert(buffer.len(pulseBuf) == 6, "MashPulse must be 6 bytes")
+		local pulseOut = NetworkSchema.UnpackMashPulse(pulseBuf)
+		assert(
+			pulseOut.actionMask == GameTypes.ACTION_LEFT and pulseOut.seqId == 42,
+			"MashPulse header unpack mismatch"
+		)
+		assert(
+			math.abs(pulseOut.clientElapsedSec - 5.125) < 1e-5,
+			"MashPulse clientElapsedSec unpack mismatch"
+		)
+
+		return string.format(
+			"RaceSnapshot=%d bytes | MashPulse=%d bytes | maxQuantErr=%.6f (< 0.005)",
+			buffer.len(packed),
+			buffer.len(pulseBuf),
+			maxErr
+		)
+	end,
+})
+
+-- Test 5: Security & Economy Fuzzing (NaN, inf, -inf, negative, unwhitelisted, over-cap)
+table.insert(tests, {
+	name = "Test_5_Security_And_Economy_Fuzz",
+	fn = function()
+		local maxPerMin: { [string]: number } = {}
+		local maxSoftCap: { [string]: number } = {}
+		for _, cur in ipairs(ActiveProfile.economy.currencies) do
+			maxPerMin[cur.id] = cur.maxGainPerMinuteSanityCap
+			maxSoftCap[cur.id] = cur.maxSoftCap
+		end
+
+		local validator = SanityValidator.new(ActiveProfile.security.remoteRateLimitsPerSec, {
+			rewardWhitelists = ActiveProfile.economy.rewardWhitelists,
+			maxGainPerMinuteByCurrency = maxPerMin,
+			maxSoftCapByCurrency = maxSoftCap,
+		})
+
+		local nanVal = 0 / 0
+		local posInf = math.huge
+		local negInf = -math.huge
+
+		-- 1. Finite number guard
+		assert(not SanityValidator.IsFiniteNumber(nanVal), "NaN must fail")
+		assert(not SanityValidator.IsFiniteNumber(posInf), "+inf must fail")
+		assert(not SanityValidator.IsFiniteNumber(negInf), "-inf must fail")
+		assert(not SanityValidator.IsFiniteNumber("100"), "string must fail")
+		assert(SanityValidator.IsFiniteNumber(123.45), "finite number must pass")
+
+		-- 2. Malicious currency grants (100% rejected)
+		local history: { SanityValidator.CurrencyGrantRecord } = {
+			{ timestampSec = 100, amount = 4500 },
+		}
+		local badCases: { { src: string, amt: any, bal: number? } } = {
+			{ src = "match_completion", amt = nanVal, bal = 0 },
+			{ src = "match_completion", amt = posInf, bal = 0 },
+			{ src = "match_completion", amt = negInf, bal = 0 },
+			{ src = "match_completion", amt = -250, bal = 0 },
+			{ src = "match_completion", amt = 0, bal = 0 },
+			{ src = "exploit_admin_grant", amt = 100, bal = 0 },
+			{ src = "match_completion", amt = 600, bal = 0 }, -- 4500 + 600 > 5000/min cap
+			{ src = "match_completion", amt = 200, bal = 9999900 }, -- exceeds 10,000,000 soft cap
+		}
+		for idx, c in ipairs(badCases) do
+			local res =
+				validator:ValidateCurrencyGrant(c.src, c.amt, history, 110, "soft_coin", c.bal)
+			assert(not res.allowed, string.format("Malicious case #%d was NOT rejected!", idx))
+		end
+
+		-- 3. Legitimate whitelisted grant within cap MUST succeed
+		local okRes = validator:ValidateCurrencyGrant(
+			"match_completion",
+			250,
+			history,
+			110,
+			"soft_coin",
+			1000
+		)
+		assert(okRes.allowed, "Valid grant rejected: " .. okRes.reason)
+
+		-- 4. Token bucket rate limit guard (PurchaseRequest = 2/sec)
+		assert(
+			validator:ConsumeRateLimit(99, "PurchaseRequest", 10.0) == true,
+			"1st rate limit call should pass"
+		)
+		assert(
+			validator:ConsumeRateLimit(99, "PurchaseRequest", 10.01) == true,
+			"2nd rate limit call should pass"
+		)
+		assert(
+			validator:ConsumeRateLimit(99, "PurchaseRequest", 10.02) == false,
+			"3rd rapid call must be rate-limited"
+		)
+
+		return string.format(
+			"Rejected %d/%d malicious fuzz payloads | Valid grant & rate-limit PASS",
+			#badCases,
+			#badCases
+		)
+	end,
+})
+
+-- Execute all test suites in deterministic order
 local passed = 0
 local failed = 0
-for name, fn in pairs(tests) do
-	local ok, err = pcall(fn)
+for _, tc in ipairs(tests) do
+	local ok, result = pcall(tc.fn)
 	if ok then
-		print("[PASS] " .. name)
+		print(string.format("[PASS] %-42s -> %s", tc.name, tostring(result)))
 		passed += 1
 	else
-		print("[FAIL] " .. name .. " -> " .. tostring(err))
+		print(string.format("[FAIL] %-42s -> %s", tc.name, tostring(result)))
 		failed += 1
 	end
 end

@@ -1,18 +1,21 @@
 {
   "$schema": "./06_ASSET_HANDOFF.schema.json",
-  "projectSlug": "mach-breakers",
+  "projectSlug": "hyper-stride",
   "studToMeterRatio": 0.28,
   "styleBibleRef": "docs/10_project_blueprints/03_STYLE_BIBLE_AND_ASSET_CONTRACT.md",
   "models": [
     {
       "logicalKey": "char_vanguard_r15",
       "category": "player_avatar",
-      "boundingBoxStuds": { "x": 3.0, "y": 6.68, "z": 2.0 },
+      "boundingBoxStuds": { "x": 3.0, "y": 6.20, "z": 2.0 },
       "pivotRule": "bottom_center",
       "maxTriangles": 12000,
       "maxTexturePx": 1024,
       "collisionFidelity": "Box",
       "rigType": "roblox_r15_autosetup",
+      "r15Retargetable": true,
+      "hipHeightNormalization": "r15_auto_scale",
+      "forwardAxisBlender": "-Y",
       "exportFormat": "glb",
       "conceptSheetPath": "assets_raw/concepts/char_vanguard_turnaround.png",
       "robloxPackageId": null
@@ -20,12 +23,15 @@
     {
       "logicalKey": "char_zephyr_r15",
       "category": "player_avatar",
-      "boundingBoxStuds": { "x": 2.6, "y": 5.82, "z": 1.8 },
+      "boundingBoxStuds": { "x": 2.6, "y": 5.85, "z": 1.8 },
       "pivotRule": "bottom_center",
       "maxTriangles": 12000,
       "maxTexturePx": 1024,
       "collisionFidelity": "Box",
       "rigType": "roblox_r15_autosetup",
+      "r15Retargetable": true,
+      "hipHeightNormalization": "r15_auto_scale",
+      "forwardAxisBlender": "-Y",
       "exportFormat": "glb",
       "conceptSheetPath": "assets_raw/concepts/char_zephyr_turnaround.png",
       "robloxPackageId": null
@@ -33,18 +39,21 @@
     {
       "logicalKey": "char_colossus_r15",
       "category": "player_avatar",
-      "boundingBoxStuds": { "x": 4.2, "y": 7.11, "z": 2.8 },
+      "boundingBoxStuds": { "x": 4.0, "y": 6.80, "z": 2.6 },
       "pivotRule": "bottom_center",
       "maxTriangles": 12000,
       "maxTexturePx": 1024,
       "collisionFidelity": "Box",
       "rigType": "roblox_r15_autosetup",
+      "r15Retargetable": true,
+      "hipHeightNormalization": "r15_auto_scale",
+      "forwardAxisBlender": "-Y",
       "exportFormat": "glb",
       "conceptSheetPath": "assets_raw/concepts/char_colossus_turnaround.png",
       "robloxPackageId": null
     },
     {
-      "logicalKey": "prop_bullet_train_head",
+      "logicalKey": "prop_maglev_express_head",
       "category": "environment_prop",
       "boundingBoxStuds": { "x": 12.5, "y": 14.0, "z": 64.0 },
       "pivotRule": "bottom_center",
@@ -52,8 +61,9 @@
       "maxTexturePx": 1024,
       "collisionFidelity": "Box",
       "rigType": "none",
+      "forwardAxisBlender": "-Y",
       "exportFormat": "glb",
-      "conceptSheetPath": "assets_raw/concepts/prop_bullet_train_turnaround.png",
+      "conceptSheetPath": "assets_raw/concepts/prop_maglev_express_turnaround.png",
       "robloxPackageId": null
     },
     {
@@ -65,6 +75,7 @@
       "maxTexturePx": 512,
       "collisionFidelity": "Box",
       "rigType": "none",
+      "forwardAxisBlender": "-Y",
       "exportFormat": "glb",
       "robloxPackageId": null
     },
@@ -77,6 +88,7 @@
       "maxTexturePx": 1024,
       "collisionFidelity": "Box",
       "rigType": "none",
+      "forwardAxisBlender": "-Y",
       "exportFormat": "glb",
       "robloxPackageId": null
     },
@@ -89,11 +101,12 @@
       "maxTexturePx": 1024,
       "collisionFidelity": "Hull",
       "rigType": "none",
+      "forwardAxisBlender": "-Y",
       "exportFormat": "glb",
       "robloxPackageId": null
     },
     {
-      "logicalKey": "prop_mach_sonic_cone_vfx",
+      "logicalKey": "prop_overdrive_sonic_cone_vfx",
       "category": "environment_prop",
       "boundingBoxStuds": { "x": 8.0, "y": 8.0, "z": 10.0 },
       "pivotRule": "center_of_mass",
@@ -101,6 +114,7 @@
       "maxTexturePx": 512,
       "collisionFidelity": "Box",
       "rigType": "none",
+      "forwardAxisBlender": "-Y",
       "exportFormat": "glb",
       "robloxPackageId": null
     },
@@ -113,11 +127,12 @@
       "maxTexturePx": 512,
       "collisionFidelity": "Box",
       "rigType": "none",
+      "forwardAxisBlender": "-Y",
       "exportFormat": "glb",
       "robloxPackageId": null
     },
     {
-      "logicalKey": "boss_titan_haul_kaiju",
+      "logicalKey": "boss_titan_haul_colossus",
       "category": "boss_creature",
       "boundingBoxStuds": { "x": 22.0, "y": 32.0, "z": 28.0 },
       "pivotRule": "bottom_center",
@@ -125,11 +140,22 @@
       "maxTexturePx": 1024,
       "collisionFidelity": "Hull",
       "rigType": "custom_skinned_mesh",
+      "forwardAxisBlender": "-Y",
       "exportFormat": "fbx",
       "robloxPackageId": null
     }
   ],
   "animations": [
+    {
+      "logicalKey": "anim_lobby_warmup",
+      "targetRigKey": "char_vanguard_r15",
+      "priority": "Idle",
+      "looped": true,
+      "durationSec": 2.0,
+      "creationTrack": "studio_live_animation_capture",
+      "requiredEventMarkers": ["SoundTrigger"],
+      "robloxAnimationAssetId": null
+    },
     {
       "logicalKey": "anim_sprint_crouch_set",
       "targetRigKey": "char_vanguard_r15",
@@ -161,13 +187,23 @@
       "robloxAnimationAssetId": null
     },
     {
-      "logicalKey": "anim_sprint_mach_overdrive",
+      "logicalKey": "anim_sprint_overdrive",
       "targetRigKey": "char_vanguard_r15",
       "priority": "Action",
       "looped": true,
       "durationSec": 0.3,
       "creationTrack": "studio_live_animation_capture",
-      "requiredEventMarkers": ["MachBoostStart", "FootstepL", "FootstepR", "VfxSpawn"],
+      "requiredEventMarkers": ["OverdriveStart", "FootstepL", "FootstepR", "VfxSpawn"],
+      "robloxAnimationAssetId": null
+    },
+    {
+      "logicalKey": "anim_sprint_brake_coast",
+      "targetRigKey": "char_vanguard_r15",
+      "priority": "Action2",
+      "looped": false,
+      "durationSec": 1.2,
+      "creationTrack": "studio_live_animation_capture",
+      "requiredEventMarkers": ["BrakeSkid", "SoundTrigger"],
       "robloxAnimationAssetId": null
     },
     {

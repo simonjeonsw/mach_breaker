@@ -17,6 +17,8 @@ local function scanDir(dirPath: string)
 		local fullPath = dirPath .. "/" .. entry
 		if fs.isDir(fullPath) then
 			scanDir(fullPath)
+		elseif string.find(entry, "%.template%.") or string.sub(entry, -9) == ".template" then
+			continue
 		elseif string.sub(entry, -5) == ".luau" then
 			local content = fs.readFile(fullPath)
 			local symbols = {}

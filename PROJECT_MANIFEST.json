@@ -2,9 +2,9 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "templateVersion": "1.1.0",
   "project": {
-    "projectSlug": "mach-breakers",
-    "displayName": "Mach Breakers",
-    "gameProfileId": "mach_breakers_v1",
+    "projectSlug": "hyper-stride",
+    "displayName": "Hyper Stride: Apex Games",
+    "gameProfileId": "hyper_stride_v1",
     "genre": "Arcade Superhuman Athletics / Party Sports",
     "referenceGameName": "Mach Breakers: Numan Athletics 2 (Namco NB-2, 1995)",
     "referenceGameSlug": "machbrkr",
@@ -41,8 +41,8 @@
     "targetClientMemoryMbMax": 850
   },
   "governance": {
-    "currentPhase": "Phase_1_Research",
-    "activeStageProfile": "stage_1a_reference_dissection",
+    "currentPhase": "Phase_2_Greybox",
+    "activeStageProfile": "stage_2_roblox_greybox_and_qa",
     "requireBrainAuditBeforePhaseAdvance": true,
     "requireHumanApprovalGates": [
       "gate_1_blueprint_and_style_bible",

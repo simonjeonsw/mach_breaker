@@ -1,13 +1,14 @@
 [package]
-name = "studio/mach-breakers"
-version = "0.1.0"
+name = "studio/hyper-stride"
+version = "0.2.0"
 registry = "https://github.com/UpliftGames/wally-index"
 realm = "shared"
 private = true
 
 [dependencies]
-# Add shared client/server packages here (e.g., Promise, Signal, Fusion/React)
+Janitor = "howmanysmall/janitor@1.18.3"
 Promise = "evaera/promise@4.0.0"
 
 [server-dependencies]
-# Add server-only packages here (e.g., ProfileStore / session-locked persistence)
+# Staged for Phase 3 persistence:
+# ProfileStore = "lm-loleris/profilestore@1.0.3"

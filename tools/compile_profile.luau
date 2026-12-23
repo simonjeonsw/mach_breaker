@@ -1,0 +1,263 @@
+--!strict
+-- Compiles configs/profiles/<gameProfileId>.json (resolved from PROJECT_MANIFEST.json)
+-- into a strictly typed, zero-hardcoding Luau module: src/shared/Profiles/ActiveProfile.luau
+local fs = require("@lune/fs")
+local serde = require("@lune/serde")
+
+local manifestRaw = fs.readFile("PROJECT_MANIFEST.json")
+local manifest = serde.decode("json", manifestRaw)
+local profileId = manifest.project.gameProfileId
+assert(
+	type(profileId) == "string" and #profileId > 0,
+	"Missing project.gameProfileId in PROJECT_MANIFEST.json"
+)
+
+local profilePath = string.format("configs/profiles/%s.json", profileId)
+assert(fs.isFile(profilePath), "Profile JSON not found: " .. profilePath)
+
+local profileData = serde.decode("json", fs.readFile(profilePath))
+
+local function isArray(tbl: { [any]: any }): boolean
+	local count = 0
+	for k in pairs(tbl) do
+		if type(k) ~= "number" or k < 1 or math.floor(k) ~= k then
+			return false
+		end
+		count += 1
+	end
+	for i = 1, count do
+		if tbl[i] == nil then
+			return false
+		end
+	end
+	return true
+end
+
+local function isValidIdent(key: string): boolean
+	return string.match(key, "^[%a_][%w_]*$") ~= nil
+end
+
+local function serializeValue(val: any, indentLevel: number): string
+	local t = type(val)
+	if t == "nil" then
+		return "nil"
+	elseif t == "boolean" then
+		return if val then "true" else "false"
+	elseif t == "number" then
+		if math.floor(val) == val and math.abs(val) < 1e12 then
+			return string.format("%d", val)
+		end
+		return tostring(val)
+	elseif t == "string" then
+		return string.format("%q", val)
+	elseif t == "table" then
+		local tabs = string.rep("\t", indentLevel)
+		local innerTabs = string.rep("\t", indentLevel + 1)
+		if isArray(val) then
+			if #val == 0 then
+				return "{}"
+			end
+			local allSimple = true
+			for _, item in ipairs(val) do
+				if type(item) == "table" then
+					allSimple = false
+					break
+				end
+			end
+			if allSimple and #val <= 8 then
+				local parts = {}
+				for _, item in ipairs(val) do
+					table.insert(parts, serializeValue(item, 0))
+				end
+				local inline = "{ " .. table.concat(parts, ", ") .. " }"
+				if #inline + indentLevel * 4 <= 68 then
+					return inline
+				end
+			end
+			local lines = { "{" }
+			for _, item in ipairs(val) do
+				table.insert(lines, innerTabs .. serializeValue(item, indentLevel + 1) .. ",")
+			end
+			table.insert(lines, tabs .. "}")
+			return table.concat(lines, "\n")
+		else
+			local keys = {}
+			for k in pairs(val) do
+				if k ~= "$schema" then
+					table.insert(keys, tostring(k))
+				end
+			end
+			table.sort(keys)
+			if #keys == 0 then
+				return "{}"
+			end
+			local lines = { "{" }
+			for _, k in ipairs(keys) do
+				local keyExpr = if isValidIdent(k) then k else string.format("[%q]", k)
+				local v = val[k]
+				table.insert(
+					lines,
+					innerTabs .. keyExpr .. " = " .. serializeValue(v, indentLevel + 1) .. ","
+				)
+			end
+			table.insert(lines, tabs .. "}")
+			return table.concat(lines, "\n")
+		end
+	end
+	error("Unsupported JSON type: " .. t)
+end
+
+local typeDefinitions = [[
+export type BotSkillTier = {
+	jitterHz: number,
+	targetMashHz: number,
+}
+
+export type CurrencySpec = {
+	displayName: string,
+	id: string,
+	maxGainPerMinuteSanityCap: number,
+	maxSoftCap: number,
+	startingAmount: number,
+}
+
+export type CasualPassiveSpec = {
+	bonus: string,
+	displayName: string,
+	id: string,
+	parameters: { [string]: number | boolean | string },
+	tradeoff: string,
+}
+
+export type ArchetypeSpec = {
+	casualPassive: CasualPassiveSpec,
+	displayName: string,
+	id: string,
+	roleTitle: string,
+	romSlotIndex: number,
+	stats: {
+		powerMult: number,
+		powerNorm: number,
+		speedMult: number,
+		speedNorm: number,
+		staminaMult: number,
+	},
+}
+
+export type EventStageSpec = {
+	daySlot: number,
+	defaultWorldRecord: number,
+	displayName: string,
+	durationSec: number,
+	enabledInVerticalSlice: boolean,
+	id: string,
+	parameters: { [string]: any },
+	qualifyingByDifficulty: { [string]: { number } }?,
+	qualifyingMediumByLevel: { number },
+	romEventId: number,
+	scoreDirection: string,
+	scoreUnit: string,
+}
+
+export type ActiveProfileType = {
+	aiBotController: {
+		botSkillTiers: { [string]: BotSkillTier },
+		minSpeedFloorNorm: number,
+		rubberBandProportionalGainKp: number,
+		velocitySmoothingTauSec: number,
+	},
+	archetypeBalanceRules: {
+		casualPassivesEnabledModes: { string },
+		rankedDisableCasualPassives: boolean,
+		rankedNormalizeArchetypeStats: boolean,
+		rankedNormalizedBasePowerMult: number,
+		rankedNormalizedBaseSpeedMult: number,
+	},
+	archetypes: { ArchetypeSpec },
+	assetMode: string,
+	controlsAndFeel: {
+		antiMacroEntropySampleSize: number,
+		antiMacroMaxInputsPerSec: number,
+		antiMacroMinIntervalStdDevMs: number,
+		antiMacroPenaltyMult: number,
+		antiMacroSlidingWindowSec: { number },
+		cameraFovBaseDeg: number,
+		cameraFovOverdriveMaxDeg: number,
+		coyoteTimeMs: number,
+		hitstopMs: number,
+		inputBufferMs: number,
+		minAlternatingSeparationMs: number,
+		mobileThumbLayoutVerified: boolean,
+		playerHitboxGenerosityPct: number,
+		rankedRhythmComboDragReliefMaxPct: number,
+		rhythmComboDragReliefMaxPct: number,
+		simultaneousPressPenaltyMult: number,
+		singleButtonRepeatPenaltyMult: number,
+		strideCycleTriggerStuds: number,
+	},
+	economy: {
+		currencies: { CurrencySpec },
+		matchRewards: {
+			participationCoins: number,
+			personalBestBonusCoins: number,
+			podiumBonusCoins: { number },
+			qualifyBonusCoins: number,
+			serverRecordBonusMedals: number,
+		},
+		rewardWhitelists: { string },
+	},
+	meta: {
+		displayName: string,
+		genre: string,
+		profileId: string,
+		projectSlug: string,
+		referenceDnaRef: string,
+		schemaVersion: number,
+	},
+	rendaPhysicsDefaults: {
+		impulseAlternating: number,
+		impulseSimultaneous: number,
+		impulseSingle: number,
+		linearDragPerSec: number,
+		minSpeedFloorNorm: number,
+		parabolicCurveK: number,
+		quadDragRatePerSec: number,
+	},
+	security: {
+		antiMacroEntropySampleSize: number,
+		antiMacroMaxInputsPerSec: number,
+		antiMacroMinIntervalStdDevMs: number,
+		antiMacroPenaltyMult: number,
+		antiMacroSlidingWindowSec: { number },
+		enforcePolicyService: boolean,
+		enforceTextFiltering: boolean,
+		remoteRateLimitsPerSec: { [string]: number },
+		rhythmComboDragReliefMaxPct: number,
+	},
+	session: {
+		aiBotBackfill: boolean,
+		countdownSec: number,
+		finishCoastHoldSec: number,
+		gameModes: { string },
+		goLaunchBurstSec: number,
+		lobbyWaitSec: number,
+		maxPlayersPerMatch: number,
+		minPlayersToStart: number,
+		resultScreenSec: number,
+	},
+	stagesOrEvents: { EventStageSpec },
+}
+]]
+
+local header = string.format(
+	"--!strict\n-- AUTO-GENERATED by tools/compile_profile.luau from %s\n-- Do NOT edit manually; edit the JSON profile and re-run `lune run tools/compile_profile`.\n\n",
+	profilePath
+)
+
+local body = typeDefinitions
+	.. "\nlocal ActiveProfile: ActiveProfileType = "
+	.. serializeValue(profileData, 0)
+	.. "\n\nreturn ActiveProfile\n"
+local outputPath = "src/shared/Profiles/ActiveProfile.luau"
+fs.writeFile(outputPath, header .. body)
+print(string.format("[OK] Compiled %s -> %s", profilePath, outputPath))

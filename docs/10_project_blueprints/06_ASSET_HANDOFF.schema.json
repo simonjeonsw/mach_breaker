@@ -110,6 +110,26 @@
               "custom_skinned_mesh"
             ]
           },
+          "r15Retargetable": {
+            "type": "boolean"
+          },
+          "hipHeightNormalization": {
+            "type": "string",
+            "enum": [
+              "none",
+              "r15_auto_scale",
+              "manual_offset"
+            ]
+          },
+          "forwardAxisBlender": {
+            "type": "string",
+            "enum": [
+              "-Y",
+              "+Y",
+              "-Z",
+              "+Z"
+            ]
+          },
           "exportFormat": {
             "type": "string",
             "enum": [

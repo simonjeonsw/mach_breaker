@@ -1,0 +1,227 @@
+--!strict
+-- Podium, Verdict & Near-Miss Retention Modal (`CoreUISafeInsets`)
+-- Displays QUALIFIED / NEW WORLD RECORD / DISQUALIFIED, Near-Miss hint, Apex Coins, and 1-tap RETRY HEAT.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Janitor = require(ReplicatedStorage.Packages.Janitor)
+local GameTypes = require(ReplicatedStorage.Shared.Types.GameTypes)
+
+local PodiumAndVerdictUI = {}
+PodiumAndVerdictUI.__index = PodiumAndVerdictUI
+
+export type PodiumAndVerdictUIInstance = typeof(setmetatable(
+	{} :: {
+		_janitor: any,
+		_gui: ScreenGui?,
+		_card: Frame?,
+		_headline: TextLabel?,
+		_nearMissLabel: TextLabel?,
+		_standingsLabel: TextLabel?,
+		_rewardLabel: TextLabel?,
+	},
+	PodiumAndVerdictUI
+))
+
+function PodiumAndVerdictUI.new(): PodiumAndVerdictUIInstance
+	return setmetatable({
+		_janitor = Janitor.new(),
+		_gui = nil :: ScreenGui?,
+		_card = nil :: Frame?,
+		_headline = nil :: TextLabel?,
+		_nearMissLabel = nil :: TextLabel?,
+		_standingsLabel = nil :: TextLabel?,
+		_rewardLabel = nil :: TextLabel?,
+	}, PodiumAndVerdictUI)
+end
+
+function PodiumAndVerdictUI.Init(self: PodiumAndVerdictUIInstance, onRetryHeat: () -> ())
+	local localPlayer = Players.LocalPlayer
+	if not localPlayer then
+		return
+	end
+	local playerGui = localPlayer:WaitForChild("PlayerGui", 10)
+	if not playerGui then
+		return
+	end
+
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "HyperStrideVerdictUI"
+	gui.ResetOnSpawn = false
+	gui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
+	gui.Enabled = false
+	gui.Parent = playerGui
+	self._janitor:Add(gui, "Destroy")
+	self._gui = gui
+
+	local card = Instance.new("Frame")
+	card.Name = "VerdictCard"
+	card.AnchorPoint = Vector2.new(0.5, 0.5)
+	card.Position = UDim2.new(0.5, 0, 0.5, 0)
+	card.Size = UDim2.fromOffset(440, 300)
+	card.BackgroundColor3 = Color3.fromRGB(18, 24, 38)
+	card.BackgroundTransparency = 0.08
+	card.Parent = gui
+	self._card = card
+
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, 16)
+	corner.Parent = card
+
+	local stroke = Instance.new("UIStroke")
+	stroke.Thickness = 3
+	stroke.Color = Color3.fromRGB(255, 208, 0)
+	stroke.Parent = card
+
+	local headline = Instance.new("TextLabel")
+	headline.Name = "Headline"
+	headline.Position = UDim2.new(0, 16, 0, 14)
+	headline.Size = UDim2.new(1, -32, 0, 42)
+	headline.BackgroundTransparency = 1
+	headline.Font = Enum.Font.GothamBlack
+	headline.TextSize = 30
+	headline.TextColor3 = Color3.fromRGB(0, 230, 118)
+	headline.Text = "QUALIFIED!"
+	headline.Parent = card
+	self._headline = headline
+
+	local nearMiss = Instance.new("TextLabel")
+	nearMiss.Name = "NearMissHint"
+	nearMiss.Position = UDim2.new(0, 16, 0, 56)
+	nearMiss.Size = UDim2.new(1, -32, 0, 26)
+	nearMiss.BackgroundTransparency = 1
+	nearMiss.Font = Enum.Font.GothamBold
+	nearMiss.TextSize = 15
+	nearMiss.TextColor3 = Color3.fromRGB(255, 208, 0)
+	nearMiss.Text = ""
+	nearMiss.Parent = card
+	self._nearMissLabel = nearMiss
+
+	local standings = Instance.new("TextLabel")
+	standings.Name = "Standings"
+	standings.Position = UDim2.new(0, 20, 0, 88)
+	standings.Size = UDim2.new(1, -40, 0, 116)
+	standings.BackgroundTransparency = 1
+	standings.Font = Enum.Font.RobotoMono
+	standings.TextSize = 14
+	standings.TextColor3 = Color3.fromRGB(230, 235, 245)
+	standings.TextYAlignment = Enum.TextYAlignment.Top
+	standings.TextXAlignment = Enum.TextXAlignment.Left
+	standings.Text = ""
+	standings.Parent = card
+	self._standingsLabel = standings
+
+	local reward = Instance.new("TextLabel")
+	reward.Name = "RewardLabel"
+	reward.Position = UDim2.new(0, 16, 0, 208)
+	reward.Size = UDim2.new(1, -32, 0, 24)
+	reward.BackgroundTransparency = 1
+	reward.Font = Enum.Font.GothamBold
+	reward.TextSize = 16
+	reward.TextColor3 = Color3.fromRGB(0, 212, 255)
+	reward.Text = ""
+	reward.Parent = card
+	self._rewardLabel = reward
+
+	local retryBtn = Instance.new("TextButton")
+	retryBtn.Name = "RetryHeatButton"
+	retryBtn.AnchorPoint = Vector2.new(0.5, 1)
+	retryBtn.Position = UDim2.new(0.5, 0, 1, -14)
+	retryBtn.Size = UDim2.fromOffset(220, 44)
+	retryBtn.BackgroundColor3 = Color3.fromRGB(0, 102, 255)
+	retryBtn.Font = Enum.Font.GothamBlack
+	retryBtn.TextSize = 18
+	retryBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	retryBtn.Text = "RETRY HEAT"
+	retryBtn.Parent = card
+
+	local btnCorner = Instance.new("UICorner")
+	btnCorner.CornerRadius = UDim.new(0, 10)
+	btnCorner.Parent = retryBtn
+
+	self._janitor:Add(retryBtn.Activated:Connect(function()
+		onRetryHeat()
+	end))
+end
+
+function PodiumAndVerdictUI.ShowVerdicts(
+	self: PodiumAndVerdictUIInstance,
+	localUserId: number,
+	verdicts: { GameTypes.LaneVerdict },
+	coinsByLane: { [number]: number }
+)
+	if not self._gui then
+		return
+	end
+
+	local localVerdict: GameTypes.LaneVerdict? = nil
+	local lines: { string } = {}
+	for rank, v in ipairs(verdicts) do
+		local isMe = (v.userId == localUserId)
+		if isMe then
+			localVerdict = v
+		end
+		if rank <= 5 or isMe then
+			local tag = if isMe then " <-- YOU" else ""
+			table.insert(
+				lines,
+				string.format(
+					"#%d  Lane %d  %05.2fs  [%s]%s",
+					rank,
+					v.laneIndex,
+					v.scoreValue,
+					v.verdict,
+					tag
+				)
+			)
+		end
+	end
+
+	if self._standingsLabel then
+		self._standingsLabel.Text = table.concat(lines, "\n")
+	end
+
+	if localVerdict and self._headline and self._nearMissLabel and self._rewardLabel then
+		if localVerdict.verdict == "NEW_WORLD_RECORD" then
+			self._headline.Text = string.format("NEW WORLD RECORD! %.2fs", localVerdict.scoreValue)
+			self._headline.TextColor3 = Color3.fromRGB(255, 208, 0)
+			self._nearMissLabel.Text = "UNBELIEVABLE PACE — RECORD SAVED!"
+		elseif localVerdict.verdict == "QUALIFIED" then
+			self._headline.Text = string.format("QUALIFIED!  %.2fs", localVerdict.scoreValue)
+			self._headline.TextColor3 = Color3.fromRGB(0, 230, 118)
+			if localVerdict.nearMissDelta ~= nil then
+				self._nearMissLabel.Text = string.format(
+					"ONLY %.2fs FROM WORLD RECORD (%.2fs)!",
+					localVerdict.nearMissDelta,
+					localVerdict.worldRecord
+				)
+			end
+		else
+			self._headline.Text = string.format("DISQUALIFIED  %.2fs", localVerdict.scoreValue)
+			self._headline.TextColor3 = Color3.fromRGB(255, 46, 76)
+			local delta = localVerdict.nearMissDelta or 0
+			self._nearMissLabel.Text = string.format(
+				"SO CLOSE! %.2fs FROM QUALIFYING — ALTERNATE L/R FOR +12%% COMBO!",
+				delta
+			)
+		end
+
+		local coins = coinsByLane[localVerdict.laneIndex] or 0
+		self._rewardLabel.Text = string.format("+%d Apex Coins Earned", coins)
+	end
+
+	self._gui.Enabled = true
+end
+
+function PodiumAndVerdictUI.Hide(self: PodiumAndVerdictUIInstance)
+	if self._gui then
+		self._gui.Enabled = false
+	end
+end
+
+function PodiumAndVerdictUI.Destroy(self: PodiumAndVerdictUIInstance)
+	self._janitor:Cleanup()
+end
+
+return PodiumAndVerdictUI
