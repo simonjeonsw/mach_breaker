@@ -149,7 +149,8 @@ function PodiumAndVerdictUI.ShowVerdicts(
 	self: PodiumAndVerdictUIInstance,
 	localUserId: number,
 	verdicts: { GameTypes.LaneVerdict },
-	coinsByLane: { [number]: number }
+	coinsByLane: { [number]: number },
+	personalBestByLane: { [number]: boolean }?
 )
 	if not self._gui then
 		return
@@ -208,7 +209,11 @@ function PodiumAndVerdictUI.ShowVerdicts(
 		end
 
 		local coins = coinsByLane[localVerdict.laneIndex] or 0
-		self._rewardLabel.Text = string.format("+%d Apex Coins Earned", coins)
+		local isPb = personalBestByLane ~= nil
+			and personalBestByLane[localVerdict.laneIndex] == true
+		self._rewardLabel.Text = if isPb
+			then string.format("+%d Apex Coins Earned  |  NEW PERSONAL BEST!", coins)
+			else string.format("+%d Apex Coins Earned", coins)
 	end
 
 	self._gui.Enabled = true

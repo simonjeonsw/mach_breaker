@@ -1,0 +1,170 @@
+--!strict
+-- Pure 3-Round Survival Knockout Tournament State Machine (8 -> 4 -> 2 -> Champion)
+-- Includes deterministic tie-breaking and zero-risk free-coin Finalist Cheer Prediction.
+-- Zero Roblox Instance dependencies; 100% testable headlessly in Lune.
+
+export type Contestant = {
+	id: string, -- "u:<userId>" for human or "b:<botIndex>" for AI bot
+	userId: number?,
+	displayName: string,
+	archetypeId: string,
+	isBot: boolean,
+	botSkillTier: string?,
+}
+
+export type RoundResultEntry = {
+	contestantId: string,
+	laneIndex: number,
+	scoreValue: number, -- lower is better for sprint
+}
+
+export type CheerReward = {
+	userId: number,
+	pickedContestantId: string,
+	won: boolean,
+	bonusCoins: number,
+}
+
+export type BracketState = {
+	roundIndex: number, -- 1 (8->4), 2 (4->2), 3 (Final 2->1)
+	roundsConfig: { number }, -- { 8, 4, 2 }
+	activeContestants: { Contestant },
+	eliminatedUserIds: { [number]: boolean },
+	cheerPicks: { [number]: string }, -- spectator userId -> finalist contestantId
+	champion: Contestant?,
+	isComplete: boolean,
+}
+
+export type RoundAdvanceOutcome = {
+	advancing: { Contestant },
+	eliminated: { Contestant },
+	champion: Contestant?,
+	nextRoundIndex: number,
+	isTournamentComplete: boolean,
+	cheerRewards: { CheerReward },
+}
+
+local TournamentBracket = {}
+
+function TournamentBracket.New(
+	initialContestants: { Contestant },
+	roundsConfig: { number }?
+): BracketState
+	local cfg = roundsConfig or { 8, 4, 2 }
+	local copied: { Contestant } = table.clone(initialContestants)
+	return {
+		roundIndex = 1,
+		roundsConfig = table.clone(cfg),
+		activeContestants = copied,
+		eliminatedUserIds = {},
+		cheerPicks = {},
+		champion = nil,
+		isComplete = false,
+	}
+end
+
+function TournamentBracket.GetTargetCutoff(state: BracketState): number
+	local nextSize = state.roundsConfig[state.roundIndex + 1]
+	if nextSize ~= nil then
+		return nextSize
+	end
+	return 1 -- Final round crowns 1 Champion
+end
+
+function TournamentBracket.IsFinalRound(state: BracketState): boolean
+	return state.roundIndex >= #state.roundsConfig
+end
+
+function TournamentBracket.SetCheerPick(
+	state: BracketState,
+	spectatorUserId: number,
+	targetContestantId: string
+): boolean
+	if not state.eliminatedUserIds[spectatorUserId] then
+		return false
+	end
+	for _, c in ipairs(state.activeContestants) do
+		if c.id == targetContestantId then
+			state.cheerPicks[spectatorUserId] = targetContestantId
+			return true
+		end
+	end
+	return false
+end
+
+function TournamentBracket.ResolveRound(
+	state: BracketState,
+	results: { RoundResultEntry },
+	cheerBonusCoins: number
+): RoundAdvanceOutcome
+	local byId: { [string]: Contestant } = {}
+	for _, c in ipairs(state.activeContestants) do
+		byId[c.id] = c
+	end
+
+	-- Deterministic sort: lowest scoreValue first; exact tie broken by lower laneIndex
+	local sorted = table.clone(results)
+	table.sort(sorted, function(a, b)
+		if math.abs(a.scoreValue - b.scoreValue) > 1e-6 then
+			return a.scoreValue < b.scoreValue
+		end
+		return a.laneIndex < b.laneIndex
+	end)
+
+	local cutoff = TournamentBracket.GetTargetCutoff(state)
+	local advancing: { Contestant } = {}
+	local eliminated: { Contestant } = {}
+
+	for rank, res in ipairs(sorted) do
+		local contestant = byId[res.contestantId]
+		if contestant then
+			if rank <= cutoff then
+				table.insert(advancing, contestant)
+			else
+				table.insert(eliminated, contestant)
+				if contestant.userId ~= nil then
+					state.eliminatedUserIds[contestant.userId] = true
+				end
+			end
+		end
+	end
+
+	local cheerRewards: { CheerReward } = {}
+	local champion: Contestant? = nil
+
+	if TournamentBracket.IsFinalRound(state) or cutoff <= 1 then
+		champion = advancing[1]
+		state.champion = champion
+		state.activeContestants = advancing
+		state.isComplete = true
+
+		-- Resolve zero-risk free-coin Cheer Predictions (correct pick wins bonusCoins; wrong pick loses 0)
+		local champId = if champion then champion.id else ""
+		for specUserId, pickedId in pairs(state.cheerPicks) do
+			local won = (champId ~= "" and pickedId == champId)
+			table.insert(cheerRewards, {
+				userId = specUserId,
+				pickedContestantId = pickedId,
+				won = won,
+				bonusCoins = if won then cheerBonusCoins else 0,
+			})
+		end
+		table.sort(cheerRewards, function(a, b)
+			return a.userId < b.userId
+		end)
+	else
+		state.activeContestants = advancing
+		state.roundIndex += 1
+	end
+
+	return {
+		advancing = advancing,
+		eliminated = eliminated,
+		champion = champion,
+		nextRoundIndex = state.roundIndex,
+		isTournamentComplete = state.isComplete,
+		cheerRewards = cheerRewards,
+	}
+end
+
+return TournamentBracket

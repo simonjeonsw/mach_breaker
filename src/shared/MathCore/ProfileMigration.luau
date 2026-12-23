@@ -1,9 +1,14 @@
 --!strict
--- Pure ProfileStore Schema Template & Versioned Migration Helper (SchemaVersion 0 -> 1)
+-- Pure ProfileStore Schema Template & Versioned Migration Helper (SchemaVersion 0 -> 1 -> 2)
 -- Zero Roblox Instance dependencies; 100% testable headlessly in Lune.
 
 -- selene: allow(incorrect_standard_library_use)
 local ActiveProfile = require("../Profiles/ActiveProfile")
+
+export type DailyQuestState = {
+	progress: number,
+	claimed: boolean,
+}
 
 export type ProfileData = {
 	SchemaVersion: number,
@@ -19,9 +24,16 @@ export type ProfileData = {
 	processedReceipts: { [string]: number },
 	ftueStep: number,
 	vfxQuality: string,
+	-- SchemaVersion 2 additions (Phase 3B)
+	racesCompleted: number,
+	pbGhosts: { [string]: string }, -- eventId -> 600-char ASCII hex of 300B GhostCodec buffer
+	lastLoginUtcDay: number,
+	dailyQuestUtcDay: number,
+	dailyQuests: { [string]: DailyQuestState },
+	modePreference: string,
 }
 
-local CURRENT_SCHEMA_VERSION = 1
+local CURRENT_SCHEMA_VERSION = 2
 
 local ProfileMigration = {
 	CURRENT_SCHEMA_VERSION = CURRENT_SCHEMA_VERSION,
@@ -87,6 +99,11 @@ function ProfileMigration.CreateTemplate(): ProfileData
 		end
 	end
 
+	local defaultQuests: { [string]: DailyQuestState } = {}
+	for _, q in ipairs(ActiveProfile.dailyRetentionConfig.dailyQuests) do
+		defaultQuests[q.id] = { progress = 0, claimed = false }
+	end
+
 	return {
 		SchemaVersion = CURRENT_SCHEMA_VERSION,
 		coins = getStartingCurrency("soft_coin"),
@@ -101,6 +118,12 @@ function ProfileMigration.CreateTemplate(): ProfileData
 		processedReceipts = {},
 		ftueStep = 0,
 		vfxQuality = "High",
+		racesCompleted = 0,
+		pbGhosts = {},
+		lastLoginUtcDay = 0,
+		dailyQuestUtcDay = 0,
+		dailyQuests = defaultQuests,
+		modePreference = "CASUAL_HEAT",
 	}
 end
 
@@ -108,12 +131,12 @@ local function isFiniteNonNegative(val: any): boolean
 	return type(val) == "number" and val == val and val ~= math.huge and val >= 0
 end
 
--- Idempotently migrates legacy SchemaVersion 0 (or partial/corrupted tables) to SchemaVersion 1.
+-- Idempotently migrates legacy SchemaVersion 0 or 1 (or partial tables) to SchemaVersion 2.
 function ProfileMigration.Migrate(rawData: { [string]: any }): ProfileData
 	local template = ProfileMigration.CreateTemplate()
 	local rawVersion = if type(rawData.SchemaVersion) == "number" then rawData.SchemaVersion else 0
 
-	-- Handle legacy v0 field aliases if present
+	-- Step 1: Migrate v0/v1 fields cleanly
 	local coins = if isFiniteNonNegative(rawData.coins)
 		then math.floor(rawData.coins)
 		elseif isFiniteNonNegative(rawData.softCoins) then math.floor(rawData.softCoins)
@@ -132,7 +155,6 @@ function ProfileMigration.Migrate(rawData: { [string]: any }): ProfileData
 			if type(k) == "string" and v == true then
 				unlockedArchetypes[k] = true
 			elseif type(k) == "number" and type(v) == "string" then
-				-- Support v0 array-style unlocked list migration -> dictionary
 				unlockedArchetypes[v] = true
 			end
 		end
@@ -206,6 +228,53 @@ function ProfileMigration.Migrate(rawData: { [string]: any }): ProfileData
 		vfxQuality = rawData.vfxQuality
 	end
 
+	-- Step 2: Migrate v1 -> v2 additions (Phase 3B Retention & Ghost Replay)
+	local racesCompleted = if isFiniteNonNegative(rawData.racesCompleted)
+		then math.floor(rawData.racesCompleted)
+		else 0
+
+	local pbGhosts: { [string]: string } = {}
+	if type(rawData.pbGhosts) == "table" then
+		for k, v in pairs(rawData.pbGhosts) do
+			if type(k) == "string" and type(v) == "string" then
+				pbGhosts[k] = v
+			end
+		end
+	end
+
+	local lastLoginUtcDay = if isFiniteNonNegative(rawData.lastLoginUtcDay)
+		then math.floor(rawData.lastLoginUtcDay)
+		else 0
+
+	local dailyQuestUtcDay = if isFiniteNonNegative(rawData.dailyQuestUtcDay)
+		then math.floor(rawData.dailyQuestUtcDay)
+		else 0
+
+	local dailyQuests: { [string]: DailyQuestState } = {}
+	for qId, defaultState in pairs(template.dailyQuests) do
+		dailyQuests[qId] = { progress = defaultState.progress, claimed = defaultState.claimed }
+	end
+	if type(rawData.dailyQuests) == "table" then
+		for qId, entry in pairs(rawData.dailyQuests) do
+			if type(qId) == "string" and type(entry) == "table" then
+				local prog = if isFiniteNonNegative(entry.progress)
+					then math.floor(entry.progress)
+					else 0
+				local clm = (entry.claimed == true)
+				dailyQuests[qId] = { progress = prog, claimed = clm }
+			end
+		end
+	end
+
+	local modePreference = template.modePreference
+	if
+		rawData.modePreference == "CASUAL_HEAT"
+		or rawData.modePreference == "KNOCKOUT_TOURNAMENT"
+		or rawData.modePreference == "RANKED_TIMETRIAL"
+	then
+		modePreference = rawData.modePreference
+	end
+
 	local nextVersion = math.max(rawVersion, CURRENT_SCHEMA_VERSION)
 
 	local migrated: ProfileData = {
@@ -222,9 +291,14 @@ function ProfileMigration.Migrate(rawData: { [string]: any }): ProfileData
 		processedReceipts = processedReceipts,
 		ftueStep = ftueStep,
 		vfxQuality = vfxQuality,
+		racesCompleted = racesCompleted,
+		pbGhosts = pbGhosts,
+		lastLoginUtcDay = lastLoginUtcDay,
+		dailyQuestUtcDay = dailyQuestUtcDay,
+		dailyQuests = dailyQuests,
+		modePreference = modePreference,
 	}
 
-	-- Mutate rawData in place so ProfileStore.Data updates cleanly without breaking table identity
 	for k in pairs(rawData) do
 		rawData[k] = nil
 	end

@@ -355,3 +355,91 @@ AnalyticsService: LogOnboardingFunnelStepEvent event fired.
 [MatchService] Round 3 -> Phase GO_LAUNCH
 [MatchService] Round 3 -> Phase ACTIVE
 ```
+
+
+---
+
+## Entry 009 — TASK-036 Phase 3A Checkpoint (`v0.3.0-phase3a-mvp`) + Phase 3B Survival Knockout, Ranked 300B Ghost Replay & Daily Retention (`2026-12-23 21:07 KST`)
+**Active MCPs**: `["Roblox_Studio"]` (`studio_id: 620d381e-fd70-41b5-9b89-ffca396283a7`, `blender` and `rea-analyzer` OFF)  
+**Verdict**: `PASS` — `v0.3.0-phase3a-mvp` (`ee21b56`) pushed to `origin/main` + tags; Phase 3B passed `[G-STATIC]`, `[G-UNIT]` (**10/10**), `[G-BUILD]`, and live 2+ heat `[G-PLAYTEST]` with 0 errors and 0 warnings.
+
+### Verbatim Static, Unit (10/10), Build & SourceMap Evidence
+```text
+[OK] Compiled configs/profiles/hyper_stride_v1.json -> src/shared/Profiles/ActiveProfile.luau
+Results:
+0 errors
+0 warnings
+0 parse errors
+Created sourcemap at sourcemap.json
+[PASS] Test_1_Reference_Parity_And_MathCore       -> 12Hz=9.585s (ref 9.58s, Δ=0.005s) | 14Hz=8.898s (ref 8.90s, Δ=0.002s) | strides=842
+[PASS] Test_2_DeltaTime_Framerate_Invariance      -> 30fps=9.5844s | 60fps=9.5852s | 144fps=9.5854s | spread=0.00096s (< 0.05s)
+[PASS] Test_3_AntiMacro_30Hz_45Hz_Robotic_Fuzz    -> 30Hz=11.68s(FLAG) | 45Hz=16.65s(FLAG) | 15.5Hz_0ms=15.69s(FLAG) | Human14Hz(stdDev=8.1ms): Ranked=8.90s Casual=8.41s(CLEAN)
+[PASS] Test_4_Network_Buffer_32Byte_Roundtrip     -> RaceSnapshot=32 bytes | MashPulse=6 bytes | maxQuantErr=0.001765 (< 0.005)
+[PASS] Test_5_Security_And_Economy_Fuzz           -> Rejected 8/8 malicious fuzz payloads | Valid grant & rate-limit PASS
+[PASS] Test_6_Economy_Shop_And_Receipt_Idempotency -> Unlock/Insufficient/Dup/Unwhitelisted PASS | ProcessReceipt idempotent (+1000 once, dup=0)
+[PASS] Test_7_PolicyGuard_And_Schema_Migration    -> Migration v0->v2 PASS (coins=320, idempotent) | PolicyGuard filtered 1/1 paid RNG offer
+[PASS] Test_8_GhostCodec_300B_Roundtrip_Interp    -> bytes=300 | hex=600 | maxErr=0.000008 (< 0.0001) | interp(4.25s)=0.42500
+[PASS] Test_9_TournamentBracket_And_CheerPick     -> 8->4->2->Champion(u:1) tiebreak PASS | Cheer: winner=+40, miss=0 (zero-risk)
+[PASS] Test_10_MigrationV2_DailyRetention_PB      -> Migration v1->v2 PASS | Streak(100->150->reset) PASS | Quest(+125/no-dup) & PB(+75) PASS
+
+Lune Test Summary: 10 passed, 0 failed.
+Building project 'hyper-stride'
+Built project to build.rbxl
+ALL_EXITS=0,0,0,0,0,0,0,0
+```
+
+### Verbatim Studio MCP 2+ Heat Playtest Log (`[G-PLAYTEST]`)
+```text
+[profilestore]: Roblox API services unavailable - data will not be saved
+[DataService] Local Studio Mode -> ProfileStore.Mock active
+[MatchService] Round 0 -> Phase LOBBY
+[ServerBootstrap] Hyper Stride: Apex Games Server Online (Phase 3B Modes & Retention)
+[DataService] Loaded profile for simonjeonsw (SchemaVersion=2, coins=0, archetype=archetype_allrounder, mock=true)
+AnalyticsService: LogOnboardingFunnelStepEvent event fired.
+[FunnelTelemetry] Player simonjeonsw -> Step 1 (Joined)
+[EconomyService] Granted +100 Apex Coins to simonjeonsw (source=daily_streak_bonus, balance=100)
+[RetentionService] Daily Streak Day 1 claimed for simonjeonsw (+100 Apex Coins)
+[PolicyGuard] simonjeonsw policy resolved | ArePaidRandomItemsRestricted=false | ok=true
+[ClientBootstrap] Hyper Stride: Apex Games Client Online (Phase 3B Modes & Retention)
+[MatchService] Round 0 -> Phase COUNTDOWN
+[MatchService] Mode=CASUAL_HEAT | BotMix=ftueFirstTwoHeats
+[MatchService] Round 1 -> Phase GO_LAUNCH
+AnalyticsService: LogOnboardingFunnelStepEvent event fired.
+[FunnelTelemetry] Player simonjeonsw -> Step 2 (FirstRaceStarted)
+[MatchService] Round 1 -> Phase ACTIVE
+[TurboSprint] Lane 1 (simonjeonsw) OVERDRIVE_70PCT @ 17.07s
+AnalyticsService: LogOnboardingFunnelStepEvent event fired.
+[FunnelTelemetry] Player simonjeonsw -> Step 3 (FirstOverdriveTriggered)
+[TurboSprint] Lane 1 (simonjeonsw) FINISH @ 22.64s
+AnalyticsService: LogOnboardingFunnelStepEvent event fired.
+[FunnelTelemetry] Player simonjeonsw -> Step 4 (FirstRaceFinished)
+[MatchService] Round 1 -> Phase BRAKE_COAST
+[MatchService] Round 1 -> Phase JUDGING
+[MatchService] Round 1 Lane 1 VERDICT=DISQUALIFIED | Time=22.64s | Rank=#6
+[EconomyService] Granted +25 Apex Coins to simonjeonsw (source=match_completion, balance=125)
+[EconomyService] Granted +75 Apex Coins to simonjeonsw (source=personal_best_bonus, balance=200)
+[MatchService] NEW PERSONAL BEST for User 3781434764: 22.64s (+75 Apex Coins)
+[GhostReplayService] Recorded 300B PB Ghost for simonjeonsw (event=slice_01_turbo_sprint, time=22.64s, samples=150)
+[MatchService] Round 1 -> Phase RESET
+[MatchService] Round 1 RESET complete | ActiveArenaPresent=false
+[MatchService] Round 1 -> Phase LOBBY
+[MatchService] Round 1 -> Phase COUNTDOWN
+[MatchService] Mode=CASUAL_HEAT | BotMix=ftueFirstTwoHeats
+[MatchService] Round 2 -> Phase GO_LAUNCH
+AnalyticsService: LogOnboardingFunnelStepEvent event fired.
+[FunnelTelemetry] Player simonjeonsw -> Step 5 (SecondRaceStarted)
+[MatchService] Round 2 -> Phase ACTIVE
+[TurboSprint] Lane 1 (simonjeonsw) OVERDRIVE_70PCT @ 17.08s
+[MatchService] Round 2 -> Phase BRAKE_COAST
+[TurboSprint] Lane 1 (simonjeonsw) FINISH @ 25.14s
+[MatchService] Round 2 -> Phase JUDGING
+[MatchService] Round 2 Lane 1 VERDICT=DISQUALIFIED | Time=25.14s | Rank=#6
+[EconomyService] Granted +25 Apex Coins to simonjeonsw (source=match_completion, balance=225)
+[MatchService] Round 2 -> Phase RESET
+[MatchService] Round 2 RESET complete | ActiveArenaPresent=false
+[MatchService] Round 2 -> Phase LOBBY
+[MatchService] Round 2 -> Phase COUNTDOWN
+[MatchService] Mode=CASUAL_HEAT | BotMix=casualHeat
+[MatchService] Round 3 -> Phase GO_LAUNCH
+[MatchService] Round 3 -> Phase ACTIVE
+```

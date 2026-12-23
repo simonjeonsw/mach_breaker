@@ -3,7 +3,21 @@
 
 ---
 
-## [v0.2.0-greybox-vs1] — 2026-12-23
+## [v0.3.5-phase3b-retention] — 2026-12-23 (Pending Tag after Brain Audit)
+### Added
+- **Phase 3B Modes, Ghost Replay & Daily Retention (`TASK-036`)**:
+  - Added pure 300-byte `GhostCodec.luau` (`10 Hz` x `150` `u16` samples + 600-char DataStore-safe hex + mid-frame linear interpolator) and `GhostReplayService.luau` + client `GhostRenderer.luau` (PB & Server #1 holographic Ghosts in `RANKED_TIMETRIAL`).
+  - Added 3-round Survival Knockout Tournament (`TournamentBracket.luau`, `TournamentService.luau`: `8 -> 4 -> 2 -> 1v1 Final`) with eliminated-player Spectator Camera (`CameraDirector.luau`) and zero-risk free-coin Finalist Cheer Prediction (`+40 Apex Coins`, `0` loss).
+  - Added UTC 7-day Login Streak (`100..1000` Apex Coins), Daily 3-Quest tracker (`DailyRetention.luau`, `RetentionService.luau`), Personal Best `+75 Apex Coins` bonus, parameterized `aiBotController.modeBotMix` (`ftueFirstTwoHeats` -> `casualHeat` auto-progression), and Server-Wide World Record / Champion Broadcast Banner (`ModeAndRetentionUI.luau`).
+  - Upgraded `ProfileMigration.luau` to `SchemaVersion = 2` (`0 -> 1 -> 2` idempotent) and expanded Lune unit/fuzz tests to **10/10 PASS**.
+
+## [v0.3.0-phase3a-mvp] — 2026-12-23 (`ee21b56`)
+### Added
+- **Phase 3A Persistence, Economy, PolicyGuard & FTUE Analytics (`TASK-035`)**:
+  - Installed `ProfileStore = "lm-loleris/profilestore@1.0.3"` and built `DataService.luau` (`SchemaVersion = 1`, automatic `ProfileStore.Mock` fallback in local Studio, `BindToClose` graceful release).
+  - Built `EconomyService.luau`, `MonetizationService.luau` (GamePass cache + idempotent `ProcessReceipt`), `PolicyGuardService.luau` (`PolicyService` conservative fallback + `TextService`), `FunnelTelemetryService.luau` (5-step `AnalyticsService` onboarding funnel), and Lobby-only `ShopAndLoadoutUI.luau` (7 archetypes + 5 Mach Auras + 3 Finish Explosions driving live `VfxManager`).
+
+## [v0.2.0-greybox-vs1] — 2026-12-23 (`ea418b9`)
 ### Added
 - **Stage 1A / 1B Clean-Room Blueprint Freeze (`TASK-015`)**:
   - Rebranded clean-room IP to **Hyper Stride: Apex Games** (`hyper-stride` / `hyper_stride_v1`, `Apex Coins` / `Apex Medals`).

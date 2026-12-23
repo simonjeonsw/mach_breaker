@@ -18,6 +18,9 @@ export type CameraDirectorInstance = typeof(setmetatable(
 		_maxFov: number,
 		_quality: VfxQualityLevel,
 		_currentFov: number,
+		_spectating: boolean,
+		_spectatorLanes: { number },
+		_spectatorCursor: number,
 	},
 	CameraDirector
 ))
@@ -38,7 +41,42 @@ function CameraDirector.new(): CameraDirectorInstance
 		_maxFov = maxFov,
 		_quality = "High" :: VfxQualityLevel,
 		_currentFov = baseFov,
+		_spectating = false,
+		_spectatorLanes = { 1, 2 },
+		_spectatorCursor = 1,
 	}, CameraDirector)
+end
+
+function CameraDirector.SetSpectatorMode(
+	self: CameraDirectorInstance,
+	enabled: boolean,
+	activeLanes: { number }?
+)
+	self._spectating = enabled
+	if activeLanes and #activeLanes > 0 then
+		self._spectatorLanes = table.clone(activeLanes)
+		self._spectatorCursor = math.clamp(self._spectatorCursor, 1, #self._spectatorLanes)
+	end
+end
+
+function CameraDirector.IsSpectating(self: CameraDirectorInstance): boolean
+	return self._spectating
+end
+
+function CameraDirector.GetSpectatorLane(self: CameraDirectorInstance): number
+	if #self._spectatorLanes == 0 then
+		return 1
+	end
+	return self._spectatorLanes[self._spectatorCursor] or 1
+end
+
+function CameraDirector.CycleSpectatorTarget(self: CameraDirectorInstance, delta: number): number
+	local count = #self._spectatorLanes
+	if count == 0 then
+		return 1
+	end
+	self._spectatorCursor = ((self._spectatorCursor - 1 + delta) % count) + 1
+	return self._spectatorLanes[self._spectatorCursor]
 end
 
 function CameraDirector.SetVfxQuality(self: CameraDirectorInstance, quality: VfxQualityLevel)

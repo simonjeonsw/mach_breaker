@@ -60,6 +60,13 @@
       "rookie": { "targetMashHz": 7.5, "jitterHz": 1.2 },
       "pro": { "targetMashHz": 11.0, "jitterHz": 0.8 },
       "champion": { "targetMashHz": 13.8, "jitterHz": 0.5 }
+    },
+    "modeBotMix": {
+      "ftueFirstTwoHeats": ["rookie", "rookie", "rookie", "rookie", "rookie", "rookie", "pro"],
+      "casualHeat": ["rookie", "rookie", "rookie", "pro", "pro", "pro", "champion"],
+      "knockoutRound1": ["rookie", "rookie", "pro", "pro", "pro", "champion", "champion"],
+      "knockoutRound2": ["pro", "pro", "champion"],
+      "knockoutFinal": ["champion"]
     }
   },
   "economy": {
@@ -85,7 +92,12 @@
       "world_record_bonus",
       "daily_login",
       "quest_clear",
-      "dev_product_purchase"
+      "dev_product_purchase",
+      "personal_best_bonus",
+      "tournament_advance_bonus",
+      "tournament_champion_bonus",
+      "cheer_prediction_bonus",
+      "daily_streak_bonus"
     ],
     "matchRewards": {
       "participationCoins": 25,
@@ -594,12 +606,45 @@
       }
     ]
   },
+  "tournamentConfig": {
+    "rounds": [8, 4, 2],
+    "advanceBonusCoins": 45,
+    "championCoins": 250,
+    "championMedals": 5,
+    "cheerPredictionBonusCoins": 40
+  },
+  "dailyRetentionConfig": {
+    "streakRewardsCoins": [100, 150, 200, 300, 400, 600, 1000],
+    "dailyQuests": [
+      {
+        "id": "trigger_overdrive_5",
+        "displayName": "Trigger Overdrive 5x",
+        "target": 5,
+        "rewardCoins": 150
+      },
+      {
+        "id": "finish_heats_3",
+        "displayName": "Finish 3 Heats",
+        "target": 3,
+        "rewardCoins": 125
+      },
+      {
+        "id": "beat_13s_once",
+        "displayName": "Finish Under 13.00s Once",
+        "target": 1,
+        "rewardCoins": 200
+      }
+    ]
+  },
   "security": {
     "remoteRateLimitsPerSec": {
       "MashPulse": 20,
       "ActionCommit": 15,
       "PurchaseRequest": 2,
-      "TradeOffer": 2
+      "TradeOffer": 2,
+      "ModeSelect": 3,
+      "CheerPick": 2,
+      "QuestClaim": 3
     },
     "antiMacroSlidingWindowSec": [0.5, 1.0],
     "antiMacroMaxInputsPerSec": 16,

@@ -29,6 +29,12 @@ local ShopLedger = require("../../src/shared/MathCore/ShopLedger")
 -- selene: allow(incorrect_standard_library_use)
 local PolicyRules = require("../../src/shared/MathCore/PolicyRules")
 -- selene: allow(incorrect_standard_library_use)
+local GhostCodec = require("../../src/shared/MathCore/GhostCodec")
+-- selene: allow(incorrect_standard_library_use)
+local TournamentBracket = require("../../src/shared/MathCore/TournamentBracket")
+-- selene: allow(incorrect_standard_library_use)
+local DailyRetention = require("../../src/shared/MathCore/DailyRetention")
+-- selene: allow(incorrect_standard_library_use)
 local SanityValidator = require("../../src/server/Security/SanityValidator")
 -- selene: allow(incorrect_standard_library_use)
 local AntiMacroDetector = require("../../src/server/Security/AntiMacroDetector")
@@ -741,7 +747,10 @@ table.insert(tests, {
 			vfxQuality = "InvalidLegacyPreset",
 		}
 		local migrated = ProfileMigration.Migrate(legacyV0)
-		assert(migrated.SchemaVersion == 1, "SchemaVersion must upgrade 0 -> 1")
+		assert(
+			migrated.SchemaVersion == ProfileMigration.CURRENT_SCHEMA_VERSION,
+			"SchemaVersion must upgrade 0 -> 2"
+		)
 		assert(
 			migrated.coins == 320 and migrated.medals == 2,
 			"Legacy currency balances must persist"
@@ -762,7 +771,8 @@ table.insert(tests, {
 		-- Idempotent second migration call
 		local migratedAgain = ProfileMigration.Migrate(legacyV0)
 		assert(
-			migratedAgain.SchemaVersion == 1 and migratedAgain.coins == 320,
+			migratedAgain.SchemaVersion == ProfileMigration.CURRENT_SCHEMA_VERSION
+				and migratedAgain.coins == 320,
 			"Repeated migration must be idempotent"
 		)
 
@@ -799,7 +809,230 @@ table.insert(tests, {
 		local openOffers = PolicyRules.FilterOffers(mockOffers, openPolicy)
 		assert(#openOffers == 3, "Unrestricted policy keeps all 3 offers")
 
-		return "Migration v0->v1 PASS (coins=320, idempotent) | PolicyGuard filtered 1/1 paid RNG offer"
+		return "Migration v0->v2 PASS (coins=320, idempotent) | PolicyGuard filtered 1/1 paid RNG offer"
+	end,
+})
+
+-- Test 8: GhostCodec 300-Byte Exact Binary Roundtrip, Hex Persistence & Mid-Frame Interpolation
+table.insert(tests, {
+	name = "Test_8_GhostCodec_300B_Roundtrip_Interp",
+	fn = function()
+		local samples: { number } = table.create(GhostCodec.MAX_SAMPLES)
+		for i = 1, GhostCodec.MAX_SAMPLES do
+			samples[i] = math.min(1.0, (i - 1) / 100.0) -- reaches 1.0 at t=10.0s (sample 101)
+		end
+
+		local buf = GhostCodec.Encode(samples)
+		assert(buffer.len(buf) == 300, "Ghost buffer MUST be exactly 300 bytes")
+
+		-- Hex serialization roundtrip for DataStore/ProfileStore safety
+		local hex = GhostCodec.EncodeToHex(buf)
+		assert(#hex == 600, "Hex ghost string must be 600 ASCII chars")
+		local restored = GhostCodec.DecodeFromHex(hex)
+		assert(restored ~= nil and buffer.len(restored :: buffer) == 300, "Hex decode failed")
+
+		local decoded = GhostCodec.Decode(restored :: buffer)
+		local maxErr = 0.0
+		for i = 1, GhostCodec.MAX_SAMPLES do
+			local err = math.abs(decoded[i] - samples[i])
+			if err > maxErr then
+				maxErr = err
+			end
+		end
+		assert(
+			maxErr < 0.0001,
+			string.format("Ghost roundtrip quantization error %.6f >= 0.0001", maxErr)
+		)
+
+		-- Mid-frame linear interpolation at t = 4.25s (halfway between 0.42 and 0.43 -> 0.425)
+		local midVal = GhostCodec.EvaluateAt(restored :: buffer, 4.25)
+		local midErr = math.abs(midVal - 0.425)
+		assert(
+			midErr < 0.0001,
+			string.format("Mid-frame interpolation mismatch: got %.6f vs 0.425", midVal)
+		)
+
+		return string.format(
+			"bytes=%d | hex=%d | maxErr=%.6f (< 0.0001) | interp(4.25s)=%.5f",
+			buffer.len(buf),
+			#hex,
+			maxErr,
+			midVal
+		)
+	end,
+})
+
+-- Test 9: TournamentBracket 8->4->2->1 Survival Knockout & Zero-Risk Cheer Prediction
+table.insert(tests, {
+	name = "Test_9_TournamentBracket_And_CheerPick",
+	fn = function()
+		local contestants: { TournamentBracket.Contestant } = {}
+		for i = 1, 8 do
+			table.insert(contestants, {
+				id = "u:" .. tostring(i),
+				userId = i,
+				displayName = "Runner_" .. tostring(i),
+				archetypeId = "archetype_allrounder",
+				isBot = false,
+				botSkillTier = nil,
+			})
+		end
+
+		local bracket = TournamentBracket.New(contestants, ActiveProfile.tournamentConfig.rounds)
+
+		-- Round 1 (8 -> Top 4) with deterministic tie-breaking on Lanes 4 & 5 (both 10.50s -> Lane 4 wins)
+		local r1Results: { TournamentBracket.RoundResultEntry } = {
+			{ contestantId = "u:1", laneIndex = 1, scoreValue = 9.80 },
+			{ contestantId = "u:2", laneIndex = 2, scoreValue = 10.10 },
+			{ contestantId = "u:3", laneIndex = 3, scoreValue = 10.20 },
+			{ contestantId = "u:4", laneIndex = 4, scoreValue = 10.50 },
+			{ contestantId = "u:5", laneIndex = 5, scoreValue = 10.50 }, -- tied with lane 4, loses tiebreak
+			{ contestantId = "u:6", laneIndex = 6, scoreValue = 11.00 },
+			{ contestantId = "u:7", laneIndex = 7, scoreValue = 11.40 },
+			{ contestantId = "u:8", laneIndex = 8, scoreValue = 12.00 },
+		}
+		local out1 = TournamentBracket.ResolveRound(bracket, r1Results, 40)
+		assert(#out1.advancing == 4 and #out1.eliminated == 4, "R1 must cut 8 -> 4")
+		assert(out1.advancing[4].id == "u:4", "Tiebreak must favor lower laneIndex (u:4 over u:5)")
+		assert(bracket.eliminatedUserIds[5] == true, "u:5 must be marked eliminated")
+		assert(
+			not out1.isTournamentComplete and out1.nextRoundIndex == 2,
+			"Must advance to Round 2"
+		)
+
+		-- Round 2 (4 -> Top 2)
+		local r2Results: { TournamentBracket.RoundResultEntry } = {
+			{ contestantId = "u:1", laneIndex = 1, scoreValue = 9.50 },
+			{ contestantId = "u:2", laneIndex = 2, scoreValue = 9.70 },
+			{ contestantId = "u:3", laneIndex = 3, scoreValue = 10.00 },
+			{ contestantId = "u:4", laneIndex = 4, scoreValue = 10.30 },
+		}
+		local out2 = TournamentBracket.ResolveRound(bracket, r2Results, 40)
+		assert(#out2.advancing == 2 and #out2.eliminated == 2, "R2 must cut 4 -> 2")
+		assert(TournamentBracket.IsFinalRound(bracket), "Round 3 must be Final")
+
+		-- Active finalist cannot cheer-pick; eliminated spectators CAN cheer-pick for free
+		assert(
+			TournamentBracket.SetCheerPick(bracket, 1, "u:1") == false,
+			"Active finalist must not cheer-pick"
+		)
+		assert(
+			TournamentBracket.SetCheerPick(bracket, 5, "u:1") == true,
+			"Eliminated spectator u:5 pick u:1 must succeed"
+		)
+		assert(
+			TournamentBracket.SetCheerPick(bracket, 6, "u:2") == true,
+			"Eliminated spectator u:6 pick u:2 must succeed"
+		)
+
+		-- Final (2 -> Champion u:1)
+		local r3Results: { TournamentBracket.RoundResultEntry } = {
+			{ contestantId = "u:1", laneIndex = 1, scoreValue = 9.15 },
+			{ contestantId = "u:2", laneIndex = 2, scoreValue = 9.45 },
+		}
+		local out3 = TournamentBracket.ResolveRound(
+			bracket,
+			r3Results,
+			ActiveProfile.tournamentConfig.cheerPredictionBonusCoins
+		)
+		assert(out3.isTournamentComplete, "Final must complete tournament")
+		assert(out3.champion ~= nil and out3.champion.id == "u:1", "u:1 must be Champion")
+		assert(#out3.cheerRewards == 2, "Must resolve both cheer predictions")
+		assert(
+			out3.cheerRewards[1].userId == 5
+				and out3.cheerRewards[1].won == true
+				and out3.cheerRewards[1].bonusCoins == 40,
+			"Correct cheer pick must award +40 free coins"
+		)
+		assert(
+			out3.cheerRewards[2].userId == 6
+				and out3.cheerRewards[2].won == false
+				and out3.cheerRewards[2].bonusCoins == 0,
+			"Wrong cheer pick must lose 0 coins (zero-risk PolicyService compliant)"
+		)
+
+		return "8->4->2->Champion(u:1) tiebreak PASS | Cheer: winner=+40, miss=0 (zero-risk)"
+	end,
+})
+
+-- Test 10: ProfileMigration v1->v2, UTC 7-Day Streak, Daily Quests & Personal Best (+75)
+table.insert(tests, {
+	name = "Test_10_MigrationV2_DailyRetention_PB",
+	fn = function()
+		-- 1. Lossless v1 -> v2 migration
+		local v1Profile: { [string]: any } = {
+			SchemaVersion = 1,
+			coins = 170,
+			medals = 1,
+			unlockedArchetypes = { archetype_allrounder = true },
+			equippedArchetype = "archetype_allrounder",
+			unlockedCosmetics = { aura_cobalt_pulse = true, finish_classic_spark = true },
+			equippedAura = "aura_cobalt_pulse",
+			equippedFinishVfx = "finish_classic_spark",
+			personalBests = { slice_01_turbo_sprint = 12.70 },
+			dailyStreak = 0,
+			processedReceipts = { rcpt_old = 100 },
+			ftueStep = 5,
+			vfxQuality = "High",
+		}
+		local migrated = ProfileMigration.Migrate(v1Profile)
+		assert(migrated.SchemaVersion == 2, "Must migrate v1 -> v2")
+		assert(migrated.coins == 170 and migrated.ftueStep == 5, "Existing v1 fields must persist")
+		assert(
+			migrated.racesCompleted == 0 and migrated.modePreference == "CASUAL_HEAT",
+			"New v2 fields must initialize cleanly"
+		)
+		local migratedTwice = ProfileMigration.Migrate(v1Profile)
+		assert(migratedTwice.SchemaVersion == 2 and migratedTwice.coins == 170, "v2 idempotent")
+
+		-- 2. UTC 7-day login streak rollover & same-day idempotency
+		local day100 = DailyRetention.EvaluateLoginStreak(migrated, 100)
+		assert(
+			day100.claimed and day100.newStreakDay == 1 and day100.coinsAwarded == 100,
+			"Day 1 streak must grant +100"
+		)
+		local day100Dup = DailyRetention.EvaluateLoginStreak(migrated, 100)
+		assert(not day100Dup.claimed and day100Dup.coinsAwarded == 0, "Same-day streak idempotent")
+
+		local day101 = DailyRetention.EvaluateLoginStreak(migrated, 101)
+		assert(
+			day101.claimed and day101.newStreakDay == 2 and day101.coinsAwarded == 150,
+			"Consecutive Day 2 must grant +150"
+		)
+
+		local day105Gap = DailyRetention.EvaluateLoginStreak(migrated, 105)
+		assert(
+			day105Gap.claimed and day105Gap.newStreakDay == 1 and day105Gap.coinsAwarded == 100,
+			"Missed day must gracefully reset streak to Day 1 (+100)"
+		)
+
+		-- 3. Daily Quest progress, claim & double-claim rejection
+		local incomplete = DailyRetention.TryClaimQuest(migrated, "finish_heats_3")
+		assert(
+			not incomplete.success and incomplete.reason == "INCOMPLETE_QUEST",
+			"Incomplete rejected"
+		)
+		DailyRetention.IncrementQuestProgress(migrated, "finish_heats_3", 3, 105)
+		local claimOk = DailyRetention.TryClaimQuest(migrated, "finish_heats_3")
+		assert(claimOk.success and claimOk.coinsAwarded == 125, "Completed quest must pay +125")
+		local claimDup = DailyRetention.TryClaimQuest(migrated, "finish_heats_3")
+		assert(
+			not claimDup.success and claimDup.reason == "ALREADY_CLAIMED",
+			"Double-claim rejected"
+		)
+
+		-- 4. Personal Best improvement (+75 bonus) vs non-PB run (0 bonus)
+		local slower = DailyRetention.EvaluatePersonalBest(migrated, "slice_01_turbo_sprint", 13.10)
+		assert(not slower.isPersonalBest and slower.bonusCoins == 0, "Slower run gives 0 PB bonus")
+		local faster = DailyRetention.EvaluatePersonalBest(migrated, "slice_01_turbo_sprint", 11.95)
+		assert(
+			faster.isPersonalBest
+				and faster.bonusCoins == 75
+				and migrated.personalBests["slice_01_turbo_sprint"] == 11.95,
+			"Faster run must trigger PB +75 bonus and update personalBests"
+		)
+
+		return "Migration v1->v2 PASS | Streak(100->150->reset) PASS | Quest(+125/no-dup) & PB(+75) PASS"
 	end,
 })
 

@@ -1,0 +1,574 @@
+--!strict
+-- Lobby Mode Switcher, Daily 3-Quest / 7-Day Streak Drawer, Spectator Cheer-Pick & Server Broadcast Banner
+-- Uses CoreUISafeInsets and auto-hides non-essential drawers during active racing.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Janitor = require(ReplicatedStorage.Packages.Janitor)
+local ActiveProfile = require(ReplicatedStorage.Shared.Profiles.ActiveProfile)
+
+export type ModeAndRetentionCallbacks = {
+	onSelectMode: (modeId: string) -> (),
+	onClaimQuest: (questId: string) -> (),
+	onCheerPick: (contestantId: string) -> (),
+	onCycleSpectator: (delta: number) -> (),
+}
+
+local COLOR_DARK = Color3.fromRGB(16, 22, 34)
+local COLOR_CARD = Color3.fromRGB(26, 35, 52)
+local COLOR_COBALT = Color3.fromRGB(0, 102, 255)
+local COLOR_GOLD = Color3.fromRGB(255, 208, 0)
+local COLOR_GREEN = Color3.fromRGB(0, 230, 118)
+local COLOR_CRIMSON = Color3.fromRGB(255, 46, 76)
+local COLOR_MUTED = Color3.fromRGB(148, 163, 184)
+
+local MODE_SPECS = {
+	{ id = "CASUAL_HEAT", label = "CASUAL 8P" },
+	{ id = "KNOCKOUT_TOURNAMENT", label = "KNOCKOUT CUP" },
+	{ id = "RANKED_TIMETRIAL", label = "RANKED GHOST" },
+}
+
+local ModeAndRetentionUI = {}
+ModeAndRetentionUI.__index = ModeAndRetentionUI
+
+export type ModeAndRetentionUIInstance = typeof(setmetatable(
+	{} :: {
+		_janitor: any,
+		_gui: ScreenGui?,
+		_modeBar: Frame?,
+		_modeButtons: { [string]: TextButton },
+		_dailyToggleBtn: TextButton?,
+		_dailyDrawer: Frame?,
+		_streakLabel: TextLabel?,
+		_questList: Frame?,
+		_spectatorPanel: Frame?,
+		_spectatorTargetLabel: TextLabel?,
+		_cheerList: Frame?,
+		_broadcastBanner: Frame?,
+		_broadcastTitle: TextLabel?,
+		_broadcastSub: TextLabel?,
+		_broadcastToken: number,
+		_lobbyAllowed: boolean,
+		_dailyOpen: boolean,
+		_activeMode: string,
+		_dailyStreak: number,
+		_dailyQuests: { [string]: { progress: number, claimed: boolean } },
+		_callbacks: ModeAndRetentionCallbacks?,
+	},
+	ModeAndRetentionUI
+))
+
+function ModeAndRetentionUI.new(): ModeAndRetentionUIInstance
+	return setmetatable({
+		_janitor = Janitor.new(),
+		_gui = nil :: ScreenGui?,
+		_modeBar = nil :: Frame?,
+		_modeButtons = {} :: { [string]: TextButton },
+		_dailyToggleBtn = nil :: TextButton?,
+		_dailyDrawer = nil :: Frame?,
+		_streakLabel = nil :: TextLabel?,
+		_questList = nil :: Frame?,
+		_spectatorPanel = nil :: Frame?,
+		_spectatorTargetLabel = nil :: TextLabel?,
+		_cheerList = nil :: Frame?,
+		_broadcastBanner = nil :: Frame?,
+		_broadcastTitle = nil :: TextLabel?,
+		_broadcastSub = nil :: TextLabel?,
+		_broadcastToken = 0,
+		_lobbyAllowed = true,
+		_dailyOpen = false,
+		_activeMode = "CASUAL_HEAT",
+		_dailyStreak = 1,
+		_dailyQuests = {} :: { [string]: { progress: number, claimed: boolean } },
+		_callbacks = nil :: ModeAndRetentionCallbacks?,
+	}, ModeAndRetentionUI)
+end
+
+function ModeAndRetentionUI._renderModeButtons(self: ModeAndRetentionUIInstance)
+	for modeId, btn in pairs(self._modeButtons) do
+		btn.BackgroundColor3 = if modeId == self._activeMode then COLOR_GOLD else COLOR_CARD
+		btn.TextColor3 = if modeId == self._activeMode
+			then COLOR_DARK
+			else Color3.fromRGB(235, 240, 250)
+	end
+end
+
+function ModeAndRetentionUI._renderDailyDrawer(self: ModeAndRetentionUIInstance)
+	if self._streakLabel then
+		local rewards = ActiveProfile.dailyRetentionConfig.streakRewardsCoins
+		local dayIdx = math.clamp(self._dailyStreak, 1, #rewards)
+		self._streakLabel.Text = string.format(
+			"7-DAY STREAK: DAY %d / %d  (Today: +%d Apex Coins)",
+			dayIdx,
+			#rewards,
+			rewards[dayIdx] or 100
+		)
+	end
+
+	local list = self._questList
+	if not list then
+		return
+	end
+	for _, child in ipairs(list:GetChildren()) do
+		if child:IsA("Frame") then
+			child:Destroy()
+		end
+	end
+
+	for idx, spec in ipairs(ActiveProfile.dailyRetentionConfig.dailyQuests) do
+		local qState = self._dailyQuests[spec.id] or { progress = 0, claimed = false }
+		local card = Instance.new("Frame")
+		card.Name = "Quest_" .. spec.id
+		card.Size = UDim2.new(1, 0, 0, 56)
+		card.BackgroundColor3 = COLOR_CARD
+		card.LayoutOrder = idx
+		card.Parent = list
+
+		local corner = Instance.new("UICorner")
+		corner.CornerRadius = UDim.new(0, 8)
+		corner.Parent = card
+
+		local title = Instance.new("TextLabel")
+		title.BackgroundTransparency = 1
+		title.Position = UDim2.fromOffset(12, 6)
+		title.Size = UDim2.new(0.62, 0, 0, 22)
+		title.Font = Enum.Font.GothamBlack
+		title.TextSize = 13
+		title.TextXAlignment = Enum.TextXAlignment.Left
+		title.TextColor3 = Color3.fromRGB(255, 255, 255)
+		title.Text = spec.displayName
+		title.Parent = card
+
+		local prog = Instance.new("TextLabel")
+		prog.BackgroundTransparency = 1
+		prog.Position = UDim2.fromOffset(12, 28)
+		prog.Size = UDim2.new(0.62, 0, 0, 20)
+		prog.Font = Enum.Font.Gotham
+		prog.TextSize = 12
+		prog.TextXAlignment = Enum.TextXAlignment.Left
+		prog.TextColor3 = COLOR_GOLD
+		prog.Text = string.format(
+			"Progress: %d / %d  |  +%d Apex Coins",
+			math.min(qState.progress, spec.target),
+			spec.target,
+			spec.rewardCoins
+		)
+		prog.Parent = card
+
+		local btn = Instance.new("TextButton")
+		btn.AnchorPoint = Vector2.new(1, 0.5)
+		btn.Position = UDim2.new(1, -10, 0.5, 0)
+		btn.Size = UDim2.fromOffset(104, 34)
+		btn.Font = Enum.Font.GothamBlack
+		btn.TextSize = 12
+		btn.Parent = card
+
+		local bCorner = Instance.new("UICorner")
+		bCorner.CornerRadius = UDim.new(0, 8)
+		bCorner.Parent = btn
+
+		if qState.claimed then
+			btn.Text = "CLAIMED"
+			btn.BackgroundColor3 = COLOR_MUTED
+			btn.TextColor3 = COLOR_DARK
+		elseif qState.progress >= spec.target then
+			btn.Text = string.format("CLAIM +%d", spec.rewardCoins)
+			btn.BackgroundColor3 = COLOR_GREEN
+			btn.TextColor3 = COLOR_DARK
+			btn.Activated:Connect(function()
+				if self._callbacks then
+					self._callbacks.onClaimQuest(spec.id)
+				end
+			end)
+		else
+			btn.Text = "IN PROGRESS"
+			btn.BackgroundColor3 = COLOR_DARK
+			btn.TextColor3 = COLOR_MUTED
+		end
+	end
+end
+
+function ModeAndRetentionUI.Init(
+	self: ModeAndRetentionUIInstance,
+	callbacks: ModeAndRetentionCallbacks
+)
+	self._callbacks = callbacks
+	local localPlayer = Players.LocalPlayer
+	if not localPlayer then
+		return
+	end
+	local playerGui = localPlayer:WaitForChild("PlayerGui", 10)
+	if not playerGui then
+		return
+	end
+
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "HyperStrideRetentionUI"
+	gui.ResetOnSpawn = false
+	gui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
+	gui.DisplayOrder = 15
+	gui.Parent = playerGui
+	self._janitor:Add(gui, "Destroy")
+	self._gui = gui
+
+	-- 1. Lobby Mode Switcher Bar (under TopBar)
+	local modeBar = Instance.new("Frame")
+	modeBar.Name = "LobbyModeBar"
+	modeBar.AnchorPoint = Vector2.new(0.5, 0)
+	modeBar.Position = UDim2.new(0.5, 0, 0, 72)
+	modeBar.Size = UDim2.fromOffset(396, 36)
+	modeBar.BackgroundColor3 = COLOR_DARK
+	modeBar.BackgroundTransparency = 0.2
+	modeBar.Parent = gui
+	self._modeBar = modeBar
+
+	local mbCorner = Instance.new("UICorner")
+	mbCorner.CornerRadius = UDim.new(0, 10)
+	mbCorner.Parent = modeBar
+
+	local mbLayout = Instance.new("UIListLayout")
+	mbLayout.FillDirection = Enum.FillDirection.Horizontal
+	mbLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	mbLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+	mbLayout.Padding = UDim.new(0, 6)
+	mbLayout.Parent = modeBar
+
+	for _, spec in ipairs(MODE_SPECS) do
+		local btn = Instance.new("TextButton")
+		btn.Name = "Mode_" .. spec.id
+		btn.Size = UDim2.fromOffset(124, 28)
+		btn.Font = Enum.Font.GothamBlack
+		btn.TextSize = 11
+		btn.Text = spec.label
+		btn.Parent = modeBar
+
+		local c = Instance.new("UICorner")
+		c.CornerRadius = UDim.new(0, 7)
+		c.Parent = btn
+
+		self._modeButtons[spec.id] = btn
+		self._janitor:Add(btn.Activated:Connect(function()
+			self._activeMode = spec.id
+			self:_renderModeButtons()
+			callbacks.onSelectMode(spec.id)
+		end))
+	end
+
+	-- 2. Daily Quests & Streak Toggle Button (Left, below Loadout button)
+	local dailyBtn = Instance.new("TextButton")
+	dailyBtn.Name = "DailyQuestsToggle"
+	dailyBtn.Position = UDim2.fromOffset(12, 56)
+	dailyBtn.Size = UDim2.fromOffset(148, 34)
+	dailyBtn.BackgroundColor3 = COLOR_GOLD
+	dailyBtn.Font = Enum.Font.GothamBlack
+	dailyBtn.TextSize = 12
+	dailyBtn.TextColor3 = COLOR_DARK
+	dailyBtn.Text = "DAILY QUESTS"
+	dailyBtn.Parent = gui
+	self._dailyToggleBtn = dailyBtn
+
+	local dbCorner = Instance.new("UICorner")
+	dbCorner.CornerRadius = UDim.new(0, 10)
+	dbCorner.Parent = dailyBtn
+
+	-- Daily Drawer
+	local drawer = Instance.new("Frame")
+	drawer.Name = "DailyRetentionDrawer"
+	drawer.AnchorPoint = Vector2.new(0.5, 0.5)
+	drawer.Position = UDim2.fromScale(0.5, 0.54)
+	drawer.Size = UDim2.fromOffset(440, 290)
+	drawer.BackgroundColor3 = COLOR_DARK
+	drawer.BackgroundTransparency = 0.06
+	drawer.Visible = false
+	drawer.Parent = gui
+	self._dailyDrawer = drawer
+
+	local dCorner = Instance.new("UICorner")
+	dCorner.CornerRadius = UDim.new(0, 14)
+	dCorner.Parent = drawer
+
+	local dStroke = Instance.new("UIStroke")
+	dStroke.Color = COLOR_GOLD
+	dStroke.Thickness = 2
+	dStroke.Parent = drawer
+
+	local streakLbl = Instance.new("TextLabel")
+	streakLbl.BackgroundTransparency = 1
+	streakLbl.Position = UDim2.fromOffset(14, 12)
+	streakLbl.Size = UDim2.new(1, -28, 0, 26)
+	streakLbl.Font = Enum.Font.GothamBlack
+	streakLbl.TextSize = 14
+	streakLbl.TextXAlignment = Enum.TextXAlignment.Left
+	streakLbl.TextColor3 = COLOR_GOLD
+	streakLbl.Text = "7-DAY STREAK: DAY 1 / 7"
+	streakLbl.Parent = drawer
+	self._streakLabel = streakLbl
+
+	local qList = Instance.new("Frame")
+	qList.BackgroundTransparency = 1
+	qList.Position = UDim2.fromOffset(14, 48)
+	qList.Size = UDim2.new(1, -28, 1, -60)
+	qList.Parent = drawer
+	self._questList = qList
+
+	local qLayout = Instance.new("UIListLayout")
+	qLayout.Padding = UDim.new(0, 8)
+	qLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	qLayout.Parent = qList
+
+	self._janitor:Add(dailyBtn.Activated:Connect(function()
+		if not self._lobbyAllowed then
+			return
+		end
+		self._dailyOpen = not self._dailyOpen
+		drawer.Visible = self._dailyOpen
+		if self._dailyOpen then
+			self:_renderDailyDrawer()
+		end
+	end))
+
+	-- 3. Eliminated Spectator Camera + Zero-Risk Finalist Cheer Prediction Widget
+	local specPanel = Instance.new("Frame")
+	specPanel.Name = "SpectatorCheerPanel"
+	specPanel.AnchorPoint = Vector2.new(0.5, 1)
+	specPanel.Position = UDim2.new(0.5, 0, 1, -18)
+	specPanel.Size = UDim2.fromOffset(420, 118)
+	specPanel.BackgroundColor3 = COLOR_DARK
+	specPanel.BackgroundTransparency = 0.14
+	specPanel.Visible = false
+	specPanel.Parent = gui
+	self._spectatorPanel = specPanel
+
+	local spCorner = Instance.new("UICorner")
+	spCorner.CornerRadius = UDim.new(0, 12)
+	spCorner.Parent = specPanel
+
+	local prevBtn = Instance.new("TextButton")
+	prevBtn.Position = UDim2.fromOffset(10, 8)
+	prevBtn.Size = UDim2.fromOffset(96, 28)
+	prevBtn.BackgroundColor3 = COLOR_COBALT
+	prevBtn.Font = Enum.Font.GothamBlack
+	prevBtn.TextSize = 11
+	prevBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	prevBtn.Text = "< PREV"
+	prevBtn.Parent = specPanel
+
+	local nextBtn = Instance.new("TextButton")
+	nextBtn.AnchorPoint = Vector2.new(1, 0)
+	nextBtn.Position = UDim2.new(1, -10, 0, 8)
+	nextBtn.Size = UDim2.fromOffset(96, 28)
+	nextBtn.BackgroundColor3 = COLOR_COBALT
+	nextBtn.Font = Enum.Font.GothamBlack
+	nextBtn.TextSize = 11
+	nextBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	nextBtn.Text = "NEXT >"
+	nextBtn.Parent = specPanel
+
+	local specTarget = Instance.new("TextLabel")
+	specTarget.BackgroundTransparency = 1
+	specTarget.Position = UDim2.fromOffset(110, 8)
+	specTarget.Size = UDim2.new(1, -220, 0, 28)
+	specTarget.Font = Enum.Font.GothamBlack
+	specTarget.TextSize = 12
+	specTarget.TextColor3 = COLOR_GOLD
+	specTarget.Text = "SPECTATING LANE 1"
+	specTarget.Parent = specPanel
+	self._spectatorTargetLabel = specTarget
+
+	local cheerHeader = Instance.new("TextLabel")
+	cheerHeader.BackgroundTransparency = 1
+	cheerHeader.Position = UDim2.fromOffset(10, 40)
+	cheerHeader.Size = UDim2.new(1, -20, 0, 18)
+	cheerHeader.Font = Enum.Font.GothamBold
+	cheerHeader.TextSize = 11
+	cheerHeader.TextColor3 = COLOR_GREEN
+	cheerHeader.Text = string.format(
+		"FREE CHEER PICK: Choose a Finalist for +%d Bonus Coins (Zero Risk!)",
+		ActiveProfile.tournamentConfig.cheerPredictionBonusCoins
+	)
+	cheerHeader.Parent = specPanel
+
+	local cheerList = Instance.new("Frame")
+	cheerList.BackgroundTransparency = 1
+	cheerList.Position = UDim2.fromOffset(10, 62)
+	cheerList.Size = UDim2.new(1, -20, 0, 46)
+	cheerList.Parent = specPanel
+	self._cheerList = cheerList
+
+	local chLayout = Instance.new("UIListLayout")
+	chLayout.FillDirection = Enum.FillDirection.Horizontal
+	chLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	chLayout.Padding = UDim.new(0, 8)
+	chLayout.Parent = cheerList
+
+	self._janitor:Add(prevBtn.Activated:Connect(function()
+		callbacks.onCycleSpectator(-1)
+	end))
+	self._janitor:Add(nextBtn.Activated:Connect(function()
+		callbacks.onCycleSpectator(1)
+	end))
+
+	-- 4. Server-Wide Broadcast Banner (World Record / Knockout Champion)
+	local banner = Instance.new("Frame")
+	banner.Name = "ServerBroadcastBanner"
+	banner.AnchorPoint = Vector2.new(0.5, 0)
+	banner.Position = UDim2.new(0.5, 0, 0, 114)
+	banner.Size = UDim2.fromOffset(460, 56)
+	banner.BackgroundColor3 = COLOR_DARK
+	banner.BackgroundTransparency = 0.08
+	banner.Visible = false
+	banner.Parent = gui
+	self._broadcastBanner = banner
+
+	local bCorner = Instance.new("UICorner")
+	bCorner.CornerRadius = UDim.new(0, 12)
+	bCorner.Parent = banner
+
+	local bStroke = Instance.new("UIStroke")
+	bStroke.Color = COLOR_GOLD
+	bStroke.Thickness = 2.5
+	bStroke.Parent = banner
+
+	local bTitle = Instance.new("TextLabel")
+	bTitle.BackgroundTransparency = 1
+	bTitle.Position = UDim2.fromOffset(12, 4)
+	bTitle.Size = UDim2.new(1, -24, 0, 26)
+	bTitle.Font = Enum.Font.GothamBlack
+	bTitle.TextSize = 17
+	bTitle.TextColor3 = COLOR_GOLD
+	bTitle.Text = ""
+	bTitle.Parent = banner
+	self._broadcastTitle = bTitle
+
+	local bSub = Instance.new("TextLabel")
+	bSub.BackgroundTransparency = 1
+	bSub.Position = UDim2.fromOffset(12, 30)
+	bSub.Size = UDim2.new(1, -24, 0, 20)
+	bSub.Font = Enum.Font.Gotham
+	bSub.TextSize = 12
+	bSub.TextColor3 = Color3.fromRGB(235, 240, 250)
+	bSub.Text = ""
+	bSub.Parent = banner
+	self._broadcastSub = bSub
+
+	self:_renderModeButtons()
+	self:_renderDailyDrawer()
+end
+
+function ModeAndRetentionUI.SetLobbyAllowed(self: ModeAndRetentionUIInstance, allowed: boolean)
+	self._lobbyAllowed = allowed
+	if not allowed then
+		self._dailyOpen = false
+	end
+	if self._modeBar then
+		self._modeBar.Visible = allowed
+	end
+	if self._dailyToggleBtn then
+		self._dailyToggleBtn.Visible = allowed
+	end
+	if self._dailyDrawer then
+		self._dailyDrawer.Visible = allowed and self._dailyOpen
+	end
+end
+
+function ModeAndRetentionUI.SetActiveMode(self: ModeAndRetentionUIInstance, modeId: string)
+	self._activeMode = modeId
+	self:_renderModeButtons()
+end
+
+function ModeAndRetentionUI.UpdateProfile(self: ModeAndRetentionUIInstance, payload: any)
+	if type(payload) ~= "table" then
+		return
+	end
+	if type(payload.dailyStreak) == "number" then
+		self._dailyStreak = payload.dailyStreak
+	end
+	if type(payload.dailyQuests) == "table" then
+		self._dailyQuests = payload.dailyQuests
+	end
+	if type(payload.modePreference) == "string" then
+		self._activeMode = payload.modePreference
+		self:_renderModeButtons()
+	end
+	self:_renderDailyDrawer()
+end
+
+function ModeAndRetentionUI.UpdateSpectatorState(
+	self: ModeAndRetentionUIInstance,
+	isSpectating: boolean,
+	watchingLane: number,
+	finalists: { { id: string, displayName: string } }?,
+	pickedId: string?
+)
+	if self._spectatorPanel then
+		self._spectatorPanel.Visible = isSpectating
+	end
+	if self._spectatorTargetLabel then
+		self._spectatorTargetLabel.Text = string.format("SPECTATING LANE %d", watchingLane)
+	end
+
+	local list = self._cheerList
+	if not list or not isSpectating then
+		return
+	end
+	for _, c in ipairs(list:GetChildren()) do
+		if c:IsA("TextButton") then
+			c:Destroy()
+		end
+	end
+
+	if finalists then
+		for idx, f in ipairs(finalists) do
+			if idx > 4 then
+				break
+			end
+			local btn = Instance.new("TextButton")
+			btn.Size = UDim2.fromOffset(92, 34)
+			btn.Font = Enum.Font.GothamBlack
+			btn.TextSize = 11
+			btn.TextTruncate = Enum.TextTruncate.AtEnd
+			btn.BackgroundColor3 = if pickedId == f.id then COLOR_GREEN else COLOR_CARD
+			btn.TextColor3 = if pickedId == f.id then COLOR_DARK else Color3.fromRGB(255, 255, 255)
+			btn.Text = f.displayName
+			btn.Parent = list
+
+			local corner = Instance.new("UICorner")
+			corner.CornerRadius = UDim.new(0, 7)
+			corner.Parent = btn
+
+			btn.Activated:Connect(function()
+				if self._callbacks then
+					self._callbacks.onCheerPick(f.id)
+				end
+			end)
+		end
+	end
+end
+
+function ModeAndRetentionUI.ShowBroadcastBanner(
+	self: ModeAndRetentionUIInstance,
+	kind: string,
+	title: string,
+	subtitle: string
+)
+	if not (self._broadcastBanner and self._broadcastTitle and self._broadcastSub) then
+		return
+	end
+	self._broadcastToken += 1
+	local myToken = self._broadcastToken
+	self._broadcastTitle.Text = title
+	self._broadcastTitle.TextColor3 = if kind == "NEW_WORLD_RECORD"
+		then COLOR_GOLD
+		else COLOR_CRIMSON
+	self._broadcastSub.Text = subtitle
+	self._broadcastBanner.Visible = true
+
+	task.delay(5.0, function()
+		if self._broadcastToken == myToken and self._broadcastBanner then
+			self._broadcastBanner.Visible = false
+		end
+	end)
+end
+
+return ModeAndRetentionUI

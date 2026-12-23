@@ -179,6 +179,13 @@ export type DevProductCatalogItem = {
 	robuxPrice: number,
 }
 
+export type DailyQuestSpec = {
+	displayName: string,
+	id: string,
+	rewardCoins: number,
+	target: number,
+}
+
 export type EventStageSpec = {
 	daySlot: number,
 	defaultWorldRecord: number,
@@ -198,6 +205,13 @@ export type ActiveProfileType = {
 	aiBotController: {
 		botSkillTiers: { [string]: BotSkillTier },
 		minSpeedFloorNorm: number,
+		modeBotMix: {
+			casualHeat: { string },
+			ftueFirstTwoHeats: { string },
+			knockoutFinal: { string },
+			knockoutRound1: { string },
+			knockoutRound2: { string },
+		},
 		rubberBandProportionalGainKp: number,
 		velocitySmoothingTauSec: number,
 	},
@@ -231,6 +245,10 @@ export type ActiveProfileType = {
 		strideCycleTriggerStuds: number,
 	},
 	cosmeticAuras: { CosmeticAuraSpec },
+	dailyRetentionConfig: {
+		dailyQuests: { DailyQuestSpec },
+		streakRewardsCoins: { number },
+	},
 	economy: {
 		currencies: { CurrencySpec },
 		matchRewards: {
@@ -287,6 +305,13 @@ export type ActiveProfileType = {
 		resultScreenSec: number,
 	},
 	stagesOrEvents: { EventStageSpec },
+	tournamentConfig: {
+		advanceBonusCoins: number,
+		championCoins: number,
+		championMedals: number,
+		cheerPredictionBonusCoins: number,
+		rounds: { number },
+	},
 }
 ]]
 

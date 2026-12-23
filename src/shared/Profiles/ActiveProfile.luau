@@ -73,6 +73,13 @@ export type DevProductCatalogItem = {
 	robuxPrice: number,
 }
 
+export type DailyQuestSpec = {
+	displayName: string,
+	id: string,
+	rewardCoins: number,
+	target: number,
+}
+
 export type EventStageSpec = {
 	daySlot: number,
 	defaultWorldRecord: number,
@@ -92,6 +99,13 @@ export type ActiveProfileType = {
 	aiBotController: {
 		botSkillTiers: { [string]: BotSkillTier },
 		minSpeedFloorNorm: number,
+		modeBotMix: {
+			casualHeat: { string },
+			ftueFirstTwoHeats: { string },
+			knockoutFinal: { string },
+			knockoutRound1: { string },
+			knockoutRound2: { string },
+		},
 		rubberBandProportionalGainKp: number,
 		velocitySmoothingTauSec: number,
 	},
@@ -125,6 +139,10 @@ export type ActiveProfileType = {
 		strideCycleTriggerStuds: number,
 	},
 	cosmeticAuras: { CosmeticAuraSpec },
+	dailyRetentionConfig: {
+		dailyQuests: { DailyQuestSpec },
+		streakRewardsCoins: { number },
+	},
 	economy: {
 		currencies: { CurrencySpec },
 		matchRewards: {
@@ -181,6 +199,13 @@ export type ActiveProfileType = {
 		resultScreenSec: number,
 	},
 	stagesOrEvents: { EventStageSpec },
+	tournamentConfig: {
+		advanceBonusCoins: number,
+		championCoins: number,
+		championMedals: number,
+		cheerPredictionBonusCoins: number,
+		rounds: { number },
+	},
 }
 
 local ActiveProfile: ActiveProfileType = {
@@ -200,6 +225,37 @@ local ActiveProfile: ActiveProfileType = {
 			},
 		},
 		minSpeedFloorNorm = 0.25,
+		modeBotMix = {
+			casualHeat = {
+				"rookie",
+				"rookie",
+				"rookie",
+				"pro",
+				"pro",
+				"pro",
+				"champion",
+			},
+			ftueFirstTwoHeats = {
+				"rookie",
+				"rookie",
+				"rookie",
+				"rookie",
+				"rookie",
+				"rookie",
+				"pro",
+			},
+			knockoutFinal = { "champion" },
+			knockoutRound1 = {
+				"rookie",
+				"rookie",
+				"pro",
+				"pro",
+				"pro",
+				"champion",
+				"champion",
+			},
+			knockoutRound2 = { "pro", "pro", "champion" },
+		},
 		rubberBandProportionalGainKp = 1.125,
 		velocitySmoothingTauSec = 0.2667,
 	},
@@ -445,6 +501,29 @@ local ActiveProfile: ActiveProfileType = {
 			secondaryHex = "#EC4899",
 		},
 	},
+	dailyRetentionConfig = {
+		dailyQuests = {
+			{
+				displayName = "Trigger Overdrive 5x",
+				id = "trigger_overdrive_5",
+				rewardCoins = 150,
+				target = 5,
+			},
+			{
+				displayName = "Finish 3 Heats",
+				id = "finish_heats_3",
+				rewardCoins = 125,
+				target = 3,
+			},
+			{
+				displayName = "Finish Under 13.00s Once",
+				id = "beat_13s_once",
+				rewardCoins = 200,
+				target = 1,
+			},
+		},
+		streakRewardsCoins = { 100, 150, 200, 300, 400, 600, 1000 },
+	},
 	economy = {
 		currencies = {
 			{
@@ -476,6 +555,11 @@ local ActiveProfile: ActiveProfileType = {
 			"daily_login",
 			"quest_clear",
 			"dev_product_purchase",
+			"personal_best_bonus",
+			"tournament_advance_bonus",
+			"tournament_champion_bonus",
+			"cheer_prediction_bonus",
+			"daily_streak_bonus",
 		},
 	},
 	finishExplosions = {
@@ -579,8 +663,11 @@ local ActiveProfile: ActiveProfileType = {
 		enforceTextFiltering = true,
 		remoteRateLimitsPerSec = {
 			ActionCommit = 15,
+			CheerPick = 2,
 			MashPulse = 20,
+			ModeSelect = 3,
 			PurchaseRequest = 2,
+			QuestClaim = 3,
 			TradeOffer = 2,
 		},
 		rhythmComboDragReliefMaxPct = 12,
@@ -839,6 +926,13 @@ local ActiveProfile: ActiveProfileType = {
 			scoreDirection = "lower_is_better",
 			scoreUnit = "sec",
 		},
+	},
+	tournamentConfig = {
+		advanceBonusCoins = 45,
+		championCoins = 250,
+		championMedals = 5,
+		cheerPredictionBonusCoins = 40,
+		rounds = { 8, 4, 2 },
 	},
 }
 

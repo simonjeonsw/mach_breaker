@@ -15,16 +15,23 @@ local Remotes = require(ReplicatedStorage.Shared.Network.Remotes)
 local SanityValidator = require(script.Parent.Parent.Security.SanityValidator)
 local AntiMacroDetector = require(script.Parent.Parent.Security.AntiMacroDetector)
 local TurboSprintServer = require(script.Parent.Parent.Events.TurboSprintServer)
+local DailyRetention = require(ReplicatedStorage.Shared.MathCore.DailyRetention)
 local DataService = require(script.Parent.Parent.Persistence.DataService)
 local EconomyService = require(script.Parent.Parent.Economy.EconomyService)
 local MonetizationService = require(script.Parent.Parent.Economy.MonetizationService)
 local FunnelTelemetryService = require(script.Parent.Parent.Analytics.FunnelTelemetryService)
+local GhostReplayService = require(script.Parent.GhostReplayService)
+local TournamentService = require(script.Parent.TournamentService)
+local RetentionService = require(script.Parent.RetentionService)
 
 export type MatchServiceDeps = {
 	dataService: DataService.DataServiceInstance?,
 	economyService: EconomyService.EconomyServiceInstance?,
 	monetizationService: MonetizationService.MonetizationServiceInstance?,
 	funnelService: FunnelTelemetryService.FunnelTelemetryServiceInstance?,
+	ghostService: GhostReplayService.GhostReplayServiceInstance?,
+	tournamentService: TournamentService.TournamentServiceInstance?,
+	retentionService: RetentionService.RetentionServiceInstance?,
 }
 
 local BOT_NAMES = {
@@ -38,7 +45,6 @@ local BOT_NAMES = {
 	"ApexBot_Pace",
 }
 
-local BOT_TIERS = { "rookie", "pro", "pro", "champion", "rookie", "pro", "champion", "pro" }
 local SNAPSHOT_INTERVAL_SEC = 0.05 -- 20 Hz 32-byte UnreliableRemoteEvent
 
 local MatchService = {}
@@ -68,6 +74,9 @@ export type MatchServiceInstance = typeof(setmetatable(
 		_economyService: EconomyService.EconomyServiceInstance?,
 		_monetizationService: MonetizationService.MonetizationServiceInstance?,
 		_funnelService: FunnelTelemetryService.FunnelTelemetryServiceInstance?,
+		_ghostService: GhostReplayService.GhostReplayServiceInstance?,
+		_tournamentService: TournamentService.TournamentServiceInstance?,
+		_retentionService: RetentionService.RetentionServiceInstance?,
 	},
 	MatchService
 ))
@@ -118,6 +127,9 @@ function MatchService.new(): MatchServiceInstance
 		_economyService = nil :: EconomyService.EconomyServiceInstance?,
 		_monetizationService = nil :: MonetizationService.MonetizationServiceInstance?,
 		_funnelService = nil :: FunnelTelemetryService.FunnelTelemetryServiceInstance?,
+		_ghostService = nil :: GhostReplayService.GhostReplayServiceInstance?,
+		_tournamentService = nil :: TournamentService.TournamentServiceInstance?,
+		_retentionService = nil :: RetentionService.RetentionServiceInstance?,
 	}, MatchService)
 end
 
@@ -137,12 +149,24 @@ function MatchService._broadcastState(self: MatchServiceInstance, durationSec: n
 end
 
 function MatchService._buildRoster(self: MatchServiceInstance): { GameTypes.LaneRosterEntry }
-	local roster: { GameTypes.LaneRosterEntry } = {}
+	local allPlayers = Players:GetPlayers()
 	self._playerLanes = {}
 
+	if self._activeMode == "KNOCKOUT_TOURNAMENT" and self._tournamentService then
+		local tRoster = self._tournamentService:PrepareRoundRoster(allPlayers)
+		for _, entry in ipairs(tRoster) do
+			if not entry.isBot and entry.userId then
+				self._playerLanes[entry.userId] = entry.laneIndex
+				self._antiMacro:ResetPlayer(entry.userId)
+			end
+		end
+		return tRoster
+	end
+
+	local roster: { GameTypes.LaneRosterEntry } = {}
 	local maxLanes = ActiveProfile.session.maxPlayersPerMatch
-	local allPlayers = Players:GetPlayers()
 	local laneIdx = 1
+	local useFtueBotMix = false
 
 	for _, player in ipairs(allPlayers) do
 		if laneIdx > maxLanes then
@@ -153,6 +177,9 @@ function MatchService._buildRoster(self: MatchServiceInstance): { GameTypes.Lane
 			local prof = self._dataService:GetProfileData(player)
 			if prof then
 				persistedArch = prof.equippedArchetype
+				if prof.racesCompleted < 2 then
+					useFtueBotMix = true
+				end
 			end
 		end
 		local archId = persistedArch
@@ -171,19 +198,32 @@ function MatchService._buildRoster(self: MatchServiceInstance): { GameTypes.Lane
 		laneIdx += 1
 	end
 
-	-- Automatic AI Bot Backfill up to 8 lanes
+	-- RANKED_TIMETRIAL: Pure solo/human Ghost Time Trial (zero AI bots interfering)
+	if self._activeMode == "RANKED_TIMETRIAL" then
+		print("[MatchService] Mode=RANKED_TIMETRIAL | LagAssist=OFF | Archetypes=1.00x | Ghosts=ON")
+		return roster
+	end
+
+	-- Automatic AI Bot Backfill up to 8 lanes using parameterized modeBotMix
 	if ActiveProfile.session.aiBotBackfill then
+		local mixName = if useFtueBotMix then "ftueFirstTwoHeats" else "casualHeat"
+		local tierMix = if useFtueBotMix
+			then ActiveProfile.aiBotController.modeBotMix.ftueFirstTwoHeats
+			else ActiveProfile.aiBotController.modeBotMix.casualHeat
+		print(string.format("[MatchService] Mode=%s | BotMix=%s", self._activeMode, mixName))
+
 		local botCounter = 1
 		while laneIdx <= maxLanes do
 			local archSpec =
 				ActiveProfile.archetypes[((botCounter - 1) % #ActiveProfile.archetypes) + 1]
+			local botTier = tierMix[((botCounter - 1) % #tierMix) + 1]
 			table.insert(roster, {
 				laneIndex = laneIdx,
 				userId = nil,
 				displayName = BOT_NAMES[((botCounter - 1) % #BOT_NAMES) + 1],
 				archetypeId = archSpec.id,
 				isBot = true,
-				botSkillTier = BOT_TIERS[((botCounter - 1) % #BOT_TIERS) + 1],
+				botSkillTier = botTier,
 			})
 			laneIdx += 1
 			botCounter += 1
@@ -264,6 +304,22 @@ function MatchService._transition(self: MatchServiceInstance, nextPhase: GameTyp
 			difficulty = "MEDIUM",
 			levelIndex = math.clamp(self._roundNumber, 1, 8),
 		}, self._roster)
+
+		if self._ghostService then
+			local humanIds: { number } = {}
+			for _, entry in ipairs(self._roster) do
+				if not entry.isBot and entry.userId then
+					table.insert(humanIds, entry.userId)
+				end
+			end
+			self._ghostService:BeginRecording(humanIds)
+			if self._activeMode == "RANKED_TIMETRIAL" then
+				self._ghostService:StreamGhostsForRanked(self._event.EventId, Players:GetPlayers())
+			else
+				self._ghostService:ClearClientGhosts()
+			end
+		end
+
 		self:_broadcastState(ActiveProfile.session.countdownSec)
 	elseif nextPhase == "GO_LAUNCH" then
 		if self._funnelService then
@@ -288,6 +344,7 @@ function MatchService._transition(self: MatchServiceInstance, nextPhase: GameTyp
 	elseif nextPhase == "JUDGING" then
 		local verdicts = self._event:EvaluateVerdicts("MEDIUM", math.clamp(self._roundNumber, 1, 8))
 		local rewardMap: { [number]: number } = {}
+		local pbMap: { [number]: boolean } = {}
 		local rewards = ActiveProfile.economy.matchRewards
 
 		for rank, v in ipairs(verdicts) do
@@ -307,6 +364,10 @@ function MatchService._transition(self: MatchServiceInstance, nextPhase: GameTyp
 				if self._funnelService then
 					self._funnelService:RecordStepByUserId(v.userId, 4)
 				end
+				if self._retentionService then
+					self._retentionService:OnHeatFinished(v.userId, v.scoreValue)
+				end
+
 				local earned =
 					self:_grantSafeCoins(v.userId, "match_completion", rewards.participationCoins)
 				if v.verdict == "QUALIFIED" or v.verdict == "NEW_WORLD_RECORD" then
@@ -316,36 +377,87 @@ function MatchService._transition(self: MatchServiceInstance, nextPhase: GameTyp
 						rewards.qualifyBonusCoins
 					)
 				end
-				if v.verdict == "NEW_WORLD_RECORD" and self._economyService then
-					self._economyService:GrantCurrencyByUserId(
-						v.userId,
-						"prestige_token",
-						"world_record_bonus",
-						rewards.serverRecordBonusMedals
-					)
+				if v.verdict == "NEW_WORLD_RECORD" then
+					if self._economyService then
+						self._economyService:GrantCurrencyByUserId(
+							v.userId,
+							"prestige_token",
+							"world_record_bonus",
+							rewards.serverRecordBonusMedals
+						)
+					end
+					if self._retentionService then
+						local wrPlayer = Players:GetPlayerByUserId(v.userId)
+						local wrName = if wrPlayer then wrPlayer.Name else tostring(v.userId)
+						self._retentionService:BroadcastBanner(
+							"NEW_WORLD_RECORD",
+							string.format("NEW WORLD RECORD! %.2fs", v.scoreValue),
+							string.format("%s shattered the 100m Turbo Sprint record!", wrName)
+						)
+					end
 				end
 				local podiumBonus = rewards.podiumBonusCoins[rank]
 				if podiumBonus then
 					earned += self:_grantSafeCoins(v.userId, "match_completion", podiumBonus)
 				end
+
+				local isPersonalBest = false
 				if self._dataService then
 					local prof = self._dataService:GetProfileDataByUserId(v.userId)
 					if prof then
-						local prevBest = prof.personalBests[self._event.EventId]
-						if prevBest == nil or v.scoreValue < prevBest then
-							prof.personalBests[self._event.EventId] = v.scoreValue
+						prof.racesCompleted += 1
+						local pbOutcome = DailyRetention.EvaluatePersonalBest(
+							prof,
+							self._event.EventId,
+							v.scoreValue
+						)
+						if pbOutcome.isPersonalBest then
+							isPersonalBest = true
+							pbMap[v.laneIndex] = true
+							earned += self:_grantSafeCoins(
+								v.userId,
+								"personal_best_bonus",
+								pbOutcome.bonusCoins
+							)
+							print(
+								string.format(
+									"[MatchService] NEW PERSONAL BEST for User %d: %.2fs (+%d Apex Coins)",
+									v.userId,
+									pbOutcome.newBestSec,
+									pbOutcome.bonusCoins
+								)
+							)
 						end
 					end
 				end
+
+				if self._ghostService then
+					local pObj = Players:GetPlayerByUserId(v.userId)
+					local pName = if pObj then pObj.Name else tostring(v.userId)
+					self._ghostService:FinalizeLaneGhost(
+						v.userId,
+						pName,
+						self._event.EventId,
+						v.scoreValue,
+						isPersonalBest
+					)
+				end
+
 				rewardMap[v.laneIndex] = earned
 			end
+		end
+
+		if self._activeMode == "KNOCKOUT_TOURNAMENT" and self._tournamentService then
+			self._tournamentService:ResolveRoundVerdicts(verdicts)
 		end
 
 		if self._remotes then
 			self._remotes.VerdictSync:FireAllClients({
 				roundNumber = self._roundNumber,
+				modeId = self._activeMode,
 				verdicts = verdicts,
 				coinsAwardedByLane = rewardMap,
+				personalBestByLane = pbMap,
 			})
 		end
 		self:_broadcastState(ActiveProfile.session.resultScreenSec)
@@ -375,11 +487,17 @@ function MatchService.Init(
 		self._economyService = deps.economyService
 		self._monetizationService = deps.monetizationService
 		self._funnelService = deps.funnelService
+		self._ghostService = deps.ghostService
+		self._tournamentService = deps.tournamentService
+		self._retentionService = deps.retentionService
 	end
 
 	self._event:SetTelemetryCallbacks(function(userId: number)
 		if self._funnelService then
 			self._funnelService:RecordStepByUserId(userId, 3)
+		end
+		if self._retentionService then
+			self._retentionService:OnOverdriveTriggered(userId)
 		end
 	end, function(userId: number, _finishTimeSec: number)
 		if self._funnelService then
@@ -457,6 +575,45 @@ function MatchService.Init(
 		end)
 	)
 
+	self._janitor:Add(
+		remotes.ModeSelect.OnServerEvent:Connect(function(player: Player, payload: any)
+			local nowSec = os.clock()
+			if not self._sanity:ConsumeRateLimit(player.UserId, "ModeSelect", nowSec) then
+				return
+			end
+			if type(payload) ~= "table" or type(payload.modeId) ~= "string" then
+				return
+			end
+			if
+				payload.modeId == "CASUAL_HEAT"
+				or payload.modeId == "RANKED_TIMETRIAL"
+				or payload.modeId == "KNOCKOUT_TOURNAMENT"
+			then
+				self._activeMode = payload.modeId :: GameTypes.GameModeId
+				if self._activeMode ~= "KNOCKOUT_TOURNAMENT" and self._tournamentService then
+					self._tournamentService:Reset()
+				end
+				if self._dataService then
+					local prof = self._dataService:GetProfileData(player)
+					if prof then
+						prof.modePreference = self._activeMode
+						self._dataService:SyncPlayer(player)
+					end
+				end
+				print(
+					string.format(
+						"[MatchService] %s selected mode -> %s",
+						player.Name,
+						self._activeMode
+					)
+				)
+				if self._phase == "LOBBY" then
+					self:_broadcastState(ActiveProfile.session.lobbyWaitSec)
+				end
+			end
+		end)
+	)
+
 	self._janitor:Add(Players.PlayerRemoving:Connect(function(player: Player)
 		self._sanity:ClearPlayer(player.UserId)
 		self._antiMacro:ClearPlayer(player.UserId)
@@ -491,6 +648,9 @@ function MatchService.Start(self: MatchServiceInstance)
 			end
 		elseif self._phase == "ACTIVE" then
 			local done = self._event:Step(safeDt, self._phaseElapsedSec)
+			if self._ghostService then
+				self._ghostService:StepSampling(safeDt, self._event:GetHumanProgressMap())
+			end
 			self._snapshotAccumSec += safeDt
 			if self._snapshotAccumSec >= SNAPSHOT_INTERVAL_SEC and self._remotes then
 				self._snapshotAccumSec -= SNAPSHOT_INTERVAL_SEC

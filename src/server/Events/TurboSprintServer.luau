@@ -597,6 +597,18 @@ function TurboSprintServer.EvaluateVerdicts(
 	return verdicts
 end
 
+function TurboSprintServer.GetHumanProgressMap(
+	self: TurboSprintServerInstance
+): { [number]: number }
+	local out: { [number]: number } = {}
+	for _, lane in pairs(self._lanes) do
+		if not lane.roster.isBot and lane.roster.userId then
+			out[lane.roster.userId] = math.clamp(lane.runner.posNorm, 0, 1)
+		end
+	end
+	return out
+end
+
 function TurboSprintServer.Cleanup(self: TurboSprintServerInstance)
 	self._janitor:Cleanup()
 	self._arenaFolder = nil

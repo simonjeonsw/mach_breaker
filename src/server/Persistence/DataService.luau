@@ -116,6 +116,10 @@ function DataService.SyncPlayer(self: DataServiceInstance, player: Player)
 		dailyStreak = data.dailyStreak,
 		ftueStep = data.ftueStep,
 		vfxQuality = data.vfxQuality,
+		racesCompleted = data.racesCompleted,
+		lastLoginUtcDay = data.lastLoginUtcDay,
+		dailyQuests = data.dailyQuests,
+		modePreference = data.modePreference,
 	})
 end
 
