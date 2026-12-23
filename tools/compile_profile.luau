@@ -130,6 +130,7 @@ export type CasualPassiveSpec = {
 }
 
 export type ArchetypeSpec = {
+	accentHex: string,
 	casualPassive: CasualPassiveSpec,
 	displayName: string,
 	id: string,
@@ -142,6 +143,40 @@ export type ArchetypeSpec = {
 		speedNorm: number,
 		staminaMult: number,
 	},
+	unlockCostCoins: number,
+}
+
+export type CosmeticAuraSpec = {
+	costCoins: number,
+	displayName: string,
+	id: string,
+	primaryHex: string,
+	secondaryHex: string,
+}
+
+export type FinishExplosionSpec = {
+	costCoins: number,
+	displayName: string,
+	id: string,
+	primaryHex: string,
+}
+
+export type GamePassCatalogItem = {
+	coinEarnBonusPct: number,
+	displayName: string,
+	id: string,
+	isPaidRandomItem: boolean,
+	robloxAssetId: number,
+	robuxPrice: number,
+}
+
+export type DevProductCatalogItem = {
+	displayName: string,
+	id: string,
+	isPaidRandomItem: boolean,
+	rewardCoins: number,
+	robloxProductId: number,
+	robuxPrice: number,
 }
 
 export type EventStageSpec = {
@@ -195,6 +230,7 @@ export type ActiveProfileType = {
 		singleButtonRepeatPenaltyMult: number,
 		strideCycleTriggerStuds: number,
 	},
+	cosmeticAuras: { CosmeticAuraSpec },
 	economy: {
 		currencies: { CurrencySpec },
 		matchRewards: {
@@ -206,6 +242,7 @@ export type ActiveProfileType = {
 		},
 		rewardWhitelists: { string },
 	},
+	finishExplosions: { FinishExplosionSpec },
 	meta: {
 		displayName: string,
 		genre: string,
@@ -213,6 +250,10 @@ export type ActiveProfileType = {
 		projectSlug: string,
 		referenceDnaRef: string,
 		schemaVersion: number,
+	},
+	monetizationCatalog: {
+		devProducts: { DevProductCatalogItem },
+		gamePasses: { GamePassCatalogItem },
 	},
 	rendaPhysicsDefaults: {
 		impulseAlternating: number,

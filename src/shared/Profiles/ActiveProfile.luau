@@ -24,6 +24,7 @@ export type CasualPassiveSpec = {
 }
 
 export type ArchetypeSpec = {
+	accentHex: string,
 	casualPassive: CasualPassiveSpec,
 	displayName: string,
 	id: string,
@@ -36,6 +37,40 @@ export type ArchetypeSpec = {
 		speedNorm: number,
 		staminaMult: number,
 	},
+	unlockCostCoins: number,
+}
+
+export type CosmeticAuraSpec = {
+	costCoins: number,
+	displayName: string,
+	id: string,
+	primaryHex: string,
+	secondaryHex: string,
+}
+
+export type FinishExplosionSpec = {
+	costCoins: number,
+	displayName: string,
+	id: string,
+	primaryHex: string,
+}
+
+export type GamePassCatalogItem = {
+	coinEarnBonusPct: number,
+	displayName: string,
+	id: string,
+	isPaidRandomItem: boolean,
+	robloxAssetId: number,
+	robuxPrice: number,
+}
+
+export type DevProductCatalogItem = {
+	displayName: string,
+	id: string,
+	isPaidRandomItem: boolean,
+	rewardCoins: number,
+	robloxProductId: number,
+	robuxPrice: number,
 }
 
 export type EventStageSpec = {
@@ -89,6 +124,7 @@ export type ActiveProfileType = {
 		singleButtonRepeatPenaltyMult: number,
 		strideCycleTriggerStuds: number,
 	},
+	cosmeticAuras: { CosmeticAuraSpec },
 	economy: {
 		currencies: { CurrencySpec },
 		matchRewards: {
@@ -100,6 +136,7 @@ export type ActiveProfileType = {
 		},
 		rewardWhitelists: { string },
 	},
+	finishExplosions: { FinishExplosionSpec },
 	meta: {
 		displayName: string,
 		genre: string,
@@ -107,6 +144,10 @@ export type ActiveProfileType = {
 		projectSlug: string,
 		referenceDnaRef: string,
 		schemaVersion: number,
+	},
+	monetizationCatalog: {
+		devProducts: { DevProductCatalogItem },
+		gamePasses: { GamePassCatalogItem },
 	},
 	rendaPhysicsDefaults: {
 		impulseAlternating: number,
@@ -171,6 +212,7 @@ local ActiveProfile: ActiveProfileType = {
 	},
 	archetypes = {
 		{
+			accentHex = "#0066FF",
 			casualPassive = {
 				bonus = "Rhythm Combo builds 20% faster; +5% forgiving simultaneous-press window.",
 				displayName = "Steady Cadence",
@@ -192,8 +234,10 @@ local ActiveProfile: ActiveProfileType = {
 				speedNorm = 0.5,
 				staminaMult = 1,
 			},
+			unlockCostCoins = 0,
 		},
 		{
+			accentHex = "#00D4FF",
 			casualPassive = {
 				bonus = "+8% GO! launch burst impulse for first 1.5s.",
 				displayName = "Tailwind Launch",
@@ -215,8 +259,10 @@ local ActiveProfile: ActiveProfileType = {
 				speedNorm = 0.75,
 				staminaMult = 1,
 			},
+			unlockCostCoins = 250,
 		},
 		{
+			accentHex = "#00E676",
 			casualPassive = {
 				bonus = "+10% acceleration surge on Overdrive trigger (70% track) for 2.0s.",
 				displayName = "Kinetic Surge",
@@ -238,8 +284,10 @@ local ActiveProfile: ActiveProfileType = {
 				speedNorm = 0.375,
 				staminaMult = 1.02,
 			},
+			unlockCostCoins = 400,
 		},
 		{
+			accentHex = "#8B5CF6",
 			casualPassive = {
 				bonus = "+15% Rhythm Combo drag relief efficiency when maintaining >= 8 alternating hits.",
 				displayName = "Slipstream Lock",
@@ -261,8 +309,10 @@ local ActiveProfile: ActiveProfileType = {
 				speedNorm = 0.75,
 				staminaMult = 1.02,
 			},
+			unlockCostCoins = 500,
 		},
 		{
+			accentHex = "#FF2E4C",
 			casualPassive = {
 				bonus = "-14% quadratic speed decay (retains momentum through micro-pauses) & +12% strength event power.",
 				displayName = "Juggernaut Inertia",
@@ -284,8 +334,10 @@ local ActiveProfile: ActiveProfileType = {
 				speedNorm = 0.125,
 				staminaMult = 1.05,
 			},
+			unlockCostCoins = 650,
 		},
 		{
+			accentHex = "#FFD000",
 			casualPassive = {
 				bonus = "Highest casual sprint ceiling (+6% speed mult) & early Overdrive trigger at 65% track.",
 				displayName = "Hyper Redline",
@@ -307,8 +359,10 @@ local ActiveProfile: ActiveProfileType = {
 				speedNorm = 0.875,
 				staminaMult = 0.96,
 			},
+			unlockCostCoins = 800,
 		},
 		{
+			accentHex = "#FF6B00",
 			casualPassive = {
 				bonus = "+7% homestretch velocity boost (last 20% of track) & +10% timing-window generosity.",
 				displayName = "Iron Finish",
@@ -330,6 +384,7 @@ local ActiveProfile: ActiveProfileType = {
 				speedNorm = 0.25,
 				staminaMult = 1.03,
 			},
+			unlockCostCoins = 1000,
 		},
 	},
 	assetMode = "greybox",
@@ -352,6 +407,43 @@ local ActiveProfile: ActiveProfileType = {
 		simultaneousPressPenaltyMult = 0.25,
 		singleButtonRepeatPenaltyMult = 0.125,
 		strideCycleTriggerStuds = 0.4246,
+	},
+	cosmeticAuras = {
+		{
+			costCoins = 0,
+			displayName = "Cobalt Pulse",
+			id = "aura_cobalt_pulse",
+			primaryHex = "#0066FF",
+			secondaryHex = "#00D4FF",
+		},
+		{
+			costCoins = 150,
+			displayName = "Solar Gold",
+			id = "aura_solar_gold",
+			primaryHex = "#FFD000",
+			secondaryHex = "#FF8C00",
+		},
+		{
+			costCoins = 300,
+			displayName = "Plasma Crimson",
+			id = "aura_plasma_crimson",
+			primaryHex = "#FF2E4C",
+			secondaryHex = "#FF8A00",
+		},
+		{
+			costCoins = 450,
+			displayName = "Emerald Surge",
+			id = "aura_emerald_surge",
+			primaryHex = "#00E676",
+			secondaryHex = "#00D4FF",
+		},
+		{
+			costCoins = 600,
+			displayName = "Violet Nova",
+			id = "aura_violet_nova",
+			primaryHex = "#8B5CF6",
+			secondaryHex = "#EC4899",
+		},
 	},
 	economy = {
 		currencies = {
@@ -383,6 +475,27 @@ local ActiveProfile: ActiveProfileType = {
 			"world_record_bonus",
 			"daily_login",
 			"quest_clear",
+			"dev_product_purchase",
+		},
+	},
+	finishExplosions = {
+		{
+			costCoins = 0,
+			displayName = "Classic Spark",
+			id = "finish_classic_spark",
+			primaryHex = "#FFD000",
+		},
+		{
+			costCoins = 250,
+			displayName = "Championship Confetti",
+			id = "finish_gold_confetti",
+			primaryHex = "#FFD700",
+		},
+		{
+			costCoins = 500,
+			displayName = "Supernova Ring",
+			id = "finish_supernova_ring",
+			primaryHex = "#00D4FF",
 		},
 	},
 	meta = {
@@ -392,6 +505,60 @@ local ActiveProfile: ActiveProfileType = {
 		projectSlug = "hyper-stride",
 		referenceDnaRef = "docs/10_project_blueprints/02_REFERENCE_GAME_DNA.json",
 		schemaVersion = 1,
+	},
+	monetizationCatalog = {
+		devProducts = {
+			{
+				displayName = "Server Hype Fireworks (15m)",
+				id = "dp_stadium_hype",
+				isPaidRandomItem = false,
+				rewardCoins = 0,
+				robloxProductId = 0,
+				robuxPrice = 49,
+			},
+			{
+				displayName = "Apex Coin Pouch (1,000)",
+				id = "dp_coins_small",
+				isPaidRandomItem = false,
+				rewardCoins = 1000,
+				robloxProductId = 0,
+				robuxPrice = 79,
+			},
+			{
+				displayName = "Apex Coin Vault (5,000)",
+				id = "dp_coins_mega",
+				isPaidRandomItem = false,
+				rewardCoins = 5000,
+				robloxProductId = 0,
+				robuxPrice = 299,
+			},
+		},
+		gamePasses = {
+			{
+				coinEarnBonusPct = 25,
+				displayName = "Apex VIP Stadium Pass",
+				id = "gp_apex_vip",
+				isPaidRandomItem = false,
+				robloxAssetId = 0,
+				robuxPrice = 299,
+			},
+			{
+				coinEarnBonusPct = 0,
+				displayName = "Kinetic Wardrobe Pack",
+				id = "gp_exosuit_wardrobe",
+				isPaidRandomItem = false,
+				robloxAssetId = 0,
+				robuxPrice = 199,
+			},
+			{
+				coinEarnBonusPct = 0,
+				displayName = "Ghost & Emote Pro Pack",
+				id = "gp_replay_studio",
+				isPaidRandomItem = false,
+				robloxAssetId = 0,
+				robuxPrice = 149,
+			},
+		},
 	},
 	rendaPhysicsDefaults = {
 		impulseAlternating = 0.07033,

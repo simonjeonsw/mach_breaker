@@ -84,7 +84,8 @@
       "event_qualify_bonus",
       "world_record_bonus",
       "daily_login",
-      "quest_clear"
+      "quest_clear",
+      "dev_product_purchase"
     ],
     "matchRewards": {
       "participationCoins": 25,
@@ -107,6 +108,8 @@
       "displayName": "Vanguard",
       "roleTitle": "Balanced All-Rounder",
       "romSlotIndex": 0,
+      "unlockCostCoins": 0,
+      "accentHex": "#0066FF",
       "stats": {
         "speedNorm": 0.5,
         "powerNorm": 0.5,
@@ -127,6 +130,8 @@
       "displayName": "Zephyr",
       "roleTitle": "Agile Sprinter",
       "romSlotIndex": 1,
+      "unlockCostCoins": 250,
+      "accentHex": "#00D4FF",
       "stats": {
         "speedNorm": 0.75,
         "powerNorm": 0.25,
@@ -147,6 +152,8 @@
       "displayName": "Pulse",
       "roleTitle": "Power Hybrid",
       "romSlotIndex": 2,
+      "unlockCostCoins": 400,
+      "accentHex": "#00E676",
       "stats": {
         "speedNorm": 0.375,
         "powerNorm": 0.75,
@@ -167,6 +174,8 @@
       "displayName": "Aero",
       "roleTitle": "Precision Dash Specialist",
       "romSlotIndex": 3,
+      "unlockCostCoins": 500,
+      "accentHex": "#8B5CF6",
       "stats": {
         "speedNorm": 0.75,
         "powerNorm": 0.25,
@@ -187,6 +196,8 @@
       "displayName": "Colossus",
       "roleTitle": "Heavyweight Titan",
       "romSlotIndex": 4,
+      "unlockCostCoins": 650,
+      "accentHex": "#FF2E4C",
       "stats": {
         "speedNorm": 0.125,
         "powerNorm": 0.875,
@@ -207,6 +218,8 @@
       "displayName": "Flashpoint",
       "roleTitle": "Ultra-Speed Lightweight",
       "romSlotIndex": 5,
+      "unlockCostCoins": 800,
+      "accentHex": "#FFD000",
       "stats": {
         "speedNorm": 0.875,
         "powerNorm": 0.125,
@@ -227,6 +240,8 @@
       "displayName": "Ironclad",
       "roleTitle": "Martial Power Striker",
       "romSlotIndex": 6,
+      "unlockCostCoins": 1000,
+      "accentHex": "#FF6B00",
       "stats": {
         "speedNorm": 0.25,
         "powerNorm": 0.75,
@@ -468,6 +483,117 @@
       }
     }
   ],
+  "cosmeticAuras": [
+    {
+      "id": "aura_cobalt_pulse",
+      "displayName": "Cobalt Pulse",
+      "costCoins": 0,
+      "primaryHex": "#0066FF",
+      "secondaryHex": "#00D4FF"
+    },
+    {
+      "id": "aura_solar_gold",
+      "displayName": "Solar Gold",
+      "costCoins": 150,
+      "primaryHex": "#FFD000",
+      "secondaryHex": "#FF8C00"
+    },
+    {
+      "id": "aura_plasma_crimson",
+      "displayName": "Plasma Crimson",
+      "costCoins": 300,
+      "primaryHex": "#FF2E4C",
+      "secondaryHex": "#FF8A00"
+    },
+    {
+      "id": "aura_emerald_surge",
+      "displayName": "Emerald Surge",
+      "costCoins": 450,
+      "primaryHex": "#00E676",
+      "secondaryHex": "#00D4FF"
+    },
+    {
+      "id": "aura_violet_nova",
+      "displayName": "Violet Nova",
+      "costCoins": 600,
+      "primaryHex": "#8B5CF6",
+      "secondaryHex": "#EC4899"
+    }
+  ],
+  "finishExplosions": [
+    {
+      "id": "finish_classic_spark",
+      "displayName": "Classic Spark",
+      "costCoins": 0,
+      "primaryHex": "#FFD000"
+    },
+    {
+      "id": "finish_gold_confetti",
+      "displayName": "Championship Confetti",
+      "costCoins": 250,
+      "primaryHex": "#FFD700"
+    },
+    {
+      "id": "finish_supernova_ring",
+      "displayName": "Supernova Ring",
+      "costCoins": 500,
+      "primaryHex": "#00D4FF"
+    }
+  ],
+  "monetizationCatalog": {
+    "gamePasses": [
+      {
+        "id": "gp_apex_vip",
+        "displayName": "Apex VIP Stadium Pass",
+        "robloxAssetId": 0,
+        "robuxPrice": 299,
+        "coinEarnBonusPct": 25,
+        "isPaidRandomItem": false
+      },
+      {
+        "id": "gp_exosuit_wardrobe",
+        "displayName": "Kinetic Wardrobe Pack",
+        "robloxAssetId": 0,
+        "robuxPrice": 199,
+        "coinEarnBonusPct": 0,
+        "isPaidRandomItem": false
+      },
+      {
+        "id": "gp_replay_studio",
+        "displayName": "Ghost & Emote Pro Pack",
+        "robloxAssetId": 0,
+        "robuxPrice": 149,
+        "coinEarnBonusPct": 0,
+        "isPaidRandomItem": false
+      }
+    ],
+    "devProducts": [
+      {
+        "id": "dp_stadium_hype",
+        "displayName": "Server Hype Fireworks (15m)",
+        "robloxProductId": 0,
+        "robuxPrice": 49,
+        "rewardCoins": 0,
+        "isPaidRandomItem": false
+      },
+      {
+        "id": "dp_coins_small",
+        "displayName": "Apex Coin Pouch (1,000)",
+        "robloxProductId": 0,
+        "robuxPrice": 79,
+        "rewardCoins": 1000,
+        "isPaidRandomItem": false
+      },
+      {
+        "id": "dp_coins_mega",
+        "displayName": "Apex Coin Vault (5,000)",
+        "robloxProductId": 0,
+        "robuxPrice": 299,
+        "rewardCoins": 5000,
+        "isPaidRandomItem": false
+      }
+    ]
+  },
   "security": {
     "remoteRateLimitsPerSec": {
       "MashPulse": 20,

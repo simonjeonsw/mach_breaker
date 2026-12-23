@@ -270,3 +270,88 @@ ContentId: rbxassetid://203785492 failed due to: Asset type does not match reque
 [MatchService] Round 3 -> Phase ACTIVE
 ```
 *(Note: `rbxassetid://203785492` is an external Studio default test-avatar accessory log; zero scripts in this repository reference it.)*
+
+
+---
+
+## Entry 008 — TASK-029 Milestone Checkpoint (`v0.2.0-greybox-vs1`) & TASK-035 Phase 3A Persistence, Economy, PolicyGuard & FTUE Analytics (`2026-12-23 20:49 KST`)
+**Active MCPs**: `[]` for `TASK-029`; `["Roblox_Studio"]` (`studio_id: 0dd8c1f5-3096-4874-8a26-c450f70c78ef`) for `TASK-035`  
+**Verdict**: `PASS` — All gates (`[G-STATIC]`, `[G-UNIT]` 7/7, `[G-BUILD]`, `[G-POLICY]`, `[G-PLAYTEST]`) passed with 0 errors and 0 warnings.
+
+### TASK-029 Git Milestone Proof
+```text
+commit ea418b9 (tag: v0.2.0-greybox-vs1, origin/main)
+feat(vs1): complete Phase 2 greybox vertical slice 1 with verified 2-heat playtest
+51 files changed, 8115 insertions(+), 6 deletions(-)
+Zero ROM binaries, zero .env secrets, zero .luaurc, zero dist/*.rbxl tracked.
+```
+
+### TASK-035 Verbatim Static, Unit (7/7), Build & Policy Gate Evidence
+```text
+[OK] Compiled configs/profiles/hyper_stride_v1.json -> src/shared/Profiles/ActiveProfile.luau
+stylua --check src/ tests/ tools/ -> EXIT=0
+selene src/ tests/ -> 0 errors, 0 warnings, 0 parse errors (EXIT=0)
+luau-lsp analyze --definitions=research_sandbox/decompiled_temp/globalTypes.d.luau --sourcemap=sourcemap.json --ignore="**/Packages/**" --ignore="**/ServerPackages/**" src/ tests/ -> EXIT=0
+
+[PASS] Test_1_Reference_Parity_And_MathCore       -> 12Hz=9.585s (ref 9.58s, Δ=0.005s) | 14Hz=8.898s (ref 8.90s, Δ=0.002s) | strides=842
+[PASS] Test_2_DeltaTime_Framerate_Invariance      -> 30fps=9.5844s | 60fps=9.5852s | 144fps=9.5854s | spread=0.00096s (< 0.05s)
+[PASS] Test_3_AntiMacro_30Hz_45Hz_Robotic_Fuzz    -> 30Hz=11.68s(FLAG) | 45Hz=16.65s(FLAG) | 15.5Hz_0ms=15.69s(FLAG) | Human14Hz(stdDev=8.1ms): Ranked=8.90s Casual=8.41s(CLEAN)
+[PASS] Test_4_Network_Buffer_32Byte_Roundtrip     -> RaceSnapshot=32 bytes | MashPulse=6 bytes | maxQuantErr=0.001765 (< 0.005)
+[PASS] Test_5_Security_And_Economy_Fuzz           -> Rejected 8/8 malicious fuzz payloads | Valid grant & rate-limit PASS
+[PASS] Test_6_Economy_Shop_And_Receipt_Idempotency -> Unlock/Insufficient/Dup/Unwhitelisted PASS | ProcessReceipt idempotent (+1000 once, dup=0)
+[PASS] Test_7_PolicyGuard_And_Schema_Migration    -> Migration v0->v1 PASS (coins=320, idempotent) | PolicyGuard filtered 1/1 paid RNG offer
+Lune Test Summary: 7 passed, 0 failed.
+
+rojo build default.project.json -o dist/build.rbxl -> Built project to build.rbxl (EXIT=0)
+[G-POLICY] Secret Scan -> ZERO_HARDCODED_SECRETS_FOUND
+```
+
+### TASK-035 Verbatim Studio MCP 2-Heat Playtest Output (`[G-PLAYTEST]`)
+```text
+[profilestore]: Roblox API services unavailable - data will not be saved
+[DataService] Local Studio Mode -> ProfileStore.Mock active
+[MatchService] Round 0 -> Phase LOBBY
+[ServerBootstrap] Hyper Stride: Apex Games Server Online (Phase 3A MVP)
+[DataService] Loaded profile for simonjeonsw (SchemaVersion=1, coins=0, archetype=archetype_allrounder, mock=true)
+AnalyticsService: LogOnboardingFunnelStepEvent event fired.
+[FunnelTelemetry] Player simonjeonsw -> Step 1 (Joined)
+[PolicyGuard] simonjeonsw policy resolved | ArePaidRandomItemsRestricted=false | ok=true
+[ClientBootstrap] Hyper Stride: Apex Games Client Online (Phase 3A MVP)
+[MatchService] Round 0 -> Phase COUNTDOWN
+[MatchService] Round 1 -> Phase GO_LAUNCH
+AnalyticsService: LogOnboardingFunnelStepEvent event fired.
+[FunnelTelemetry] Player simonjeonsw -> Step 2 (FirstRaceStarted)
+[MatchService] Round 1 -> Phase ACTIVE
+[TurboSprint] Lane 1 (simonjeonsw) OVERDRIVE_70PCT @ 11.32s
+AnalyticsService: LogOnboardingFunnelStepEvent event fired.
+[FunnelTelemetry] Player simonjeonsw -> Step 3 (FirstOverdriveTriggered)
+[TurboSprint] Lane 1 (simonjeonsw) FINISH @ 15.79s
+AnalyticsService: LogOnboardingFunnelStepEvent event fired.
+[FunnelTelemetry] Player simonjeonsw -> Step 4 (FirstRaceFinished)
+[MatchService] Round 1 -> Phase BRAKE_COAST
+[MatchService] Round 1 -> Phase JUDGING
+[MatchService] Round 1 Lane 1 VERDICT=QUALIFIED | Time=15.79s | Rank=#8
+[EconomyService] Granted +25 Apex Coins to simonjeonsw (source=match_completion, balance=25)
+[EconomyService] Granted +60 Apex Coins to simonjeonsw (source=event_qualify_bonus, balance=85)
+[MatchService] Round 1 -> Phase RESET
+[MatchService] Round 1 RESET complete | ActiveArenaPresent=false
+[MatchService] Round 1 -> Phase LOBBY
+[MatchService] Round 1 -> Phase COUNTDOWN
+[MatchService] Round 2 -> Phase GO_LAUNCH
+AnalyticsService: LogOnboardingFunnelStepEvent event fired.
+[FunnelTelemetry] Player simonjeonsw -> Step 5 (SecondRaceStarted)
+[MatchService] Round 2 -> Phase ACTIVE
+[TurboSprint] Lane 1 (simonjeonsw) OVERDRIVE_70PCT @ 8.86s
+[TurboSprint] Lane 1 (simonjeonsw) FINISH @ 12.70s
+[MatchService] Round 2 -> Phase BRAKE_COAST
+[MatchService] Round 2 -> Phase JUDGING
+[MatchService] Round 2 Lane 1 VERDICT=QUALIFIED | Time=12.70s | Rank=#6
+[EconomyService] Granted +25 Apex Coins to simonjeonsw (source=match_completion, balance=110)
+[EconomyService] Granted +60 Apex Coins to simonjeonsw (source=event_qualify_bonus, balance=170)
+[MatchService] Round 2 -> Phase RESET
+[MatchService] Round 2 RESET complete | ActiveArenaPresent=false
+[MatchService] Round 2 -> Phase LOBBY
+[MatchService] Round 2 -> Phase COUNTDOWN
+[MatchService] Round 3 -> Phase GO_LAUNCH
+[MatchService] Round 3 -> Phase ACTIVE
+```

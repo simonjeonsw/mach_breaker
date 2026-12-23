@@ -18,8 +18,10 @@ local VerdictEngine = require(ReplicatedStorage.Shared.MathCore.VerdictEngine)
 export type LaneSimState = {
 	roster: GameTypes.LaneRosterEntry,
 	renda: RendaPhysics.RendaState,
+	rendaCfg: RendaPhysics.RendaConfig,
 	combo: RhythmCombo.RhythmComboState,
 	runner: SprintKinematics.SprintRunnerState,
+	sprintCfg: SprintKinematics.SprintConfig,
 	bot: BotController.BotState?,
 	botConfig: BotController.BotConfig?,
 	rankedValid: boolean,
@@ -50,6 +52,8 @@ export type TurboSprintServerInstance = typeof(setmetatable(
 		_eventDurationSec: number,
 		_worldRecord: number,
 		_trackLengthStuds: number,
+		_onHumanOverdrive: ((userId: number) -> ())?,
+		_onHumanFinish: ((userId: number, finishTimeSec: number) -> ())?,
 	},
 	TurboSprintServer
 ))
@@ -144,7 +148,43 @@ function TurboSprintServer.new(): TurboSprintServerInstance
 		_eventDurationSec = ev00.durationSec,
 		_worldRecord = ev00.defaultWorldRecord,
 		_trackLengthStuds = sprintCfg.trackLengthStuds,
+		_onHumanOverdrive = nil :: ((userId: number) -> ())?,
+		_onHumanFinish = nil :: ((userId: number, finishTimeSec: number) -> ())?,
 	}, TurboSprintServer)
+end
+
+function TurboSprintServer.SetTelemetryCallbacks(
+	self: TurboSprintServerInstance,
+	onHumanOverdrive: ((userId: number) -> ())?,
+	onHumanFinish: (
+		(userId: number, finishTimeSec: number) -> ()
+	)?
+)
+	self._onHumanOverdrive = onHumanOverdrive
+	self._onHumanFinish = onHumanFinish
+end
+
+local function colorFromHex(hex: string, fallback: Color3): Color3
+	local clean = string.gsub(hex, "#", "")
+	if #clean ~= 6 then
+		return fallback
+	end
+	local r = tonumber(string.sub(clean, 1, 2), 16)
+	local g = tonumber(string.sub(clean, 3, 4), 16)
+	local b = tonumber(string.sub(clean, 5, 6), 16)
+	if r and g and b then
+		return Color3.fromRGB(r, g, b)
+	end
+	return fallback
+end
+
+local function findArchetypeSpec(archetypeId: string): ActiveProfile.ArchetypeSpec?
+	for _, spec in ipairs(ActiveProfile.archetypes) do
+		if spec.id == archetypeId then
+			return spec
+		end
+	end
+	return nil
 end
 
 function TurboSprintServer._spawnGreyboxArena(self: TurboSprintServerInstance)
@@ -247,7 +287,40 @@ function TurboSprintServer.Prepare(
 	local arena = self._arenaFolder :: Folder
 
 	for _, entry in ipairs(laneRoster) do
-		local renda = RendaPhysics.NewState(self._sprintCfg.launchBurstNorm)
+		local archSpec = findArchetypeSpec(entry.archetypeId)
+		local laneSprintCfg: SprintKinematics.SprintConfig = table.clone(self._sprintCfg)
+		local laneRendaCfg: RendaPhysics.RendaConfig = table.clone(self._rendaCfg)
+		local initialLaunch = laneSprintCfg.launchBurstNorm
+
+		if isRanked then
+			laneSprintCfg.archetypeSpeedMult =
+				ActiveProfile.archetypeBalanceRules.rankedNormalizedBaseSpeedMult
+		elseif archSpec then
+			laneSprintCfg.archetypeSpeedMult = archSpec.stats.speedMult
+			local pParams = archSpec.casualPassive.parameters
+			local launchBonus = pParams.launchBurstBonusPct
+			if type(launchBonus) == "number" then
+				initialLaunch = math.min(1.0, initialLaunch * (1 + launchBonus / 100))
+			end
+			local launchPenalty = pParams.launchBurstPenaltyPct
+			if type(launchPenalty) == "number" then
+				initialLaunch = math.max(0.25, initialLaunch * (1 - launchPenalty / 100))
+			end
+			local customOverdrive = pParams.overdriveTriggerNorm
+			if type(customOverdrive) == "number" then
+				laneSprintCfg.overdriveTriggerNorm = customOverdrive
+			end
+			local dragReduction = pParams.quadDragReductionPct
+			if type(dragReduction) == "number" then
+				laneRendaCfg.quadDragRatePerSec *= (1 - dragReduction / 100)
+			end
+			local dragPenalty = pParams.quadDragPenaltyPct
+			if type(dragPenalty) == "number" then
+				laneRendaCfg.quadDragRatePerSec *= (1 + dragPenalty / 100)
+			end
+		end
+
+		local renda = RendaPhysics.NewState(initialLaunch)
 		local combo = RhythmCombo.NewState()
 		local runner = SprintKinematics.NewRunnerState()
 
@@ -257,10 +330,7 @@ function TurboSprintServer.Prepare(
 			local tierName = entry.botSkillTier or "pro"
 			local tier = ActiveProfile.aiBotController.botSkillTiers[tierName]
 				or ActiveProfile.aiBotController.botSkillTiers.pro
-			botState = BotController.NewState(
-				self._sprintCfg.launchBurstNorm,
-				0x1634FAD7 + entry.laneIndex * 9973
-			)
+			botState = BotController.NewState(initialLaunch, 0x1634FAD7 + entry.laneIndex * 9973)
 			botCfg = {
 				rubberBandProportionalGainKp = ActiveProfile.aiBotController.rubberBandProportionalGainKp,
 				velocitySmoothingTauSec = ActiveProfile.aiBotController.velocitySmoothingTauSec,
@@ -277,9 +347,12 @@ function TurboSprintServer.Prepare(
 			else "char_vanguard_r15"
 		local rigSpec = AssetRegistry.GetModelSpec(modelKey)
 		local lx = TurboSprintServer.LaneX(entry.laneIndex)
+		local fallbackColor =
+			Color3.fromRGB(rigSpec.colorRgb[1], rigSpec.colorRgb[2], rigSpec.colorRgb[3])
 		local rigColor = if entry.isBot
 			then Color3.fromRGB(160, 175, 195)
-			else Color3.fromRGB(rigSpec.colorRgb[1], rigSpec.colorRgb[2], rigSpec.colorRgb[3])
+			elseif archSpec then colorFromHex(archSpec.accentHex, fallbackColor)
+			else fallbackColor
 
 		local rigPart = makeGreyboxPart(
 			string.format("LaneRunner_%d", entry.laneIndex),
@@ -291,12 +364,19 @@ function TurboSprintServer.Prepare(
 		rigPart:SetAttribute("LaneIndex", entry.laneIndex)
 		rigPart:SetAttribute("IsBot", entry.isBot)
 		rigPart:SetAttribute("DisplayName", entry.displayName)
+		rigPart:SetAttribute("ArchetypeId", entry.archetypeId)
+		rigPart:SetAttribute(
+			"PassiveId",
+			if not isRanked and archSpec then archSpec.casualPassive.id else "RANKED_NORMALIZED"
+		)
 
 		self._lanes[entry.laneIndex] = {
 			roster = entry,
 			renda = renda,
+			rendaCfg = laneRendaCfg,
 			combo = combo,
 			runner = runner,
+			sprintCfg = laneSprintCfg,
 			bot = botState,
 			botConfig = botCfg,
 			rankedValid = true,
@@ -322,7 +402,7 @@ function TurboSprintServer.OnInputPulse(
 	local outcome = RendaPhysics.ApplyInputPulse(
 		lane.renda,
 		pulse.actionMask,
-		self._rendaCfg,
+		lane.rendaCfg,
 		pulse.effectiveMult
 	)
 	RhythmCombo.RecordPulse(lane.combo, outcome.wasCleanAlternating, antiMacroClean, self._comboCfg)
@@ -364,7 +444,7 @@ function TurboSprintServer.Step(
 		if lane.roster.isBot and lane.bot and lane.botConfig and not lane.runner.finished then
 			local botPulse = BotController.StepSkillPulse(lane.bot, dt, lane.botConfig)
 			if botPulse ~= GameTypes.ACTION_NONE then
-				RendaPhysics.ApplyInputPulse(lane.renda, botPulse, self._rendaCfg, 1.0)
+				RendaPhysics.ApplyInputPulse(lane.renda, botPulse, lane.rendaCfg, 1.0)
 			end
 			if lane.botConfig.enableRubberBand then
 				local guided = BotController.StepRubberBandSpeed(
@@ -381,10 +461,10 @@ function TurboSprintServer.Step(
 
 		local relief = RhythmCombo.Step(lane.combo, dt, self._comboCfg)
 		local v0 = lane.renda.speedNorm
-		local v1 = RendaPhysics.Step(lane.renda, dt, self._rendaCfg, relief)
+		local v1 = RendaPhysics.Step(lane.renda, dt, lane.rendaCfg, relief)
 
 		local stepEvents =
-			SprintKinematics.StepRunner(lane.runner, v0, v1, leaderPos, dt, self._sprintCfg)
+			SprintKinematics.StepRunner(lane.runner, v0, v1, leaderPos, dt, lane.sprintCfg)
 
 		if not lane.roster.isBot or lane.roster.laneIndex == 1 then
 			if stepEvents.triggeredOverdrive then
@@ -396,16 +476,23 @@ function TurboSprintServer.Step(
 						elapsedSec
 					)
 				)
+				if not lane.roster.isBot and lane.roster.userId and self._onHumanOverdrive then
+					self._onHumanOverdrive(lane.roster.userId)
+				end
 			end
 			if stepEvents.crossedFinish then
+				local finishSec = lane.runner.finishTimeSec or elapsedSec
 				print(
 					string.format(
 						"[TurboSprint] Lane %d (%s) FINISH @ %.2fs",
 						lane.roster.laneIndex,
 						lane.roster.displayName,
-						lane.runner.finishTimeSec or elapsedSec
+						finishSec
 					)
 				)
+				if not lane.roster.isBot and lane.roster.userId and self._onHumanFinish then
+					self._onHumanFinish(lane.roster.userId, finishSec)
+				end
 			end
 		end
 

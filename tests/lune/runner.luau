@@ -23,6 +23,12 @@ local BotController = require("../../src/shared/MathCore/BotController")
 -- selene: allow(incorrect_standard_library_use)
 local VerdictEngine = require("../../src/shared/MathCore/VerdictEngine")
 -- selene: allow(incorrect_standard_library_use)
+local ProfileMigration = require("../../src/shared/MathCore/ProfileMigration")
+-- selene: allow(incorrect_standard_library_use)
+local ShopLedger = require("../../src/shared/MathCore/ShopLedger")
+-- selene: allow(incorrect_standard_library_use)
+local PolicyRules = require("../../src/shared/MathCore/PolicyRules")
+-- selene: allow(incorrect_standard_library_use)
 local SanityValidator = require("../../src/server/Security/SanityValidator")
 -- selene: allow(incorrect_standard_library_use)
 local AntiMacroDetector = require("../../src/server/Security/AntiMacroDetector")
@@ -622,6 +628,178 @@ table.insert(tests, {
 			#badCases,
 			#badCases
 		)
+	end,
+})
+
+-- Test 6: Economy, Shop Unlock/Equip & Idempotent ProcessReceipt Guard
+table.insert(tests, {
+	name = "Test_6_Economy_Shop_And_Receipt_Idempotency",
+	fn = function()
+		local profile = ProfileMigration.CreateTemplate()
+		profile.coins = 400
+
+		-- 1. Valid unlock deducts exact cost (Zephyr = 250 Apex Coins)
+		local unlockOk = ShopLedger.TryUnlockItem(profile, "archetype", "archetype_agile_sprinter")
+		assert(unlockOk.success, "Valid archetype unlock must succeed: " .. unlockOk.reason)
+		assert(unlockOk.costDeducted == 250, "Exact cost 250 must be deducted")
+		assert(profile.coins == 150, "Remaining balance must be 150")
+		assert(
+			profile.unlockedArchetypes["archetype_agile_sprinter"] == true
+				and profile.equippedArchetype == "archetype_agile_sprinter",
+			"Unlocked archetype must be owned and equipped"
+		)
+
+		-- 2. Insufficient funds rejected (Ironclad = 1000 > 150)
+		local poorRes = ShopLedger.TryUnlockItem(profile, "archetype", "archetype_martial_power")
+		assert(
+			not poorRes.success and poorRes.reason == "INSUFFICIENT_FUNDS",
+			"Insufficient funds unlock must be rejected"
+		)
+		assert(profile.coins == 150, "Balance must not change on rejected unlock")
+
+		-- 3. Double-unlock rejected / idempotent
+		local dupUnlock = ShopLedger.TryUnlockItem(profile, "archetype", "archetype_agile_sprinter")
+		assert(
+			not dupUnlock.success and dupUnlock.reason == "ALREADY_OWNED",
+			"Double-unlock must be rejected as ALREADY_OWNED"
+		)
+		assert(profile.coins == 150, "Balance must not change on double-unlock")
+
+		-- 4. Unwhitelisted item ID rejected
+		local badItem = ShopLedger.TryUnlockItem(profile, "aura", "exploit_rainbow_god_aura")
+		assert(
+			not badItem.success and badItem.reason == "UNWHITELISTED_ITEM_ID",
+			"Unwhitelisted item ID must be rejected"
+		)
+
+		-- 5. Valid cosmetic aura unlock (Solar Gold = 150)
+		local auraOk = ShopLedger.TryUnlockItem(profile, "aura", "aura_solar_gold")
+		assert(auraOk.success and profile.coins == 0, "Solar Gold aura unlock must leave 0 coins")
+		assert(profile.equippedAura == "aura_solar_gold", "Solar Gold aura must equip cleanly")
+
+		-- 6. ProcessReceipt duplicate PurchaseId idempotency (zero double-crediting)
+		local maxPerMin: { [string]: number } = {}
+		local maxSoftCap: { [string]: number } = {}
+		for _, cur in ipairs(ActiveProfile.economy.currencies) do
+			maxPerMin[cur.id] = cur.maxGainPerMinuteSanityCap
+			maxSoftCap[cur.id] = cur.maxSoftCap
+		end
+		local validator = SanityValidator.new(ActiveProfile.security.remoteRateLimitsPerSec, {
+			rewardWhitelists = ActiveProfile.economy.rewardWhitelists,
+			maxGainPerMinuteByCurrency = maxPerMin,
+			maxSoftCapByCurrency = maxSoftCap,
+		})
+		local grantHistory: { SanityValidator.CurrencyGrantRecord } = {}
+
+		local r1 = ShopLedger.ProcessReceiptPure(
+			profile,
+			"rcpt_unit_001",
+			"dp_coins_small",
+			validator,
+			grantHistory,
+			1000
+		)
+		assert(
+			r1.decision == "PurchaseGranted"
+				and r1.alreadyProcessed == false
+				and r1.coinsGranted == 1000
+				and profile.coins == 1000,
+			"First ProcessReceipt must grant +1000 coins"
+		)
+
+		local r2 = ShopLedger.ProcessReceiptPure(
+			profile,
+			"rcpt_unit_001",
+			"dp_coins_small",
+			validator,
+			grantHistory,
+			1005
+		)
+		assert(
+			r2.decision == "PurchaseGranted"
+				and r2.alreadyProcessed == true
+				and r2.coinsGranted == 0
+				and profile.coins == 1000,
+			"Duplicate PurchaseId must return PurchaseGranted with 0 extra coins"
+		)
+
+		return "Unlock/Insufficient/Dup/Unwhitelisted PASS | ProcessReceipt idempotent (+1000 once, dup=0)"
+	end,
+})
+
+-- Test 7: PolicyGuard Restricted-Region Filter & ProfileStore SchemaVersion 0 -> 1 Migration
+table.insert(tests, {
+	name = "Test_7_PolicyGuard_And_Schema_Migration",
+	fn = function()
+		-- 1. Legacy SchemaVersion 0 -> 1 migration integrity
+		local legacyV0: { [string]: any } = {
+			SchemaVersion = 0,
+			softCoins = 320,
+			prestigeMedals = 2,
+			unlockedArchetypes = { "archetype_allrounder", "archetype_power_hybrid" },
+			equippedArchetype = "archetype_power_hybrid",
+			vfxQuality = "InvalidLegacyPreset",
+		}
+		local migrated = ProfileMigration.Migrate(legacyV0)
+		assert(migrated.SchemaVersion == 1, "SchemaVersion must upgrade 0 -> 1")
+		assert(
+			migrated.coins == 320 and migrated.medals == 2,
+			"Legacy currency balances must persist"
+		)
+		assert(
+			migrated.unlockedArchetypes["archetype_power_hybrid"] == true
+				and migrated.equippedArchetype == "archetype_power_hybrid",
+			"Legacy unlocked array & equipped archetype must migrate cleanly"
+		)
+		assert(
+			migrated.unlockedCosmetics["aura_cobalt_pulse"] == true
+				and migrated.equippedAura == "aura_cobalt_pulse",
+			"Default starter cosmetics must be reconciled"
+		)
+		assert(migrated.vfxQuality == "High", "Invalid legacy vfxQuality must normalize to High")
+		assert(migrated.ftueStep == 0, "Missing ftueStep must default to 0")
+
+		-- Idempotent second migration call
+		local migratedAgain = ProfileMigration.Migrate(legacyV0)
+		assert(
+			migratedAgain.SchemaVersion == 1 and migratedAgain.coins == 320,
+			"Repeated migration must be idempotent"
+		)
+
+		-- 2. PolicyGuard restricted-region filtering
+		local fallbackPolicy = PolicyRules.ConservativeFallback()
+		assert(
+			fallbackPolicy.ArePaidRandomItemsRestricted == true,
+			"Conservative fallback MUST restrict paid random items"
+		)
+		assert(
+			PolicyRules.CanOfferPaidRandomItem(fallbackPolicy) == false,
+			"Restricted policy must forbid paid random item offers"
+		)
+
+		local mockOffers = {
+			{ id = "gp_apex_vip", displayName = "Apex VIP", isPaidRandomItem = false },
+			{ id = "crate_mystery_rng", displayName = "Mystery Crate", isPaidRandomItem = true },
+			{ id = "dp_coins_small", displayName = "Coin Pouch", isPaidRandomItem = false },
+		}
+		local restrictedOffers = PolicyRules.FilterOffers(mockOffers, fallbackPolicy)
+		assert(
+			#restrictedOffers == 2,
+			"Restricted policy must strip paid random item offers (2 direct offers remain)"
+		)
+		for _, item in ipairs(restrictedOffers) do
+			assert(not item.isPaidRandomItem, "No paid random item may survive restricted filter")
+		end
+
+		local openPolicy = PolicyRules.NormalizeRawPolicy({
+			ArePaidRandomItemsRestricted = false,
+			IsPaidItemTradingAllowed = true,
+			AllowedExternalLinkReferences = { "Discord" },
+		})
+		local openOffers = PolicyRules.FilterOffers(mockOffers, openPolicy)
+		assert(#openOffers == 3, "Unrestricted policy keeps all 3 offers")
+
+		return "Migration v0->v1 PASS (coins=320, idempotent) | PolicyGuard filtered 1/1 paid RNG offer"
 	end,
 })
 

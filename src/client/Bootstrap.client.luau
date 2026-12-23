@@ -6,6 +6,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
+local ActiveProfile = require(ReplicatedStorage.Shared.Profiles.ActiveProfile)
 local NetworkSchema = require(ReplicatedStorage.Shared.Types.NetworkSchema)
 local Remotes = require(ReplicatedStorage.Shared.Network.Remotes)
 
@@ -16,6 +17,7 @@ local CameraDirector = require(script.Parent.Feedback.CameraDirector)
 local VfxManager = require(script.Parent.Feedback.VfxManager)
 local HudController = require(script.Parent.UI.HudController)
 local PodiumAndVerdictUI = require(script.Parent.UI.PodiumAndVerdictUI)
+local ShopAndLoadoutUI = require(script.Parent.UI.ShopAndLoadoutUI)
 
 local remotes = Remotes.WaitForClient()
 local localPlayer = Players.LocalPlayer
@@ -27,10 +29,26 @@ local cameraDirector = CameraDirector.new()
 local vfxManager = VfxManager.new()
 local hud = HudController.new()
 local verdictUI = PodiumAndVerdictUI.new()
+local shopUI = ShopAndLoadoutUI.new()
 
 local localLaneIndex = 1
 local currentPhase = "LOBBY"
 local phaseStartClock = os.clock()
+
+local function applyCosmeticsToVfx(equippedAuraId: string, equippedFinishId: string)
+	for _, aura in ipairs(ActiveProfile.cosmeticAuras) do
+		if aura.id == equippedAuraId then
+			vfxManager:SetAuraColors(aura.primaryHex, aura.secondaryHex)
+			break
+		end
+	end
+	for _, fx in ipairs(ActiveProfile.finishExplosions) do
+		if fx.id == equippedFinishId then
+			vfxManager:SetFinishVfxColor(fx.primaryHex)
+			break
+		end
+	end
+end
 
 -- 1. Init Phase
 inputAdapter:Init(remotes.MashPulse, function(actionMask: number)
@@ -42,11 +60,20 @@ hud:Init(function(actionMask: number)
 end, function()
 	local q = vfxManager:CycleQuality()
 	cameraDirector:SetVfxQuality(q :: CameraDirector.VfxQualityLevel)
+	remotes.PurchaseRequest:FireServer({ action = "set_vfx_quality", vfxQuality = q })
 	return q
 end)
 
 verdictUI:Init(function()
 	remotes.ActionCommit:FireServer({ actionId = "RETRY_HEAT" })
+end)
+
+shopUI:Init(function(action: string, category: string, itemId: string)
+	remotes.PurchaseRequest:FireServer({
+		action = action,
+		category = category,
+		itemId = itemId,
+	})
 end)
 
 -- 2. Remote Subscriptions (Start Phase)
@@ -68,12 +95,14 @@ remotes.StateSync.OnClientEvent:Connect(function(state: any)
 
 	if currentPhase == "LOBBY" then
 		verdictUI:Hide()
+		shopUI:SetLobbyAllowed(true)
 		inputAdapter:SetRaceActive(false)
 		predictor:SetActive(false)
 		cameraDirector:SetRaceCameraActive(false)
 		hud:SetPhaseBanner("LOBBY — PREPARING HEAT...", false)
 	elseif currentPhase == "COUNTDOWN" then
 		verdictUI:Hide()
+		shopUI:SetLobbyAllowed(false)
 		predictor:ResetForHeat(localLaneIndex)
 		interpolator:Reset()
 		vfxManager:ResetHeat()
@@ -82,21 +111,52 @@ remotes.StateSync.OnClientEvent:Connect(function(state: any)
 		cameraDirector:SetRaceCameraActive(true)
 		hud:SetPhaseBanner("READY... SET...", true)
 	elseif currentPhase == "GO_LAUNCH" or currentPhase == "ACTIVE" then
+		shopUI:SetLobbyAllowed(false)
 		inputAdapter:SetRaceActive(true)
 		predictor:SetActive(true)
 		hud:SetPhaseBanner("GO!! MASH L <-> R!", true)
 	elseif currentPhase == "BRAKE_COAST" then
+		shopUI:SetLobbyAllowed(false)
 		inputAdapter:SetRaceActive(false)
 		predictor:SetActive(false)
+		vfxManager:TriggerFinishExplosion(localLaneIndex)
 		hud:SetPhaseBanner("FINISH!", false)
 	elseif currentPhase == "JUDGING" then
+		shopUI:SetLobbyAllowed(true)
 		inputAdapter:SetRaceActive(false)
 		hud:SetPhaseBanner("VERDICT", false)
 	elseif currentPhase == "RESET" then
 		verdictUI:Hide()
+		shopUI:SetLobbyAllowed(true)
 		cameraDirector:SetRaceCameraActive(false)
 		hud:SetPhaseBanner("RESETTING ARENA...", false)
 	end
+end)
+
+remotes.ProfileSync.OnClientEvent:Connect(function(profilePayload: any)
+	if type(profilePayload) ~= "table" then
+		return
+	end
+	shopUI:UpdateProfile(profilePayload)
+	if
+		type(profilePayload.equippedAura) == "string"
+		and type(profilePayload.equippedFinishVfx) == "string"
+	then
+		applyCosmeticsToVfx(profilePayload.equippedAura, profilePayload.equippedFinishVfx)
+	end
+	if
+		profilePayload.vfxQuality == "High"
+		or profilePayload.vfxQuality == "Medium"
+		or profilePayload.vfxQuality == "Low"
+		or profilePayload.vfxQuality == "Off"
+	then
+		vfxManager:SetQuality(profilePayload.vfxQuality)
+		cameraDirector:SetVfxQuality(profilePayload.vfxQuality)
+	end
+end)
+
+remotes.PolicySync.OnClientEvent:Connect(function(policyPayload: any)
+	shopUI:UpdatePolicyFlags(policyPayload)
 end)
 
 remotes.RaceSnapshot.OnClientEvent:Connect(function(rawBuf: any)
@@ -149,4 +209,4 @@ RunService.RenderStepped:Connect(function(dt: number)
 	end
 end)
 
-print("[ClientBootstrap] Hyper Stride: Apex Games Client Online (Vertical Slice #1)")
+print("[ClientBootstrap] Hyper Stride: Apex Games Client Online (Phase 3A MVP)")

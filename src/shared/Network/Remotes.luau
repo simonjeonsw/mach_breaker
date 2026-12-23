@@ -13,6 +13,8 @@ export type RemoteHandles = {
 	PurchaseRequest: RemoteEvent,
 	StateSync: RemoteEvent,
 	VerdictSync: RemoteEvent,
+	ProfileSync: RemoteEvent,
+	PolicySync: RemoteEvent,
 	RaceSnapshot: UnreliableRemoteEvent,
 }
 
@@ -53,6 +55,8 @@ function Remotes.InitServer(): RemoteHandles
 		PurchaseRequest = getOrCreateRemote(remoteFolder, names.PurchaseRequest, "RemoteEvent") :: RemoteEvent,
 		StateSync = getOrCreateRemote(remoteFolder, names.StateSync, "RemoteEvent") :: RemoteEvent,
 		VerdictSync = getOrCreateRemote(remoteFolder, names.VerdictSync, "RemoteEvent") :: RemoteEvent,
+		ProfileSync = getOrCreateRemote(remoteFolder, names.ProfileSync, "RemoteEvent") :: RemoteEvent,
+		PolicySync = getOrCreateRemote(remoteFolder, names.PolicySync, "RemoteEvent") :: RemoteEvent,
 		RaceSnapshot = getOrCreateRemote(remoteFolder, names.RaceSnapshot, "UnreliableRemoteEvent") :: UnreliableRemoteEvent,
 	}
 end
@@ -75,6 +79,8 @@ function Remotes.WaitForClient(): RemoteHandles
 		PurchaseRequest = waitChild(names.PurchaseRequest) :: RemoteEvent,
 		StateSync = waitChild(names.StateSync) :: RemoteEvent,
 		VerdictSync = waitChild(names.VerdictSync) :: RemoteEvent,
+		ProfileSync = waitChild(names.ProfileSync) :: RemoteEvent,
+		PolicySync = waitChild(names.PolicySync) :: RemoteEvent,
 		RaceSnapshot = waitChild(names.RaceSnapshot) :: UnreliableRemoteEvent,
 	}
 end

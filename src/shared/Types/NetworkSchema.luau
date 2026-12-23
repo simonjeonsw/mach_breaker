@@ -21,6 +21,8 @@ local NetworkSchema = {
 		PurchaseRequest = "Rem_PurchaseRequest",
 		StateSync = "Rem_StateSync",
 		VerdictSync = "Rem_VerdictSync",
+		ProfileSync = "Rem_ProfileSync",
+		PolicySync = "Rem_PolicySync",
 		RaceSnapshot = "Rem_RaceSnapshot",
 	},
 }

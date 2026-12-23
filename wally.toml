@@ -1,6 +1,6 @@
 [package]
 name = "studio/hyper-stride"
-version = "0.2.0"
+version = "0.3.0"
 registry = "https://github.com/UpliftGames/wally-index"
 realm = "shared"
 private = true
@@ -10,5 +10,4 @@ Janitor = "howmanysmall/janitor@1.18.3"
 Promise = "evaera/promise@4.0.0"
 
 [server-dependencies]
-# Staged for Phase 3 persistence:
-# ProfileStore = "lm-loleris/profilestore@1.0.3"
+ProfileStore = "lm-loleris/profilestore@1.0.3"

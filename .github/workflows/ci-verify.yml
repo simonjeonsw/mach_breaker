@@ -34,7 +34,7 @@ jobs:
           lune setup
           rojo sourcemap default.project.json --output sourcemap.json
           curl -sSL https://raw.githubusercontent.com/JohnnyMorganz/luau-lsp/1.36.0/scripts/globalTypes.d.luau -o /tmp/globalTypes.d.luau
-          luau-lsp analyze --definitions=/tmp/globalTypes.d.luau --sourcemap=sourcemap.json src/ tests/
+          luau-lsp analyze --definitions=/tmp/globalTypes.d.luau --sourcemap=sourcemap.json --ignore="**/Packages/**" --ignore="**/ServerPackages/**" src/ tests/
 
       - name: "[G-UNIT] Lune Headless Unit Tests"
         run: lune run tests/lune/runner
