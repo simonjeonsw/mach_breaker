@@ -1,0 +1,10 @@
+# Pinned Roblox CLI Toolchain (run `rokit install` or update versions via `rokit update`)
+[tools]
+rojo = "rojo-rbx/rojo@7.4.4"
+wally = "UpliftGames/wally@0.3.2"
+lune = "lune-org/lune@0.8.9"
+selene = "Kampfkarren/selene@0.27.1"
+stylua = "JohnnyMorganz/StyLua@2.0.2"
+luau-lsp = "JohnnyMorganz/luau-lsp@1.36.0"
+asphalt = "jackTabsCode/asphalt@0.9.0"
+rbxcloud = "sleitnick/rbxcloud@0.15.0"

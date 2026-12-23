@@ -1,0 +1,31 @@
+{
+  "_comment": "Stage Isolation Policy: Enable ONLY the MCP servers assigned to the active stage in configs/stage-mcp-profiles.json. Never leave all servers enabled simultaneously.",
+  "mcpServers": {
+    "roblox-studio": {
+      "command": "{{ROBLOX_STUDIO_MCP_PATH_OR_QUICK_CONNECT}}",
+      "args": [],
+      "disabled": true
+    },
+    "rea-analyzer": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "rea-agents",
+        "mcp"
+      ],
+      "disabled": true
+    },
+    "blender-assets": {
+      "command": "{{BLENDER_MCP_COMMAND_E_G_UVX}}",
+      "args": [
+        "blender-mcp"
+      ],
+      "disabled": true
+    },
+    "motion-tools": {
+      "command": "{{OPTIONAL_MOTION_TOOLS_MCP_COMMAND}}",
+      "args": [],
+      "disabled": true
+    }
+  }
+}

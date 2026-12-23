@@ -1,0 +1,246 @@
+#!/usr/bin/env python3
+"""
+Parameterized Blender 3D Asset Normalization & QA Gate Script for Roblox Studio.
+Usage (headless):
+  blender --background --python tools/blender_normalize_roblox.py -- \
+    --handoff docs/10_project_blueprints/06_ASSET_HANDOFF.json \
+    --asset-key hero_sword \
+    --input assets_raw/raw_3d/hero_sword.glb \
+    --export-dir assets_raw/3d_exports \
+    --preview-dir assets_raw/previews
+"""
+import argparse
+import json
+import math
+import sys
+from pathlib import Path
+
+try:
+    import bpy
+    import bmesh
+    from mathutils import Vector
+except ImportError:
+    bpy = None
+
+
+def parse_args():
+    argv = sys.argv
+    if "--" in argv:
+        argv = argv[argv.index("--") + 1:]
+    else:
+        argv = []
+    parser = argparse.ArgumentParser(description="Normalize 3D mesh for Roblox per ASSET_HANDOFF.json")
+    parser.add_argument("--handoff", required=True, help="Path to ASSET_HANDOFF.json")
+    parser.add_argument("--asset-key", required=True, help="logicalKey inside ASSET_HANDOFF.json")
+    parser.add_argument("--input", required=True, help="Input .glb/.fbx/.obj file")
+    parser.add_argument("--export-dir", default="assets_raw/3d_exports")
+    parser.add_argument("--preview-dir", default="assets_raw/previews")
+    parser.add_argument("--skip-render", action="store_true")
+    return parser.parse_args(argv)
+
+
+def clear_scene():
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+
+
+def import_mesh(filepath: Path):
+    ext = filepath.suffix.lower()
+    if ext in (".glb", ".gltf"):
+        bpy.ops.import_scene.gltf(filepath=str(filepath))
+    elif ext == ".fbx":
+        bpy.ops.import_scene.fbx(filepath=str(filepath))
+    elif ext == ".obj":
+        bpy.ops.wm.obj_import(filepath=str(filepath))
+    else:
+        raise ValueError(f"Unsupported input format: {ext}")
+
+
+def get_mesh_objects():
+    return [obj for obj in bpy.context.scene.objects if obj.type == "MESH"]
+
+
+def world_bounds(objs):
+    min_v = Vector((float("inf"), float("inf"), float("inf")))
+    max_v = Vector((float("-inf"), float("-inf"), float("-inf")))
+    for obj in objs:
+        for corner in obj.bound_box:
+            wc = obj.matrix_world @ Vector(corner)
+            min_v.x = min(min_v.x, wc.x)
+            min_v.y = min(min_v.y, wc.y)
+            min_v.z = min(min_v.z, wc.z)
+            max_v.x = max(max_v.x, wc.x)
+            max_v.y = max(max_v.y, wc.y)
+            max_v.z = max(max_v.z, wc.z)
+    return min_v, max_v
+
+
+def count_triangles(objs) -> int:
+    total = 0
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    for obj in objs:
+        eval_obj = obj.evaluated_get(depsgraph)
+        mesh = eval_obj.to_mesh()
+        mesh.calc_loop_triangles()
+        total += len(mesh.loop_triangles)
+        eval_obj.to_mesh_clear()
+    return total
+
+
+def check_and_clean_topology(objs):
+    non_manifold_edges = 0
+    for obj in objs:
+        bpy.context.view_layer.objects.active = obj
+        bpy.ops.object.mode_set(mode="EDIT")
+        bpy.ops.mesh.select_all(action="SELECT")
+        bpy.ops.mesh.remove_doubles(threshold=0.0001)
+        bpy.ops.mesh.normals_make_consistent(inside=False)
+        bm = bmesh.from_edit_mesh(obj.data)
+        non_manifold_edges += sum(1 for e in bm.edges if not e.is_manifold)
+        bpy.ops.object.mode_set(mode="OBJECT")
+    return non_manifold_edges
+
+
+def normalize_scale_and_pivot(objs, target_meters: Vector, pivot_rule: str):
+    min_v, max_v = world_bounds(objs)
+    current_size = max_v - min_v
+    max_cur = max(current_size.x, current_size.y, current_size.z, 1e-6)
+    max_tgt = max(target_meters.x, target_meters.y, target_meters.z)
+    uniform_scale = max_tgt / max_cur
+
+    for obj in objs:
+        obj.scale = (obj.scale.x * uniform_scale, obj.scale.y * uniform_scale, obj.scale.z * uniform_scale)
+    bpy.ops.object.select_all(action="DESELECT")
+    for obj in objs:
+        obj.select_set(True)
+    bpy.context.view_layer.objects.active = objs[0]
+    bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
+
+    min_v, max_v = world_bounds(objs)
+    center = (min_v + max_v) * 0.5
+    if pivot_rule == "bottom_center":
+        shift = Vector((-center.x, -center.y, -min_v.z))
+    elif pivot_rule == "center_of_mass":
+        shift = -center
+    else:
+        shift = Vector((-center.x, -center.y, -min_v.z))
+
+    for obj in objs:
+        obj.location += shift
+    bpy.ops.object.transform_apply(location=True, rotation=False, scale=False)
+
+
+def enforce_triangle_budget(objs, max_tris: int):
+    tris = count_triangles(objs)
+    if tris <= max_tris or tris == 0:
+        return tris
+    ratio = max(0.05, (max_tris * 0.95) / float(tris))
+    for obj in objs:
+        mod = obj.modifiers.new(name="RobloxDecimate", type="DECIMATE")
+        mod.ratio = ratio
+        bpy.context.view_layer.objects.active = obj
+        bpy.ops.object.modifier_apply(modifier=mod.name)
+    return count_triangles(objs)
+
+
+def export_asset(export_path: Path, fmt: str, is_rigged: bool):
+    export_path.parent.mkdir(parents=True, exist_ok=True)
+    if fmt == "glb":
+        bpy.ops.export_scene.gltf(filepath=str(export_path), export_format="GLB")
+    elif fmt == "fbx":
+        bpy.ops.export_scene.fbx(
+            filepath=str(export_path),
+            path_mode="COPY",
+            embed_textures=True,
+            apply_scale_options="FBX_SCALE_UNITS",
+            add_leaf_bones=False if is_rigged else True,
+        )
+    else:
+        raise ValueError(f"Unsupported export format: {fmt}")
+
+
+def render_preview(objs, preview_path: Path):
+    preview_path.parent.mkdir(parents=True, exist_ok=True)
+    min_v, max_v = world_bounds(objs)
+    center = (min_v + max_v) * 0.5
+    radius = max((max_v - min_v).length, 1.0)
+
+    cam_data = bpy.data.cameras.new("PreviewCam")
+    cam_obj = bpy.data.objects.new("PreviewCam", cam_data)
+    bpy.context.scene.collection.objects.link(cam_obj)
+    bpy.context.scene.camera = cam_obj
+
+    light_data = bpy.data.lights.new(name="KeyLight", type="SUN")
+    light_data.energy = 3.0
+    light_obj = bpy.data.objects.new(name="KeyLight", object_data=light_data)
+    light_obj.location = (radius * 2, -radius * 2, radius * 3)
+    bpy.context.scene.collection.objects.link(light_obj)
+
+    cam_obj.location = center + Vector((radius * 1.4, -radius * 1.4, radius * 0.9))
+    direction = center - cam_obj.location
+    cam_obj.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
+
+    scene = bpy.context.scene
+    scene.render.engine = "BLENDER_EEVEE_NEXT" if "BLENDER_EEVEE_NEXT" in [e.identifier for e in bpy.types.RenderSettings.bl_rna.properties["engine"].enum_items] else "CYCLES"
+    scene.render.resolution_x = 1024
+    scene.render.resolution_y = 1024
+    scene.render.filepath = str(preview_path)
+    bpy.ops.render.render(write_still=True)
+
+
+def main():
+    if bpy is None:
+        print(json.dumps({"status": "ERROR", "reason": "Must run inside Blender (`blender --background --python ...`)"}))
+        sys.exit(1)
+
+    args = parse_args()
+    handoff = json.loads(Path(args.handoff).read_text(encoding="utf-8"))
+    ratio = float(handoff.get("studToMeterRatio", 0.28))
+    spec = next((m for m in handoff.get("models", []) if m["logicalKey"] == args.asset_key), None)
+    if not spec:
+        print(json.dumps({"status": "ERROR", "reason": f"Asset key not found in handoff: {args.asset_key}"}))
+        sys.exit(2)
+
+    clear_scene()
+    import_mesh(Path(args.input))
+    objs = get_mesh_objects()
+    if not objs:
+        print(json.dumps({"status": "ERROR", "reason": "No mesh objects found in input file"}))
+        sys.exit(3)
+
+    bbox = spec["boundingBoxStuds"]
+    target_meters = Vector((bbox["x"] * ratio, bbox["z"] * ratio, bbox["y"] * ratio))
+    normalize_scale_and_pivot(objs, target_meters, spec["pivotRule"])
+    non_manifold = check_and_clean_topology(objs)
+    hard_cap = min(int(spec["maxTriangles"]), 20000)
+    final_tris = enforce_triangle_budget(objs, hard_cap)
+
+    min_v, max_v = world_bounds(objs)
+    final_size_m = max_v - min_v
+    fmt = spec.get("exportFormat", "glb")
+    export_path = Path(args.export_dir) / f"{args.asset_key}.{fmt}"
+    is_rigged = spec.get("rigType", "none") != "none"
+    export_asset(export_path, fmt, is_rigged)
+
+    preview_path = Path(args.preview_dir) / f"{args.asset_key}_preview.png"
+    if not args.skip_render:
+        render_preview(objs, preview_path)
+
+    report = {
+        "gate": "G-ASSET3D",
+        "assetKey": args.asset_key,
+        "status": "PASS" if final_tris <= hard_cap else "FAIL",
+        "triangles": final_tris,
+        "triangleBudget": hard_cap,
+        "nonManifoldEdges": non_manifold,
+        "watertightStatus": "PASS" if non_manifold == 0 else "WARN_NON_MANIFOLD",
+        "finalDimensionsMeters": {"x": round(final_size_m.x, 4), "y": round(final_size_m.y, 4), "z": round(final_size_m.z, 4)},
+        "finalDimensionsStuds": {"x": round(final_size_m.x / ratio, 3), "y": round(final_size_m.z / ratio, 3), "z": round(final_size_m.y / ratio, 3)},
+        "pivotRule": spec["pivotRule"],
+        "exportedFile": str(export_path),
+        "previewFile": None if args.skip_render else str(preview_path),
+    }
+    print(json.dumps(report, indent=2))
+
+
+if __name__ == "__main__":
+    main()

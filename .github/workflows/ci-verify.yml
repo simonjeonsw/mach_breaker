@@ -1,0 +1,42 @@
+name: CI Verify (Static + Unit + Rojo Build)
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rokit & pinned toolchain
+        uses: rojo-rbx/setup-rokit@v0.1.2
+
+      - name: Install Wally dependencies (if wally.toml exists)
+        run: |
+          if [ -f "wally.toml" ]; then
+            wally install
+          fi
+
+      - name: "[G-STATIC] Selene Lint"
+        run: selene src/
+
+      - name: "[G-STATIC] StyLua Format Check"
+        run: stylua --check src/
+
+      - name: "[G-UNIT] Lune Headless Unit Tests"
+        run: lune run tests/lune/runner
+
+      - name: "[G-BUILD] Rojo Place Build"
+        run: |
+          mkdir -p dist
+          if [ -f "default.project.json" ]; then
+            rojo build default.project.json -o dist/build.rbxl
+          else
+            echo "default.project.json not instantiated yet; run bootstrap_project.py"
+            exit 1
+          fi

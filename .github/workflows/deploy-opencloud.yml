@@ -1,0 +1,61 @@
+name: Open Cloud Release (Stable / Prod)
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_env:
+        description: "Target Roblox Place Environment"
+        required: true
+        type: choice
+        options:
+          - stable
+          - prod
+      confirm_director_approval:
+        description: "Type APPROVED to confirm Human Director sign-off"
+        required: true
+        type: string
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify Director Sign-Off Gate
+        run: |
+          if [ "${{ inputs.confirm_director_approval }}" != "APPROVED" ]; then
+            echo "Deployment aborted: Human Director approval confirmation missing."
+            exit 1
+          fi
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rokit toolchain
+        uses: rojo-rbx/setup-rokit@v0.1.2
+
+      - name: Run Verification Gates before Publish
+        run: |
+          selene src/
+          stylua --check src/
+          lune run tests/lune/runner
+          mkdir -p dist
+          rojo build default.project.json -o dist/release.rbxl
+
+      - name: Publish Place via Open Cloud (rbxcloud)
+        env:
+          ROBLOX_API_KEY: ${{ secrets.ROBLOX_OPEN_CLOUD_API_KEY }}
+          UNIVERSE_ID: ${{ secrets.ROBLOX_UNIVERSE_ID }}
+          STABLE_PLACE_ID: ${{ secrets.ROBLOX_STABLE_PLACE_ID }}
+          PROD_PLACE_ID: ${{ secrets.ROBLOX_PROD_PLACE_ID }}
+        run: |
+          if [ "${{ inputs.target_env }}" == "stable" ]; then
+            PLACE_ID="$STABLE_PLACE_ID"
+          else
+            PLACE_ID="$PROD_PLACE_ID"
+          fi
+          echo "Publishing dist/release.rbxl to Universe $UNIVERSE_ID / Place $PLACE_ID (${{ inputs.target_env }})"
+          rbxcloud experience publish \
+            --filename dist/release.rbxl \
+            --universe-id "$UNIVERSE_ID" \
+            --place-id "$PLACE_ID" \
+            --version-type published \
+            --api-key "$ROBLOX_API_KEY"

@@ -1,0 +1,45 @@
+# Secrets & local env
+.env
+.env.local
+*.key
+*.pem
+
+# Build artifacts & Studio locks
+dist/
+*.rbxl
+*.rbxlx
+*.rbxl.lock
+*.rbxlx.lock
+sourcemap.json
+
+# Package caches
+Packages/
+ServerPackages/
+node_modules/
+.asphalt-lock.toml
+
+# Clean-Room Research Sandbox (NEVER commit copyrighted ROMs, binaries, or dumps!)
+data/
+research_sandbox/raw_binaries/
+research_sandbox/roms/
+research_sandbox/decompiled_temp/
+research_sandbox/videos/
+research_sandbox/*.exe
+research_sandbox/*.dll
+research_sandbox/*.pck
+research_sandbox/*.zip
+research_sandbox/*.rom
+research_sandbox/*.bin
+research_sandbox/*.iso
+research_sandbox/*.chd
+research_sandbox/*.csv
+research_sandbox/*.py
+research_sandbox/*.json
+
+# Large raw 3D working files (track via Git LFS if desired)
+assets_raw/raw_3d/
+assets_raw/blend_workfiles/
+
+# OS files
+.DS_Store
+Thumbs.db

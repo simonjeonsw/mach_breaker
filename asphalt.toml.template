@@ -1,0 +1,18 @@
+# Asphalt automated asset upload & Luau codegen configuration
+# Docs: run `asphalt sync --dry-run` before uploading to Roblox Cloud
+[creator]
+type = "group"
+id = 0 # Replace with numeric {{ROBLOX_GROUP_ID}}
+
+[codegen]
+style = "nested"
+typescript = false
+
+[inputs.ui]
+path = "assets_raw/ui/**/*"
+output_path = "src/shared/Generated"
+bleed = true
+
+[inputs.audio]
+path = "assets_raw/audio/**/*"
+output_path = "src/shared/Generated"

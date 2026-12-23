@@ -1,0 +1,194 @@
+{
+  "$schema": "./06_ASSET_HANDOFF.schema.json",
+  "projectSlug": "mach-breakers",
+  "studToMeterRatio": 0.28,
+  "styleBibleRef": "docs/10_project_blueprints/03_STYLE_BIBLE_AND_ASSET_CONTRACT.md",
+  "models": [
+    {
+      "logicalKey": "char_vanguard_r15",
+      "category": "player_avatar",
+      "boundingBoxStuds": { "x": 3.0, "y": 6.68, "z": 2.0 },
+      "pivotRule": "bottom_center",
+      "maxTriangles": 12000,
+      "maxTexturePx": 1024,
+      "collisionFidelity": "Box",
+      "rigType": "roblox_r15_autosetup",
+      "exportFormat": "glb",
+      "conceptSheetPath": "assets_raw/concepts/char_vanguard_turnaround.png",
+      "robloxPackageId": null
+    },
+    {
+      "logicalKey": "char_zephyr_r15",
+      "category": "player_avatar",
+      "boundingBoxStuds": { "x": 2.6, "y": 5.82, "z": 1.8 },
+      "pivotRule": "bottom_center",
+      "maxTriangles": 12000,
+      "maxTexturePx": 1024,
+      "collisionFidelity": "Box",
+      "rigType": "roblox_r15_autosetup",
+      "exportFormat": "glb",
+      "conceptSheetPath": "assets_raw/concepts/char_zephyr_turnaround.png",
+      "robloxPackageId": null
+    },
+    {
+      "logicalKey": "char_colossus_r15",
+      "category": "player_avatar",
+      "boundingBoxStuds": { "x": 4.2, "y": 7.11, "z": 2.8 },
+      "pivotRule": "bottom_center",
+      "maxTriangles": 12000,
+      "maxTexturePx": 1024,
+      "collisionFidelity": "Box",
+      "rigType": "roblox_r15_autosetup",
+      "exportFormat": "glb",
+      "conceptSheetPath": "assets_raw/concepts/char_colossus_turnaround.png",
+      "robloxPackageId": null
+    },
+    {
+      "logicalKey": "prop_bullet_train_head",
+      "category": "environment_prop",
+      "boundingBoxStuds": { "x": 12.5, "y": 14.0, "z": 64.0 },
+      "pivotRule": "bottom_center",
+      "maxTriangles": 4000,
+      "maxTexturePx": 1024,
+      "collisionFidelity": "Box",
+      "rigType": "none",
+      "exportFormat": "glb",
+      "conceptSheetPath": "assets_raw/concepts/prop_bullet_train_turnaround.png",
+      "robloxPackageId": null
+    },
+    {
+      "logicalKey": "prop_starting_block",
+      "category": "environment_prop",
+      "boundingBoxStuds": { "x": 2.8, "y": 1.2, "z": 3.4 },
+      "pivotRule": "bottom_center",
+      "maxTriangles": 1200,
+      "maxTexturePx": 512,
+      "collisionFidelity": "Box",
+      "rigType": "none",
+      "exportFormat": "glb",
+      "robloxPackageId": null
+    },
+    {
+      "logicalKey": "arena_sprint_track_segment",
+      "category": "arena_kit",
+      "boundingBoxStuds": { "x": 64.0, "y": 2.0, "z": 64.0 },
+      "pivotRule": "bottom_center",
+      "maxTriangles": 3000,
+      "maxTexturePx": 1024,
+      "collisionFidelity": "Box",
+      "rigType": "none",
+      "exportFormat": "glb",
+      "robloxPackageId": null
+    },
+    {
+      "logicalKey": "prop_finish_gate_arch",
+      "category": "arena_kit",
+      "boundingBoxStuds": { "x": 68.0, "y": 28.0, "z": 8.0 },
+      "pivotRule": "bottom_center",
+      "maxTriangles": 3800,
+      "maxTexturePx": 1024,
+      "collisionFidelity": "Hull",
+      "rigType": "none",
+      "exportFormat": "glb",
+      "robloxPackageId": null
+    },
+    {
+      "logicalKey": "prop_mach_sonic_cone_vfx",
+      "category": "environment_prop",
+      "boundingBoxStuds": { "x": 8.0, "y": 8.0, "z": 10.0 },
+      "pivotRule": "center_of_mass",
+      "maxTriangles": 800,
+      "maxTexturePx": 512,
+      "collisionFidelity": "Box",
+      "rigType": "none",
+      "exportFormat": "glb",
+      "robloxPackageId": null
+    },
+    {
+      "logicalKey": "prop_stadium_bleacher_kit",
+      "category": "arena_kit",
+      "boundingBoxStuds": { "x": 64.0, "y": 24.0, "z": 28.0 },
+      "pivotRule": "bottom_center",
+      "maxTriangles": 3500,
+      "maxTexturePx": 512,
+      "collisionFidelity": "Box",
+      "rigType": "none",
+      "exportFormat": "glb",
+      "robloxPackageId": null
+    },
+    {
+      "logicalKey": "boss_titan_haul_kaiju",
+      "category": "boss_creature",
+      "boundingBoxStuds": { "x": 22.0, "y": 32.0, "z": 28.0 },
+      "pivotRule": "bottom_center",
+      "maxTriangles": 15000,
+      "maxTexturePx": 1024,
+      "collisionFidelity": "Hull",
+      "rigType": "custom_skinned_mesh",
+      "exportFormat": "fbx",
+      "robloxPackageId": null
+    }
+  ],
+  "animations": [
+    {
+      "logicalKey": "anim_sprint_crouch_set",
+      "targetRigKey": "char_vanguard_r15",
+      "priority": "Action",
+      "looped": false,
+      "durationSec": 1.0,
+      "creationTrack": "studio_live_animation_capture",
+      "requiredEventMarkers": ["CrouchLock", "SoundTrigger"],
+      "robloxAnimationAssetId": null
+    },
+    {
+      "logicalKey": "anim_sprint_launch_burst",
+      "targetRigKey": "char_vanguard_r15",
+      "priority": "Action2",
+      "looped": false,
+      "durationSec": 0.35,
+      "creationTrack": "studio_live_animation_capture",
+      "requiredEventMarkers": ["LaunchBurst", "VfxSpawn", "SoundTrigger"],
+      "robloxAnimationAssetId": null
+    },
+    {
+      "logicalKey": "anim_sprint_run_cycle",
+      "targetRigKey": "char_vanguard_r15",
+      "priority": "Movement",
+      "looped": true,
+      "durationSec": 0.45,
+      "creationTrack": "studio_live_animation_capture",
+      "requiredEventMarkers": ["FootstepL", "FootstepR"],
+      "robloxAnimationAssetId": null
+    },
+    {
+      "logicalKey": "anim_sprint_mach_overdrive",
+      "targetRigKey": "char_vanguard_r15",
+      "priority": "Action",
+      "looped": true,
+      "durationSec": 0.3,
+      "creationTrack": "studio_live_animation_capture",
+      "requiredEventMarkers": ["MachBoostStart", "FootstepL", "FootstepR", "VfxSpawn"],
+      "robloxAnimationAssetId": null
+    },
+    {
+      "logicalKey": "anim_verdict_victory",
+      "targetRigKey": "char_vanguard_r15",
+      "priority": "Action3",
+      "looped": false,
+      "durationSec": 2.5,
+      "creationTrack": "studio_live_animation_capture",
+      "requiredEventMarkers": ["VfxSpawn", "SoundTrigger"],
+      "robloxAnimationAssetId": null
+    },
+    {
+      "logicalKey": "anim_verdict_disqualified",
+      "targetRigKey": "char_vanguard_r15",
+      "priority": "Action3",
+      "looped": false,
+      "durationSec": 2.0,
+      "creationTrack": "studio_live_animation_capture",
+      "requiredEventMarkers": ["SoundTrigger"],
+      "robloxAnimationAssetId": null
+    }
+  ]
+}

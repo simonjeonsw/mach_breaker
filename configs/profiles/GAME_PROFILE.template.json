@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "meta": {
+    "profileId": "{{GAME_PROFILE_ID}}",
+    "displayName": "{{GAME_DISPLAY_NAME}}",
+    "schemaVersion": 1,
+    "genre": "{{GENRE}}",
+    "referenceDnaRef": "docs/10_project_blueprints/02_REFERENCE_GAME_DNA.json"
+  },
+  "session": {
+    "minPlayersToStart": 1,
+    "maxPlayersPerMatch": 8,
+    "aiBotBackfill": true,
+    "lobbyWaitSec": 15,
+    "countdownSec": 3,
+    "resultScreenSec": 8
+  },
+  "controlsAndFeel": {
+    "inputBufferMs": 120,
+    "coyoteTimeMs": 100,
+    "playerHitboxGenerosityPct": 15,
+    "hitstopMs": 60,
+    "antiMacroMaxInputsPerSec": 14,
+    "mobileThumbLayoutVerified": false
+  },
+  "economy": {
+    "currencies": [
+      {
+        "id": "soft_coin",
+        "displayName": "{{SOFT_CURRENCY_NAME}}",
+        "startingAmount": 0,
+        "maxSoftCap": 10000000,
+        "maxGainPerMinuteSanityCap": 5000
+      }
+    ],
+    "rewardWhitelists": [
+      "match_completion",
+      "daily_login",
+      "quest_clear"
+    ]
+  },
+  "archetypes": [
+    {
+      "id": "archetype_balanced",
+      "displayName": "Balanced",
+      "stats": {
+        "speedMult": 1.0,
+        "powerMult": 1.0,
+        "staminaMult": 1.0
+      }
+    }
+  ],
+  "stagesOrEvents": [
+    {
+      "id": "slice_01_primary",
+      "enabledInVerticalSlice": true,
+      "durationSec": 45,
+      "parameters": {
+        "baseSpeed": 24.0,
+        "decayRatePerSec": 15.0,
+        "qualifyingScore": 100.0
+      }
+    }
+  ],
+  "security": {
+    "remoteRateLimitsPerSec": {
+      "ActionCommit": 15,
+      "PurchaseRequest": 2,
+      "TradeOffer": 2
+    },
+    "enforcePolicyService": true,
+    "enforceTextFiltering": true
+  },
+  "assetMode": "greybox"
+}

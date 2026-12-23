@@ -1,0 +1,130 @@
+{
+  "schemaVersion": "1.0.0",
+  "principle": "Stage Isolation: Enable ONLY the MCP servers and local CLI tools required for the active phase to prevent context bloat, tool routing errors, and cross-runtime hallucination.",
+  "stages": {
+    "stage_0_bootstrap": {
+      "phase": "Phase_0_Bootstrap",
+      "description": "Instantiate templates, verify Rokit/Lune toolchain via doctor, initialize gitignore and source map.",
+      "enabledMcpServers": [],
+      "disabledMcpServers": [
+        "roblox-studio",
+        "rea-analyzer",
+        "blender-assets",
+        "motion-tools"
+      ],
+      "cliTools": [
+        "python3",
+        "rokit",
+        "lune",
+        "git"
+      ]
+    },
+    "stage_1a_reference_dissection": {
+      "phase": "Phase_1_Research",
+      "description": "Clean-room dissection of reference games via REA MCP, MAME Lua telemetry, or 60fps video frame audits into GAME_DNA.json.",
+      "enabledMcpServers": [
+        "rea-analyzer"
+      ],
+      "disabledMcpServers": [
+        "roblox-studio",
+        "blender-assets",
+        "motion-tools"
+      ],
+      "cliTools": [
+        "python3",
+        "rea",
+        "mame_optional",
+        "ffmpeg_optional",
+        "ghidra_optional"
+      ]
+    },
+    "stage_1b_blueprint_design": {
+      "phase": "Phase_1_Blueprint",
+      "description": "Author GDD, Economy, Style Bible, Network Contract, and parameterized GAME_PROFILE.json.",
+      "enabledMcpServers": [],
+      "disabledMcpServers": [
+        "roblox-studio",
+        "rea-analyzer",
+        "blender-assets",
+        "motion-tools"
+      ],
+      "cliTools": [
+        "python3"
+      ]
+    },
+    "stage_2_roblox_greybox_and_qa": {
+      "phase": "Phase_2_3_Slice_And_QA",
+      "description": "Implement data-driven Rojo/Luau greybox vertical slice and pass G-STATIC, G-UNIT, G-BUILD, G-PLAYTEST.",
+      "enabledMcpServers": [
+        "roblox-studio"
+      ],
+      "disabledMcpServers": [
+        "rea-analyzer",
+        "blender-assets",
+        "motion-tools"
+      ],
+      "cliTools": [
+        "rojo",
+        "wally",
+        "selene",
+        "stylua",
+        "luau-lsp",
+        "lune"
+      ]
+    },
+    "stage_3_blender_3d_assets": {
+      "phase": "Phase_4A_3D_Assets",
+      "description": "Normalize AI-generated or custom 3D meshes in Blender to exact ASSET_HANDOFF.json dimensions, poly caps, pivots, and PBR rules.",
+      "enabledMcpServers": [
+        "blender-assets"
+      ],
+      "disabledMcpServers": [
+        "roblox-studio",
+        "rea-analyzer",
+        "motion-tools"
+      ],
+      "cliTools": [
+        "blender",
+        "python3"
+      ]
+    },
+    "stage_4_motion_and_integration": {
+      "phase": "Phase_4B_5_Motion_And_Integration",
+      "description": "Rig avatars via Auto-Setup, create/audit animations with Event Markers, bind AssetRegistry, sync UI/Audio via Asphalt, and verify mobile performance.",
+      "enabledMcpServers": [
+        "roblox-studio",
+        "motion-tools"
+      ],
+      "disabledMcpServers": [
+        "rea-analyzer",
+        "blender-assets"
+      ],
+      "cliTools": [
+        "rojo",
+        "selene",
+        "stylua",
+        "lune",
+        "asphalt"
+      ]
+    },
+    "stage_5_release_liveops": {
+      "phase": "Phase_7_8_Release_LiveOps",
+      "description": "Strip PackageLinks for Stable snapshot, audit PolicyService/TextService, publish via Open Cloud, monitor AnalyticsService.",
+      "enabledMcpServers": [
+        "roblox-studio"
+      ],
+      "disabledMcpServers": [
+        "rea-analyzer",
+        "blender-assets",
+        "motion-tools"
+      ],
+      "cliTools": [
+        "rojo",
+        "selene",
+        "lune",
+        "rbxcloud",
+        "gh"
+      ]
+    }
+  }
+}

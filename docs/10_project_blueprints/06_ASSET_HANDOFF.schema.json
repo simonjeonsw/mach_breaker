@@ -1,0 +1,195 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "UniversalRobloxAssetHandoffContract",
+  "type": "object",
+  "required": [
+    "projectSlug",
+    "studToMeterRatio",
+    "styleBibleRef",
+    "models",
+    "animations"
+  ],
+  "properties": {
+    "projectSlug": {
+      "type": "string"
+    },
+    "studToMeterRatio": {
+      "type": "number",
+      "default": 0.28
+    },
+    "styleBibleRef": {
+      "type": "string",
+      "default": "docs/10_project_blueprints/03_STYLE_BIBLE_AND_ASSET_CONTRACT.md"
+    },
+    "models": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "logicalKey",
+          "category",
+          "boundingBoxStuds",
+          "pivotRule",
+          "maxTriangles",
+          "maxTexturePx",
+          "collisionFidelity",
+          "rigType",
+          "exportFormat"
+        ],
+        "properties": {
+          "logicalKey": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "player_avatar",
+              "npc_humanoid",
+              "boss_creature",
+              "weapon_tool",
+              "environment_prop",
+              "arena_kit"
+            ]
+          },
+          "boundingBoxStuds": {
+            "type": "object",
+            "required": [
+              "x",
+              "y",
+              "z"
+            ],
+            "properties": {
+              "x": {
+                "type": "number"
+              },
+              "y": {
+                "type": "number"
+              },
+              "z": {
+                "type": "number"
+              }
+            }
+          },
+          "pivotRule": {
+            "type": "string",
+            "enum": [
+              "bottom_center",
+              "grip_handle",
+              "center_of_mass",
+              "hinge_axis"
+            ]
+          },
+          "maxTriangles": {
+            "type": "integer",
+            "maximum": 20000
+          },
+          "maxTexturePx": {
+            "type": "integer",
+            "enum": [
+              256,
+              512,
+              1024,
+              2048,
+              4096
+            ]
+          },
+          "collisionFidelity": {
+            "type": "string",
+            "enum": [
+              "Box",
+              "Hull",
+              "Default",
+              "PreciseConvexDecomposition"
+            ]
+          },
+          "rigType": {
+            "type": "string",
+            "enum": [
+              "none",
+              "roblox_r15_autosetup",
+              "custom_skinned_mesh"
+            ]
+          },
+          "exportFormat": {
+            "type": "string",
+            "enum": [
+              "glb",
+              "fbx"
+            ]
+          },
+          "conceptSheetPath": {
+            "type": "string"
+          },
+          "robloxPackageId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    },
+    "animations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "logicalKey",
+          "targetRigKey",
+          "priority",
+          "looped",
+          "durationSec",
+          "creationTrack",
+          "requiredEventMarkers"
+        ],
+        "properties": {
+          "logicalKey": {
+            "type": "string"
+          },
+          "targetRigKey": {
+            "type": "string"
+          },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "Core",
+              "Idle",
+              "Movement",
+              "Action",
+              "Action2",
+              "Action3",
+              "Action4"
+            ]
+          },
+          "looped": {
+            "type": "boolean"
+          },
+          "durationSec": {
+            "type": "number"
+          },
+          "creationTrack": {
+            "type": "string",
+            "enum": [
+              "studio_live_animation_capture",
+              "motion_tools_mcp",
+              "mixamo_blender_retarget",
+              "manual_studio_polish"
+            ]
+          },
+          "requiredEventMarkers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "robloxAnimationAssetId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

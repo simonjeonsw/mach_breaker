@@ -1,0 +1,85 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "meta": {
+    "referenceGameName": "{{OPTIONAL_REFERENCE_GAME_NAME_OR_NONE}}",
+    "referenceGameSlug": "{{OPTIONAL_REFERENCE_GAME_SLUG_OR_NONE}}",
+    "originalPlatformHardware": "TBD_PHASE_1A",
+    "evidenceTrackUsed": "mame_lua_telemetry | frame_video_audit | rea_scoped_static | hybrid",
+    "cleanRoomCertified": true,
+    "provenanceArtifacts": []
+  },
+  "fsm": {
+    "states": [
+      "LOBBY",
+      "SELECT",
+      "INTRO",
+      "COUNTDOWN",
+      "ACTIVE",
+      "JUDGING",
+      "RESULT",
+      "RESET"
+    ],
+    "transitions": [
+      {
+        "from": "COUNTDOWN",
+        "to": "ACTIVE",
+        "trigger": "timer_elapsed",
+        "durationSec": 3.0,
+        "confidence": "inferred"
+      }
+    ]
+  },
+  "inputGrammar": {
+    "originalControls": "TBD_PHASE_1A",
+    "abstractIntents": [
+      {
+        "intentId": "PRIMARY_CHARGE_OR_ACTION",
+        "mechanicPattern": "rapid_alternate_mash | hold_release | timing_press | directional_dodge",
+        "robloxPcBinding": "KeyA/KeyD or Space/Mouse1",
+        "robloxMobileBinding": "Dedicated Left/Right Thumb Buttons",
+        "inputBufferMs": 120,
+        "antiMacroMaxPerSec": 14,
+        "confidence": "inferred"
+      }
+    ]
+  },
+  "mathModels": {
+    "deltaTimeNormalized": true,
+    "formulas": [
+      {
+        "formulaId": "primary_velocity_or_gauge",
+        "expression": "TBD_FITTED_EXPRESSION",
+        "rSquared": null,
+        "parameters": {},
+        "confidence": "inferred",
+        "provenanceRef": "none"
+      }
+    ]
+  },
+  "gameFeel": {
+    "telegraphLeadMs": 400,
+    "hitstopMs": 60,
+    "hitboxGenerosityPct": 15,
+    "cameraFeedbackNotes": "TBD_PHASE_1A",
+    "audioVfxCues": []
+  },
+  "progressionCurve": {
+    "archetypeMultipliers": [],
+    "roundDifficultyScaling": "TBD_PHASE_1A"
+  },
+  "robloxMultiplayerTranslationNotes": {
+    "serverAuthoritativeBoundaries": [
+      "Match FSM & Timers",
+      "Final Score & Qualifying Validation",
+      "Currency Grants & Leaderboard Updates"
+    ],
+    "clientPredictedVisuals": [
+      "Immediate Input VFX & Sound",
+      "Local Gauge & Camera Smoothing"
+    ],
+    "physicsControllerRecommendation": "custom_linear_velocity_or_kinematic | default_humanoid"
+  },
+  "unknowns": [
+    "List every unmeasured quirk or assumption here before Director approval."
+  ]
+}

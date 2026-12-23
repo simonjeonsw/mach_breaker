@@ -1,0 +1,13 @@
+[package]
+name = "studio/{{PROJECT_SLUG}}"
+version = "0.1.0"
+registry = "https://github.com/UpliftGames/wally-index"
+realm = "shared"
+private = true
+
+[dependencies]
+# Add shared client/server packages here (e.g., Promise, Signal, Fusion/React)
+Promise = "evaera/promise@4.0.0"
+
+[server-dependencies]
+# Add server-only packages here (e.g., ProfileStore / session-locked persistence)

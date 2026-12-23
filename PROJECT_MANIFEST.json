@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "templateVersion": "1.1.0",
+  "project": {
+    "projectSlug": "mach-breakers",
+    "displayName": "Mach Breakers",
+    "gameProfileId": "mach_breakers_v1",
+    "genre": "Arcade Superhuman Athletics / Party Sports",
+    "referenceGameName": "Mach Breakers: Numan Athletics 2 (Namco NB-2, 1995)",
+    "referenceGameSlug": "machbrkr",
+    "referenceRuntimeType": "ARCADE_ROM",
+    "targetPlatforms": [
+      "PC",
+      "Mobile",
+      "Console"
+    ],
+    "supportedLocales": [
+      "ko",
+      "en"
+    ]
+  },
+  "robloxEnvironments": {
+    "groupId": "{{ROBLOX_GROUP_ID}}",
+    "universeId": "{{ROBLOX_UNIVERSE_ID}}",
+    "places": {
+      "devPlaceId": "{{DEV_PLACE_ID}}",
+      "assetPlaceId": "{{ASSET_PLACE_ID}}",
+      "stablePlaceId": "{{STABLE_PLACE_ID}}",
+      "prodPlaceId": "{{PROD_PLACE_ID}}"
+    }
+  },
+  "scaleAndBudgets": {
+    "studToMeterRatio": 0.28,
+    "propMaxTriangles": 4000,
+    "characterMaxTriangles": 12000,
+    "robloxHardTriangleCeiling": 20000,
+    "defaultPropTexturePx": 512,
+    "heroTexturePx": 1024,
+    "targetMobileFps": 30,
+    "targetDesktopFps": 60,
+    "targetClientMemoryMbMax": 850
+  },
+  "governance": {
+    "currentPhase": "Phase_1_Research",
+    "activeStageProfile": "stage_1a_reference_dissection",
+    "requireBrainAuditBeforePhaseAdvance": true,
+    "requireHumanApprovalGates": [
+      "gate_1_blueprint_and_style_bible",
+      "gate_2_greybox_fun_check",
+      "gate_3_concept_and_3d_turntable",
+      "gate_4_stable_to_prod_release"
+    ]
+  }
+}

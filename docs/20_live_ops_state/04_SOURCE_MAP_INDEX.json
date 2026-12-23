@@ -1,0 +1,120 @@
+{
+  "files": {
+    "src/server/Security/SanityValidator.luau": {
+      "lineCount": 52,
+      "symbols": [
+        {
+          "line": 2,
+          "symbol": "BucketState"
+        },
+        {
+          "line": 10,
+          "symbol": "SanityValidator.new"
+        },
+        {
+          "line": 17,
+          "symbol": "SanityValidator.IsFiniteNumber"
+        },
+        {
+          "line": 21,
+          "symbol": "SanityValidator:ConsumeRateLimit"
+        },
+        {
+          "line": 42,
+          "symbol": "SanityValidator:ClearPlayer"
+        }
+      ]
+    },
+    "src/server/Security/SanityValidator.template.luau": {
+      "lineCount": 52,
+      "symbols": [
+        {
+          "line": 2,
+          "symbol": "BucketState"
+        },
+        {
+          "line": 10,
+          "symbol": "SanityValidator.new"
+        },
+        {
+          "line": 17,
+          "symbol": "SanityValidator.IsFiniteNumber"
+        },
+        {
+          "line": 21,
+          "symbol": "SanityValidator:ConsumeRateLimit"
+        },
+        {
+          "line": 42,
+          "symbol": "SanityValidator:ClearPlayer"
+        }
+      ]
+    },
+    "src/shared/AssetRegistry.luau": {
+      "lineCount": 50,
+      "symbols": [
+        {
+          "line": 2,
+          "symbol": "ModelSpec"
+        },
+        {
+          "line": 9,
+          "symbol": "AnimationSpec"
+        },
+        {
+          "line": 37,
+          "symbol": "AssetRegistry.GetModelSpec"
+        },
+        {
+          "line": 43,
+          "symbol": "AssetRegistry.GetAnimationSpec"
+        }
+      ]
+    },
+    "src/shared/AssetRegistry.template.luau": {
+      "lineCount": 50,
+      "symbols": [
+        {
+          "line": 2,
+          "symbol": "ModelSpec"
+        },
+        {
+          "line": 9,
+          "symbol": "AnimationSpec"
+        },
+        {
+          "line": 37,
+          "symbol": "AssetRegistry.GetModelSpec"
+        },
+        {
+          "line": 43,
+          "symbol": "AssetRegistry.GetAnimationSpec"
+        }
+      ]
+    },
+    "tests/lune/runner.luau": {
+      "lineCount": 28,
+      "symbols": [
+        {
+          "line": 6,
+          "symbol": "tests.sanity_finite_number_check"
+        }
+      ]
+    },
+    "tools/doctor.luau": {
+      "lineCount": 67,
+      "symbols": {}
+    },
+    "tools/source_map_gen.luau": {
+      "lineCount": 47,
+      "symbols": [
+        {
+          "line": 12,
+          "symbol": "scanDir"
+        }
+      ]
+    }
+  },
+  "generatedAt": "2026-12-22T14:30:55.463655700+00:00",
+  "generator": "tools/source_map_gen.luau"
+}

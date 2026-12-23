@@ -1,0 +1,401 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "meta": {
+    "profileId": "mach_breakers_v1",
+    "displayName": "Mach Breakers",
+    "schemaVersion": 1,
+    "genre": "Arcade Superhuman Athletics / Party Sports",
+    "referenceDnaRef": "docs/10_project_blueprints/02_REFERENCE_GAME_DNA.json"
+  },
+  "session": {
+    "minPlayersToStart": 1,
+    "maxPlayersPerMatch": 8,
+    "aiBotBackfill": true,
+    "lobbyWaitSec": 12,
+    "countdownSec": 3,
+    "goLaunchBurstSec": 0.05,
+    "finishCoastHoldSec": 2.0,
+    "resultScreenSec": 8
+  },
+  "controlsAndFeel": {
+    "inputBufferMs": 120,
+    "coyoteTimeMs": 100,
+    "playerHitboxGenerosityPct": 15,
+    "hitstopMs": 60,
+    "minAlternatingSeparationMs": 33.33,
+    "antiMacroMaxInputsPerSec": 16,
+    "simultaneousPressPenaltyMult": 0.25,
+    "singleButtonRepeatPenaltyMult": 0.125,
+    "mobileThumbLayoutVerified": false,
+    "cameraFovBaseDeg": 70,
+    "cameraFovMachMaxDeg": 88,
+    "strideCycleTriggerStuds": 0.4246
+  },
+  "rendaPhysicsDefaults": {
+    "quadDragRatePerSec": 1.4937,
+    "linearDragPerSec": 0.01465,
+    "impulseAlternating": 0.07033,
+    "impulseSimultaneous": 0.01758,
+    "impulseSingle": 0.00879,
+    "minSpeedFloorNorm": 0.25,
+    "parabolicCurveK": 0
+  },
+  "aiBotController": {
+    "rubberBandProportionalGainKp": 1.125,
+    "velocitySmoothingTauSec": 0.2667,
+    "minSpeedFloorNorm": 0.25,
+    "botSkillTiers": {
+      "rookie": { "targetMashHz": 7.5, "jitterHz": 1.2 },
+      "pro": { "targetMashHz": 11.0, "jitterHz": 0.8 },
+      "champion": { "targetMashHz": 13.8, "jitterHz": 0.5 }
+    }
+  },
+  "economy": {
+    "currencies": [
+      {
+        "id": "soft_coin",
+        "displayName": "Mach Coins",
+        "startingAmount": 0,
+        "maxSoftCap": 10000000,
+        "maxGainPerMinuteSanityCap": 5000
+      },
+      {
+        "id": "prestige_token",
+        "displayName": "Hyper Medals",
+        "startingAmount": 0,
+        "maxSoftCap": 100000,
+        "maxGainPerMinuteSanityCap": 50
+      }
+    ],
+    "rewardWhitelists": [
+      "match_completion",
+      "event_qualify_bonus",
+      "world_record_bonus",
+      "daily_login",
+      "quest_clear"
+    ],
+    "matchRewards": {
+      "participationCoins": 25,
+      "qualifyBonusCoins": 60,
+      "podiumBonusCoins": [120, 80, 50],
+      "personalBestBonusCoins": 75,
+      "serverRecordBonusMedals": 3
+    }
+  },
+  "archetypes": [
+    {
+      "id": "archetype_allrounder",
+      "displayName": "Vanguard (All-Rounder)",
+      "romSlotIndex": 0,
+      "stats": {
+        "speedNorm": 0.5,
+        "powerNorm": 0.5,
+        "speedMult": 1.0,
+        "powerMult": 1.0,
+        "staminaMult": 1.0
+      }
+    },
+    {
+      "id": "archetype_agile_sprinter",
+      "displayName": "Zephyr (Agile Sprinter)",
+      "romSlotIndex": 1,
+      "stats": {
+        "speedNorm": 0.75,
+        "powerNorm": 0.25,
+        "speedMult": 1.04,
+        "powerMult": 0.94,
+        "staminaMult": 1.0
+      }
+    },
+    {
+      "id": "archetype_power_hybrid",
+      "displayName": "Pulse (Power Hybrid)",
+      "romSlotIndex": 2,
+      "stats": {
+        "speedNorm": 0.375,
+        "powerNorm": 0.75,
+        "speedMult": 0.98,
+        "powerMult": 1.06,
+        "staminaMult": 1.02
+      }
+    },
+    {
+      "id": "archetype_precision_dash",
+      "displayName": "Aero (Precision Dash)",
+      "romSlotIndex": 3,
+      "stats": {
+        "speedNorm": 0.75,
+        "powerNorm": 0.25,
+        "speedMult": 1.04,
+        "powerMult": 0.94,
+        "staminaMult": 1.02
+      }
+    },
+    {
+      "id": "archetype_heavy_titan",
+      "displayName": "Colossus (Heavy Titan)",
+      "romSlotIndex": 4,
+      "stats": {
+        "speedNorm": 0.125,
+        "powerNorm": 0.875,
+        "speedMult": 0.94,
+        "powerMult": 1.1,
+        "staminaMult": 1.05
+      }
+    },
+    {
+      "id": "archetype_ultra_speed",
+      "displayName": "Flash (Ultra Speed)",
+      "romSlotIndex": 5,
+      "stats": {
+        "speedNorm": 0.875,
+        "powerNorm": 0.125,
+        "speedMult": 1.06,
+        "powerMult": 0.9,
+        "staminaMult": 0.96
+      }
+    },
+    {
+      "id": "archetype_martial_power",
+      "displayName": "Ironclad (Martial Power)",
+      "romSlotIndex": 6,
+      "stats": {
+        "speedNorm": 0.25,
+        "powerNorm": 0.75,
+        "speedMult": 0.96,
+        "powerMult": 1.07,
+        "staminaMult": 1.03
+      }
+    }
+  ],
+  "stagesOrEvents": [
+    {
+      "id": "slice_01_turbo_sprint",
+      "romEventId": 0,
+      "displayName": "Turbo Sprint (100m vs Bullet Train)",
+      "enabledInVerticalSlice": true,
+      "daySlot": 1,
+      "scoreUnit": "sec",
+      "scoreDirection": "lower_is_better",
+      "durationSec": 25,
+      "defaultWorldRecord": 9.2,
+      "qualifyingMediumByLevel": [15.8, 15.0, 14.2, 13.5, 12.8, 12.8, 12.8, 12.8],
+      "parameters": {
+        "trackLengthMeters": 100.0,
+        "trackLengthStuds": 357.14,
+        "machBoostTriggerNorm": 0.6953,
+        "homestretchTriggerNorm": 0.9182,
+        "launchBurstNorm": 0.62515,
+        "minSpeedFloorNorm": 0.25,
+        "maxSpeedNormPerSec": 0.13823,
+        "quadDragRatePerSec": 1.1276,
+        "linearDragPerSec": 0.01465,
+        "impulseAlternating": 0.05275,
+        "impulseSimultaneous": 0.01758,
+        "impulseSingle": 0.00879,
+        "casualLagAssistEnabled": true,
+        "rankedLagAssistEnabled": false,
+        "lagAssistMultipliers": [1.0, 1.0391, 1.0781, 1.1172, 1.1563, 1.1953, 1.2344, 1.2734, 2.0]
+      }
+    },
+    {
+      "id": "ev01_aero_glider",
+      "romEventId": 1,
+      "displayName": "Aero Glider Launch",
+      "enabledInVerticalSlice": false,
+      "daySlot": 2,
+      "scoreUnit": "m",
+      "scoreDirection": "higher_is_better",
+      "durationSec": 30,
+      "defaultWorldRecord": 600.0,
+      "qualifyingMediumByLevel": [410.0, 420.0, 430.0, 440.0, 490.0, 500.0, 510.0, 510.0],
+      "parameters": {
+        "quadDragRatePerSec": 3.7491,
+        "impulseAlternating": 0.07619,
+        "usesParabolicResponseCurve": true
+      }
+    },
+    {
+      "id": "ev02_tower_breaker",
+      "romEventId": 2,
+      "displayName": "Tower Breaker",
+      "enabledInVerticalSlice": false,
+      "daySlot": 2,
+      "scoreUnit": "sec",
+      "scoreDirection": "lower_is_better",
+      "durationSec": 25,
+      "defaultWorldRecord": 12.0,
+      "qualifyingMediumByLevel": [19.8, 18.8, 17.5, 15.8, 14.8, 14.0, 13.5, 13.5],
+      "parameters": {
+        "quadDragRatePerSec": 0.0,
+        "uncappedCumulativeMashMode": true
+      }
+    },
+    {
+      "id": "ev03_tunnel_blaster",
+      "romEventId": 3,
+      "displayName": "Tunnel Blaster",
+      "enabledInVerticalSlice": false,
+      "daySlot": 2,
+      "scoreUnit": "pts",
+      "scoreDirection": "higher_is_better",
+      "durationSec": 35,
+      "defaultWorldRecord": 4500,
+      "qualifyingMediumByLevel": [2100, 2300, 2500, 2700, 3000, 3150, 3300, 3500],
+      "parameters": {
+        "inputPattern": "lane_move_and_fire"
+      }
+    },
+    {
+      "id": "ev04_sky_acrobat",
+      "romEventId": 4,
+      "displayName": "Sky Acrobat",
+      "enabledInVerticalSlice": false,
+      "daySlot": 3,
+      "scoreUnit": "pts",
+      "scoreDirection": "higher_is_better",
+      "durationSec": 30,
+      "defaultWorldRecord": 40,
+      "qualifyingMediumByLevel": [20, 21, 23, 25, 29, 30, 31, 32],
+      "parameters": {
+        "inputPattern": "mash_plus_timing_somersault"
+      }
+    },
+    {
+      "id": "ev05_abyss_diver",
+      "romEventId": 5,
+      "displayName": "Abyss Diver",
+      "enabledInVerticalSlice": false,
+      "daySlot": 3,
+      "scoreUnit": "m",
+      "scoreDirection": "higher_is_better",
+      "durationSec": 35,
+      "defaultWorldRecord": 650.0,
+      "qualifyingMediumByLevel": [550.0, 560.0, 570.0, 580.0, 610.0, 630.0, 640.0, 640.0],
+      "parameters": {
+        "inputPattern": "rhythm_dive_and_surface"
+      }
+    },
+    {
+      "id": "ev06_meteor_slam",
+      "romEventId": 6,
+      "displayName": "Meteor Slam (Finale)",
+      "enabledInVerticalSlice": false,
+      "daySlot": 5,
+      "scoreUnit": "m",
+      "scoreDirection": "higher_is_better",
+      "durationSec": 30,
+      "defaultWorldRecord": 220.0,
+      "qualifyingMediumByLevel": [130.0, 140.0, 155.0, 178.0, 200.0, 200.0, 200.0, 200.0],
+      "parameters": {
+        "quadDragRatePerSec": 2.3432,
+        "impulseAlternating": 0.01954
+      }
+    },
+    {
+      "id": "ev07_reflex_sniper",
+      "romEventId": 7,
+      "displayName": "Reflex Gate Sniper",
+      "enabledInVerticalSlice": false,
+      "daySlot": 3,
+      "scoreUnit": "pts",
+      "scoreDirection": "higher_is_better",
+      "durationSec": 35,
+      "defaultWorldRecord": 25000,
+      "qualifyingMediumByLevel": [10000, 12000, 14000, 16000, 18000, 18800, 19600, 20400],
+      "parameters": {
+        "inputPattern": "target_accuracy_with_friendly_penalty"
+      }
+    },
+    {
+      "id": "ev08_hyper_hurdle",
+      "romEventId": 8,
+      "displayName": "Hyper Vault",
+      "enabledInVerticalSlice": false,
+      "daySlot": 4,
+      "scoreUnit": "sec",
+      "scoreDirection": "lower_is_better",
+      "durationSec": 25,
+      "defaultWorldRecord": 13.0,
+      "qualifyingMediumByLevel": [19.0, 18.0, 17.5, 16.8, 15.5, 15.2, 14.9, 14.9],
+      "parameters": {
+        "inputPattern": "timing_jump_chain"
+      }
+    },
+    {
+      "id": "ev09_glacier_smash",
+      "romEventId": 9,
+      "displayName": "Glacier Smash",
+      "enabledInVerticalSlice": false,
+      "daySlot": 4,
+      "scoreUnit": "tons",
+      "scoreDirection": "higher_is_better",
+      "durationSec": 25,
+      "defaultWorldRecord": 27,
+      "qualifyingMediumByLevel": [14, 15, 16, 17, 19, 20, 21, 21],
+      "parameters": {
+        "inputPattern": "charge_plus_timing_strike"
+      }
+    },
+    {
+      "id": "ev10_payload_throw",
+      "romEventId": 10,
+      "displayName": "Payload Throw",
+      "enabledInVerticalSlice": false,
+      "daySlot": 4,
+      "scoreUnit": "m",
+      "scoreDirection": "higher_is_better",
+      "durationSec": 30,
+      "defaultWorldRecord": 5800.0,
+      "qualifyingMediumByLevel": [3000.0, 3200.0, 3600.0, 3800.0, 4100.0, 4300.0, 4450.0, 4600.0],
+      "parameters": {
+        "quadDragRatePerSec": 1.4937,
+        "impulseAlternating": 0.07033
+      }
+    },
+    {
+      "id": "ev11_titan_haul",
+      "romEventId": 11,
+      "displayName": "Titan Haul",
+      "enabledInVerticalSlice": false,
+      "daySlot": 4,
+      "scoreUnit": "m",
+      "scoreDirection": "higher_is_better",
+      "durationSec": 30,
+      "defaultWorldRecord": 168.0,
+      "qualifyingMediumByLevel": [70.0, 75.0, 80.0, 85.0, 100.0, 110.0, 118.0, 118.0],
+      "parameters": {
+        "quadDragRatePerSec": 2.3432,
+        "impulseAlternating": 0.07619
+      }
+    },
+    {
+      "id": "ev12_exhibition_dash",
+      "romEventId": 12,
+      "displayName": "Exhibition Overdrive",
+      "enabledInVerticalSlice": false,
+      "daySlot": 5,
+      "scoreUnit": "sec",
+      "scoreDirection": "lower_is_better",
+      "durationSec": 20,
+      "defaultWorldRecord": 5.7,
+      "qualifyingMediumByLevel": [],
+      "parameters": {
+        "noDisqualification": true,
+        "quadDragRatePerSec": 1.1276,
+        "impulseAlternating": 0.05275
+      }
+    }
+  ],
+  "security": {
+    "remoteRateLimitsPerSec": {
+      "MashPulse": 20,
+      "ActionCommit": 15,
+      "PurchaseRequest": 2,
+      "TradeOffer": 2
+    },
+    "enforcePolicyService": true,
+    "enforceTextFiltering": true
+  },
+  "assetMode": "greybox"
+}
