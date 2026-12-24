@@ -34,8 +34,10 @@ jobs:
 
       - name: Run Verification Gates before Publish
         run: |
-          selene src/
-          stylua --check src/
+          wally install
+          lune run tools/compile_profile
+          selene src/ tests/
+          stylua --check src/ tests/ tools/
           lune run tests/lune/runner
           mkdir -p dist
           rojo build default.project.json -o dist/release.rbxl

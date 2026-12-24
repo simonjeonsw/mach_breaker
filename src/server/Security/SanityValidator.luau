@@ -119,8 +119,8 @@ function SanityValidator:ValidateCurrencyGrant(
 	end
 
 	local numericDelta = delta :: number
-	if numericDelta <= 0 then
-		return { allowed = false, reason = "NON_POSITIVE_DELTA" }
+	if numericDelta <= 0 or math.floor(numericDelta) ~= numericDelta then
+		return { allowed = false, reason = "NON_POSITIVE_OR_NON_INTEGER_DELTA" }
 	end
 
 	local targetCurrency = currencyId or "soft_coin"
@@ -130,7 +130,9 @@ function SanityValidator:ValidateCurrencyGrant(
 		return { allowed = false, reason = "NON_FINITE_TIMESTAMP" }
 	end
 
-	if perMinCap ~= nil then
+	-- Fix #2 (TASK-040): Paid Robux DevProduct grants bypass the 60s gameplay per-minute cap
+	-- (still strictly enforcing whitelist, finite positive integer, and maxSoftCap!)
+	if perMinCap ~= nil and sourceId ~= "dev_product_purchase" then
 		local windowStart = currentTime - 60.0
 		local rollingTotal = 0
 		for _, rec in ipairs(playerHistory) do

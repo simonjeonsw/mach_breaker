@@ -1,5 +1,5 @@
 --!strict
--- Session-Locked ProfileStore Persistence Service (SchemaVersion = 1)
+-- Session-Locked ProfileStore Persistence Service (SchemaVersion = 2)
 -- Automatically switches to ProfileStore.Mock in unpublished local Studio sessions (zero DataStore crashes).
 
 local DataStoreService = game:GetService("DataStoreService")

@@ -23,6 +23,8 @@ local NetworkSchema = {
 		EventSelect = "Rem_EventSelect",
 		CheerPick = "Rem_CheerPick",
 		QuestClaim = "Rem_QuestClaim",
+		QueueAction = "Rem_QueueAction",
+		PartyAction = "Rem_PartyAction",
 		StateSync = "Rem_StateSync",
 		VerdictSync = "Rem_VerdictSync",
 		ProfileSync = "Rem_ProfileSync",
@@ -30,6 +32,8 @@ local NetworkSchema = {
 		GhostSync = "Rem_GhostSync",
 		TournamentSync = "Rem_TournamentSync",
 		ServerBroadcast = "Rem_ServerBroadcast",
+		QueueSync = "Rem_QueueSync",
+		OpenShop = "Rem_OpenShop",
 		RaceSnapshot = "Rem_RaceSnapshot",
 	},
 }

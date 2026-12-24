@@ -1,0 +1,711 @@
+--!strict
+-- Persistent Neo-Arcade Orbital Environment & 3D Helios Lobby Hub Builder
+-- Owns persistent daytime Lighting / Atmosphere / BloomEffect across Lobby, Ev00, Ev01, Ev02,
+-- and builds Workspace.HeliosLobbyHub (Z = -220, spatially isolated from ActiveArena Z = 0..+850)
+-- with 3 physical walk-in Queue Gates, Warmup Speed Pad, Shop ProximityPrompt Booth,
+-- 3D Champion Podium, Live Server Record Jumbotron (SurfaceGui), and safe Race Viewing Deck.
+
+local Lighting = game:GetService("Lighting")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Janitor = require(ReplicatedStorage.Packages.Janitor)
+local ActiveProfile = require(ReplicatedStorage.Shared.Profiles.ActiveProfile)
+local GameTypes = require(ReplicatedStorage.Shared.Types.GameTypes)
+local Remotes = require(ReplicatedStorage.Shared.Network.Remotes)
+
+export type JumbotronRecord = {
+	eventId: string,
+	displayName: string,
+	holderName: string,
+	scoreValue: number,
+	scoreUnit: string,
+}
+
+local HUB_CENTER_Z = -220.0
+local PLAZA_SIZE_X = 140.0
+local PLAZA_SIZE_Z = 140.0
+local PLAZA_THICKNESS = 4.0
+
+local GATE_SPECS: {
+	{
+		modeId: GameTypes.GameModeId,
+		name: string,
+		xOffset: number,
+		color: Color3,
+		title: string,
+		subtitle: string,
+	}
+} =
+	{
+		{
+			modeId = "CASUAL_HEAT",
+			name = "Gate_CASUAL_HEAT",
+			xOffset = -32.0,
+			color = Color3.fromRGB(0, 102, 255),
+			title = "CASUAL 8P HEAT",
+			subtitle = "STEP TO JOIN",
+		},
+		{
+			modeId = "KNOCKOUT_TOURNAMENT",
+			name = "Gate_KNOCKOUT_TOURNAMENT",
+			xOffset = 0.0,
+			color = Color3.fromRGB(255, 208, 0),
+			title = "KNOCKOUT 3-EVENT CUP",
+			subtitle = "STEP TO JOIN",
+		},
+		{
+			modeId = "RANKED_TIMETRIAL",
+			name = "Gate_RANKED_TIMETRIAL",
+			xOffset = 32.0,
+			color = Color3.fromRGB(255, 46, 76),
+			title = "RANKED GHOST TRIAL",
+			subtitle = "SOLO / PB — 1.00x",
+		},
+	}
+
+local EnvironmentService = {}
+EnvironmentService.__index = EnvironmentService
+
+export type EnvironmentServiceInstance = typeof(setmetatable(
+	{} :: {
+		_janitor: any,
+		_remotes: Remotes.RemoteHandles?,
+		_hubFolder: Folder?,
+		_gateTouchParts: { [GameTypes.GameModeId]: BasePart },
+		_gateCountLabels: { [GameTypes.GameModeId]: TextLabel },
+		_jumbotronLines: { [string]: TextLabel },
+		_championLabel: TextLabel?,
+		_warmupCooldown: { [number]: number },
+	},
+	EnvironmentService
+))
+
+local function makePart(
+	name: string,
+	size: Vector3,
+	cframe: CFrame,
+	color: Color3,
+	material: Enum.Material,
+	parent: Instance,
+	canCollide: boolean,
+	transparency: number?
+): Part
+	local p = Instance.new("Part")
+	p.Name = name
+	p.Anchored = true
+	p.CanCollide = canCollide
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	p.Size = size
+	p.CFrame = cframe
+	p.Color = color
+	p.Material = material
+	p.Transparency = transparency or 0
+	p.Parent = parent
+	return p
+end
+
+function EnvironmentService.new(): EnvironmentServiceInstance
+	return setmetatable({
+		_janitor = Janitor.new(),
+		_remotes = nil :: Remotes.RemoteHandles?,
+		_hubFolder = nil :: Folder?,
+		_gateTouchParts = {} :: { [GameTypes.GameModeId]: BasePart },
+		_gateCountLabels = {} :: { [GameTypes.GameModeId]: TextLabel },
+		_jumbotronLines = {} :: { [string]: TextLabel },
+		_championLabel = nil :: TextLabel?,
+		_warmupCooldown = {} :: { [number]: number },
+	}, EnvironmentService)
+end
+
+function EnvironmentService.Init(self: EnvironmentServiceInstance, remotes: Remotes.RemoteHandles)
+	self._remotes = remotes
+end
+
+function EnvironmentService._setupPersistentLighting(self: EnvironmentServiceInstance)
+	Lighting.ClockTime = 10.5
+	Lighting.Brightness = 2.4
+	Lighting.Ambient = Color3.fromRGB(115, 132, 160)
+	Lighting.OutdoorAmbient = Color3.fromRGB(145, 165, 195)
+	Lighting.GlobalShadows = true
+
+	local prevAtmo = Lighting:FindFirstChild("HyperStrideAtmosphere")
+	if prevAtmo then
+		prevAtmo:Destroy()
+	end
+	local atmo = Instance.new("Atmosphere")
+	atmo.Name = "HyperStrideAtmosphere"
+	atmo.Density = 0.22
+	atmo.Offset = 0.1
+	atmo.Color = Color3.fromRGB(190, 220, 255)
+	atmo.Decay = Color3.fromRGB(92, 128, 192)
+	atmo.Glare = 0.15
+	atmo.Haze = 1.1
+	atmo.Parent = Lighting
+	self._janitor:Add(atmo, "Destroy")
+
+	local prevBloom = Lighting:FindFirstChild("HyperStrideBloom")
+	if prevBloom then
+		prevBloom:Destroy()
+	end
+	local bloom = Instance.new("BloomEffect")
+	bloom.Name = "HyperStrideBloom"
+	bloom.Intensity = 0.32
+	bloom.Size = 18
+	bloom.Threshold = 1.15
+	bloom.Parent = Lighting
+	self._janitor:Add(bloom, "Destroy")
+end
+
+function EnvironmentService._buildHeliosLobbyHub(self: EnvironmentServiceInstance)
+	local existing = workspace:FindFirstChild("HeliosLobbyHub")
+	if existing then
+		existing:Destroy()
+	end
+
+	-- Remove default Baseplate/SpawnLocation if present at origin so players ALWAYS spawn on HeliosLobbyHub
+	local defaultSpawn = workspace:FindFirstChild("SpawnLocation")
+	if defaultSpawn and defaultSpawn:IsA("SpawnLocation") then
+		defaultSpawn:Destroy()
+	end
+
+	local hub = Instance.new("Folder")
+	hub.Name = "HeliosLobbyHub"
+	hub.Parent = workspace
+	self._janitor:Add(hub, "Destroy")
+	self._hubFolder = hub
+
+	-- 1. Solid Orbital Plaza Deck (140 x 4 x 140 centered at (0, -2, -220))
+	makePart(
+		"OrbitalPlazaDeck",
+		Vector3.new(PLAZA_SIZE_X, PLAZA_THICKNESS, PLAZA_SIZE_Z),
+		CFrame.new(0, -PLAZA_THICKNESS * 0.5, HUB_CENTER_Z),
+		Color3.fromRGB(30, 38, 56),
+		Enum.Material.SmoothPlastic,
+		hub,
+		true
+	)
+
+	-- Center inlaid orbital ring trim
+	makePart(
+		"PlazaCenterTrim",
+		Vector3.new(44, 0.12, 44),
+		CFrame.new(0, 0.06, HUB_CENTER_Z),
+		Color3.fromRGB(0, 102, 255),
+		Enum.Material.Neon,
+		hub,
+		false,
+		0.45
+	)
+
+	-- Safe SpawnLocation right in the heart of HeliosLobbyHub (0, 0.5, -220) facing +Z toward Queue Gates
+	local spawnLoc = Instance.new("SpawnLocation")
+	spawnLoc.Name = "HeliosSpawnLocation"
+	spawnLoc.Anchored = true
+	spawnLoc.CanCollide = true
+	spawnLoc.Neutral = true
+	spawnLoc.Duration = 0
+	spawnLoc.Size = Vector3.new(12, 1, 12)
+	spawnLoc.Color = Color3.fromRGB(0, 145, 255)
+	spawnLoc.Material = Enum.Material.SmoothPlastic
+	spawnLoc.CFrame = CFrame.new(0, 0.5, HUB_CENTER_Z) * CFrame.Angles(0, math.pi, 0)
+	spawnLoc.Parent = hub
+
+	-- 4 Perimeter Safety Guardrails (prevents accidental void falls!)
+	local halfX = PLAZA_SIZE_X * 0.5
+	local halfZ = PLAZA_SIZE_Z * 0.5
+	local railHeight = 5.0
+	local rails: { { name: string, size: Vector3, cf: CFrame } } = {
+		{
+			name = "NorthRail",
+			size = Vector3.new(PLAZA_SIZE_X, railHeight, 1.5),
+			cf = CFrame.new(0, railHeight * 0.5, HUB_CENTER_Z + halfZ),
+		},
+		{
+			name = "SouthRail",
+			size = Vector3.new(PLAZA_SIZE_X, railHeight, 1.5),
+			cf = CFrame.new(0, railHeight * 0.5, HUB_CENTER_Z - halfZ),
+		},
+		{
+			name = "WestRail",
+			size = Vector3.new(1.5, railHeight, PLAZA_SIZE_Z),
+			cf = CFrame.new(-halfX, railHeight * 0.5, HUB_CENTER_Z),
+		},
+		{
+			name = "EastRail",
+			size = Vector3.new(1.5, railHeight, PLAZA_SIZE_Z),
+			cf = CFrame.new(halfX, railHeight * 0.5, HUB_CENTER_Z),
+		},
+	}
+	for _, r in ipairs(rails) do
+		makePart(
+			r.name,
+			r.size,
+			r.cf,
+			Color3.fromRGB(48, 60, 84),
+			Enum.Material.Metal,
+			hub,
+			true,
+			0.35
+		)
+		makePart(
+			r.name .. "_NeonTop",
+			Vector3.new(r.size.X, 0.4, r.size.Z),
+			r.cf * CFrame.new(0, railHeight * 0.5 + 0.2, 0),
+			Color3.fromRGB(0, 212, 255),
+			Enum.Material.Neon,
+			hub,
+			false
+		)
+	end
+
+	-- 2. Three Physical Walk-In Queue Gates along North Edge (Z = -172)
+	local gateZ = HUB_CENTER_Z + 48.0
+	for _, spec in ipairs(GATE_SPECS) do
+		local gateModel = Instance.new("Model")
+		gateModel.Name = spec.name
+		gateModel.Parent = hub
+
+		local pad = makePart(
+			spec.name .. "_Pad",
+			Vector3.new(20, 0.6, 14),
+			CFrame.new(spec.xOffset, 0.3, gateZ),
+			spec.color,
+			Enum.Material.Neon,
+			gateModel,
+			false,
+			0.25
+		)
+		pad:SetAttribute("QueueModeId", spec.modeId)
+		self._gateTouchParts[spec.modeId] = pad
+
+		-- Left & Right Pillars + Overhead Arch Bar
+		makePart(
+			"PillarL",
+			Vector3.new(1.8, 13, 1.8),
+			CFrame.new(spec.xOffset - 9.5, 6.5, gateZ + 5.5),
+			Color3.fromRGB(28, 36, 52),
+			Enum.Material.Metal,
+			gateModel,
+			true
+		)
+		makePart(
+			"PillarR",
+			Vector3.new(1.8, 13, 1.8),
+			CFrame.new(spec.xOffset + 9.5, 6.5, gateZ + 5.5),
+			Color3.fromRGB(28, 36, 52),
+			Enum.Material.Metal,
+			gateModel,
+			true
+		)
+		local archBar = makePart(
+			"ArchHeader",
+			Vector3.new(21, 2.2, 2.0),
+			CFrame.new(spec.xOffset, 13.5, gateZ + 5.5),
+			spec.color,
+			Enum.Material.Neon,
+			gateModel,
+			false
+		)
+
+		local bill = Instance.new("BillboardGui")
+		bill.Name = "GateBillboard"
+		bill.Size = UDim2.fromScale(18, 6.5)
+		bill.StudsOffset = Vector3.new(0, 4.5, 0)
+		bill.MaxDistance = 160
+		bill.AlwaysOnTop = false
+		bill.Parent = archBar
+
+		local bg = Instance.new("Frame")
+		bg.Size = UDim2.fromScale(1, 1)
+		bg.BackgroundColor3 = Color3.fromRGB(16, 22, 34)
+		bg.BackgroundTransparency = 0.12
+		bg.Parent = bill
+		local corner = Instance.new("UICorner")
+		corner.CornerRadius = UDim.new(0, 12)
+		corner.Parent = bg
+		local stroke = Instance.new("UIStroke")
+		stroke.Color = spec.color
+		stroke.Thickness = 3
+		stroke.Parent = bg
+
+		local titleLbl = Instance.new("TextLabel")
+		titleLbl.Size = UDim2.new(1, -8, 0.42, 0)
+		titleLbl.Position = UDim2.fromScale(0, 0.04)
+		titleLbl.BackgroundTransparency = 1
+		titleLbl.Font = Enum.Font.GothamBlack
+		titleLbl.TextScaled = true
+		titleLbl.TextColor3 = spec.color
+		titleLbl.Text = spec.title
+		titleLbl.Parent = bg
+
+		local subLbl = Instance.new("TextLabel")
+		subLbl.Size = UDim2.new(1, -8, 0.24, 0)
+		subLbl.Position = UDim2.fromScale(0, 0.46)
+		subLbl.BackgroundTransparency = 1
+		subLbl.Font = Enum.Font.GothamBold
+		subLbl.TextScaled = true
+		subLbl.TextColor3 = Color3.fromRGB(235, 240, 250)
+		subLbl.Text = spec.subtitle
+		subLbl.Parent = bg
+
+		local countLbl = Instance.new("TextLabel")
+		countLbl.Name = "QueueCountLabel"
+		countLbl.Size = UDim2.new(1, -8, 0.26, 0)
+		countLbl.Position = UDim2.fromScale(0, 0.72)
+		countLbl.BackgroundTransparency = 1
+		countLbl.Font = Enum.Font.RobotoMono
+		countLbl.TextScaled = true
+		countLbl.TextColor3 = Color3.fromRGB(0, 230, 118)
+		countLbl.Text = string.format("QUEUED: 0 / %d", ActiveProfile.session.maxPlayersPerMatch)
+		countLbl.Parent = bg
+		self._gateCountLabels[spec.modeId] = countLbl
+	end
+
+	-- 3. Warmup Speed Pad (West Side, X = -46, Z = -220)
+	local warmupPad = makePart(
+		"LobbyWarmupPad",
+		Vector3.new(14, 0.5, 36),
+		CFrame.new(-46, 0.25, HUB_CENTER_Z),
+		Color3.fromRGB(0, 230, 118),
+		Enum.Material.Neon,
+		hub,
+		false,
+		0.3
+	)
+	local wBill = Instance.new("BillboardGui")
+	wBill.Size = UDim2.fromScale(14, 3.2)
+	wBill.StudsOffset = Vector3.new(0, 4.5, 0)
+	wBill.MaxDistance = 120
+	wBill.Parent = warmupPad
+	local wLbl = Instance.new("TextLabel")
+	wLbl.Size = UDim2.fromScale(1, 1)
+	wLbl.BackgroundColor3 = Color3.fromRGB(16, 22, 34)
+	wLbl.BackgroundTransparency = 0.2
+	wLbl.Font = Enum.Font.GothamBlack
+	wLbl.TextScaled = true
+	wLbl.TextColor3 = Color3.fromRGB(0, 230, 118)
+	wLbl.Text = "WARMUP SPEED PAD — SPRINT TEST!"
+	wLbl.Parent = wBill
+
+	self._janitor:Add(warmupPad.Touched:Connect(function(hit: BasePart)
+		local char = hit.Parent
+		if not char then
+			return
+		end
+		local player = Players:GetPlayerFromCharacter(char)
+		if not player then
+			return
+		end
+		local now = os.clock()
+		if (self._warmupCooldown[player.UserId] or 0) > now then
+			return
+		end
+		self._warmupCooldown[player.UserId] = now + 2.5
+		local hum = char:FindFirstChildOfClass("Humanoid")
+		if hum then
+			hum.WalkSpeed = 34
+			task.delay(2.2, function()
+				if hum and hum.Parent then
+					hum.WalkSpeed = 16
+				end
+			end)
+		end
+	end))
+
+	-- 4. Shop / Wardrobe Showcase Booth with ProximityPrompt (East Side, X = +46, Z = -220)
+	local boothBase = makePart(
+		"ShopShowcaseBooth",
+		Vector3.new(16, 2.0, 24),
+		CFrame.new(46, 1.0, HUB_CENTER_Z),
+		Color3.fromRGB(28, 38, 58),
+		Enum.Material.SmoothPlastic,
+		hub,
+		true
+	)
+	local showcaseColors = {
+		{ name = "Totem_Vanguard", zOff = -7, color = Color3.fromRGB(0, 102, 255), height = 6.2 },
+		{ name = "Totem_Zephyr", zOff = 0, color = Color3.fromRGB(0, 212, 255), height = 5.85 },
+		{ name = "Totem_Colossus", zOff = 7, color = Color3.fromRGB(255, 46, 76), height = 6.8 },
+	}
+	for _, t in ipairs(showcaseColors) do
+		makePart(
+			t.name,
+			Vector3.new(2.6, t.height, 2.0),
+			CFrame.new(46, 2.0 + t.height * 0.5, HUB_CENTER_Z + t.zOff),
+			t.color,
+			Enum.Material.Neon,
+			hub,
+			false,
+			0.15
+		)
+	end
+
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.Name = "ShopBoothPrompt"
+	prompt.ActionText = "Open Loadout & Shop"
+	prompt.ObjectText = "Apex Wardrobe Booth"
+	prompt.MaxActivationDistance = 16
+	prompt.HoldDuration = 0
+	prompt.RequiresLineOfSight = false
+	prompt.Parent = boothBase
+
+	self._janitor:Add(prompt.Triggered:Connect(function(player: Player)
+		if self._remotes then
+			self._remotes.OpenShop:FireClient(player)
+		end
+	end))
+
+	local sBill = Instance.new("BillboardGui")
+	sBill.Size = UDim2.fromScale(14, 3.2)
+	sBill.StudsOffset = Vector3.new(0, 8.5, 0)
+	sBill.MaxDistance = 120
+	sBill.Parent = boothBase
+	local sLbl = Instance.new("TextLabel")
+	sLbl.Size = UDim2.fromScale(1, 1)
+	sLbl.BackgroundColor3 = Color3.fromRGB(16, 22, 34)
+	sLbl.BackgroundTransparency = 0.2
+	sLbl.Font = Enum.Font.GothamBlack
+	sLbl.TextScaled = true
+	sLbl.TextColor3 = Color3.fromRGB(255, 208, 0)
+	sLbl.Text = "APEX WARDROBE & LOADOUT [E]"
+	sLbl.Parent = sBill
+
+	-- 5. 3D Champion Podium & Live Server Record Jumbotron (South Edge, Z = -266, facing +Z)
+	local podiumZ = HUB_CENTER_Z - 46.0
+	makePart(
+		"ChampionPodium_1st",
+		Vector3.new(10, 4.5, 10),
+		CFrame.new(0, 2.25, podiumZ + 8),
+		Color3.fromRGB(255, 208, 0),
+		Enum.Material.SmoothPlastic,
+		hub,
+		true
+	)
+	makePart(
+		"ChampionPodium_2nd",
+		Vector3.new(9, 3.0, 9),
+		CFrame.new(-10.5, 1.5, podiumZ + 8),
+		Color3.fromRGB(203, 213, 225),
+		Enum.Material.SmoothPlastic,
+		hub,
+		true
+	)
+	makePart(
+		"ChampionPodium_3rd",
+		Vector3.new(9, 2.0, 9),
+		CFrame.new(10.5, 1.0, podiumZ + 8),
+		Color3.fromRGB(205, 127, 50),
+		Enum.Material.SmoothPlastic,
+		hub,
+		true
+	)
+
+	local jumbotron = makePart(
+		"ServerRecordJumbotron",
+		Vector3.new(48, 22, 2.4),
+		CFrame.new(0, 17, podiumZ - 4),
+		Color3.fromRGB(16, 22, 34),
+		Enum.Material.SmoothPlastic,
+		hub,
+		true
+	)
+
+	local surf = Instance.new("SurfaceGui")
+	surf.Name = "JumbotronSurface"
+	surf.Face = Enum.NormalId.Back -- Faces +Z toward the center of the Lobby Plaza
+	surf.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	surf.PixelsPerStud = 24
+	surf.Parent = jumbotron
+
+	local jBg = Instance.new("Frame")
+	jBg.Size = UDim2.fromScale(1, 1)
+	jBg.BackgroundColor3 = Color3.fromRGB(14, 20, 32)
+	jBg.BorderSizePixel = 0
+	jBg.Parent = surf
+
+	local jTitle = Instance.new("TextLabel")
+	jTitle.Size = UDim2.new(1, -24, 0.20, 0)
+	jTitle.Position = UDim2.fromOffset(12, 10)
+	jTitle.BackgroundTransparency = 1
+	jTitle.Font = Enum.Font.GothamBlack
+	jTitle.TextScaled = true
+	jTitle.TextColor3 = Color3.fromRGB(255, 208, 0)
+	jTitle.Text = "HELIOS ORBITAL RING — LIVE SERVER RECORDS"
+	jTitle.Parent = jBg
+
+	local eventDefaults = {
+		{ id = "slice_01_turbo_sprint", name = "TURBO SPRINT (100m)", unit = "sec", wr = 9.2 },
+		{ id = "ev01_aero_glider", name = "AERO GLIDER LAUNCH", unit = "m", wr = 600.0 },
+		{ id = "ev02_tower_breaker", name = "TOWER BREAKER (24 SLABS)", unit = "sec", wr = 12.0 },
+	}
+	for idx, ev in ipairs(eventDefaults) do
+		local line = Instance.new("TextLabel")
+		line.Name = "Record_" .. ev.id
+		line.Size = UDim2.new(1, -40, 0.17, 0)
+		line.Position = UDim2.new(0, 20, 0.24 + (idx - 1) * 0.18, 0)
+		line.BackgroundColor3 = Color3.fromRGB(24, 34, 52)
+		line.BackgroundTransparency = 0.2
+		line.Font = Enum.Font.RobotoMono
+		line.TextScaled = true
+		line.TextColor3 = Color3.fromRGB(235, 244, 255)
+		local scoreStr = if ev.unit == "m"
+			then string.format("%.1fm", ev.wr)
+			else string.format("%.2fs", ev.wr)
+		line.Text = string.format("  #1 %-24s  |  %s  (ApexPace_WR)", ev.name, scoreStr)
+		line.Parent = jBg
+		self._jumbotronLines[ev.id] = line
+	end
+
+	local champLbl = Instance.new("TextLabel")
+	champLbl.Name = "LatestChampionLabel"
+	champLbl.Size = UDim2.new(1, -40, 0.15, 0)
+	champLbl.Position = UDim2.new(0, 20, 0.81, 0)
+	champLbl.BackgroundTransparency = 1
+	champLbl.Font = Enum.Font.GothamBlack
+	champLbl.TextScaled = true
+	champLbl.TextColor3 = Color3.fromRGB(0, 230, 118)
+	champLbl.Text = "WALK INTO A QUEUE GATE TO RACE — OR BUILD A PARTY WITH FRIENDS!"
+	champLbl.Parent = jBg
+	self._championLabel = champLbl
+
+	-- 6. Safe Stadium Viewing Deck / Race Parking Platform (Y = 42, Z = -90)
+	-- Keeps active racers' real Roblox characters safely supported during heats (zero void falls!)
+	makePart(
+		"StadiumViewingDeck",
+		Vector3.new(44, 2, 24),
+		CFrame.new(0, 42, -90),
+		Color3.fromRGB(26, 34, 50),
+		Enum.Material.SmoothPlastic,
+		hub,
+		true
+	)
+	local deckRails: { { name: string, size: Vector3, cf: CFrame } } = {
+		{ name = "DeckRailN", size = Vector3.new(44, 4, 1), cf = CFrame.new(0, 45, -78) },
+		{ name = "DeckRailS", size = Vector3.new(44, 4, 1), cf = CFrame.new(0, 45, -102) },
+		{ name = "DeckRailW", size = Vector3.new(1, 4, 24), cf = CFrame.new(-22, 45, -90) },
+		{ name = "DeckRailE", size = Vector3.new(1, 4, 24), cf = CFrame.new(22, 45, -90) },
+	}
+	for _, dr in ipairs(deckRails) do
+		makePart(
+			dr.name,
+			dr.size,
+			dr.cf,
+			Color3.fromRGB(0, 175, 255),
+			Enum.Material.ForceField,
+			hub,
+			true,
+			0.65
+		)
+	end
+
+	print(
+		"[EnvironmentService] Persistent Workspace.HeliosLobbyHub built at Z=-220 (3 Queue Gates, Jumbotron, Shop Booth, Warmup Pad)"
+	)
+end
+
+function EnvironmentService.GetGateTouchParts(
+	self: EnvironmentServiceInstance
+): { [GameTypes.GameModeId]: BasePart }
+	return self._gateTouchParts
+end
+
+function EnvironmentService.GetLobbySpawnCFrame(_self: EnvironmentServiceInstance): CFrame
+	return CFrame.new(0, 4.5, HUB_CENTER_Z + 20.0)
+end
+
+function EnvironmentService.GetRaceParkingCFrame(
+	_self: EnvironmentServiceInstance,
+	laneIndex: number
+): CFrame
+	local xOff = (laneIndex - 4.5) * 4.0
+	return CFrame.new(xOff, 46.0, -90.0)
+end
+
+function EnvironmentService.TeleportPlayerToLobby(self: EnvironmentServiceInstance, player: Player)
+	local char = player.Character
+	if not char then
+		return
+	end
+	local hrp = char:FindFirstChild("HumanoidRootPart")
+	if hrp and hrp:IsA("BasePart") then
+		hrp.AssemblyLinearVelocity = Vector3.zero
+		hrp.CFrame = self:GetLobbySpawnCFrame()
+	end
+end
+
+function EnvironmentService.TeleportPlayerToRaceDeck(
+	self: EnvironmentServiceInstance,
+	player: Player,
+	laneIndex: number
+)
+	local char = player.Character
+	if not char then
+		return
+	end
+	local hrp = char:FindFirstChild("HumanoidRootPart")
+	if hrp and hrp:IsA("BasePart") then
+		hrp.AssemblyLinearVelocity = Vector3.zero
+		hrp.CFrame = self:GetRaceParkingCFrame(laneIndex)
+	end
+end
+
+function EnvironmentService.UpdateGateDisplays(
+	self: EnvironmentServiceInstance,
+	queueCounts: { [string]: number },
+	countdownModeId: string?,
+	countdownRemainingSec: number?
+)
+	local maxPlayers = ActiveProfile.session.maxPlayersPerMatch
+	for modeId, lbl in pairs(self._gateCountLabels) do
+		local cnt = queueCounts[modeId] or 0
+		if countdownModeId == modeId and countdownRemainingSec ~= nil and cnt > 0 then
+			lbl.Text = string.format(
+				"QUEUED: %d / %d  |  START IN %ds!",
+				cnt,
+				maxPlayers,
+				math.max(1, math.ceil(countdownRemainingSec))
+			)
+			lbl.TextColor3 = Color3.fromRGB(255, 208, 0)
+		else
+			lbl.Text = string.format("QUEUED: %d / %d", cnt, maxPlayers)
+			lbl.TextColor3 = Color3.fromRGB(0, 230, 118)
+		end
+	end
+end
+
+function EnvironmentService.UpdateJumbotron(
+	self: EnvironmentServiceInstance,
+	records: { JumbotronRecord },
+	latestChampionText: string?
+)
+	for _, rec in ipairs(records) do
+		local lbl = self._jumbotronLines[rec.eventId]
+		if lbl then
+			local scoreStr = if rec.scoreUnit == "m"
+				then string.format("%.1fm", rec.scoreValue)
+				else string.format("%.2fs", rec.scoreValue)
+			lbl.Text = string.format(
+				"  #1 %-24s  |  %s  (%s)",
+				string.upper(rec.displayName),
+				scoreStr,
+				rec.holderName
+			)
+		end
+	end
+	if self._championLabel and type(latestChampionText) == "string" and #latestChampionText > 0 then
+		self._championLabel.Text = latestChampionText
+	end
+end
+
+function EnvironmentService.Start(self: EnvironmentServiceInstance)
+	self:_setupPersistentLighting()
+	self:_buildHeliosLobbyHub()
+
+	self._janitor:Add(Players.PlayerRemoving:Connect(function(player: Player)
+		self._warmupCooldown[player.UserId] = nil
+	end))
+end
+
+return EnvironmentService

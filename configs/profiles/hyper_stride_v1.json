@@ -13,6 +13,11 @@
     "maxPlayersPerMatch": 8,
     "aiBotBackfill": true,
     "lobbyWaitSec": 12,
+    "queueCountdownSec": 5,
+    "autoQueueSoloAfterSec": 10,
+    "serverHypeDurationSec": 900,
+    "serverHypeCoinBonusPct": 20,
+    "partyCoinBonusPct": 15,
     "countdownSec": 3,
     "goLaunchBurstSec": 0.05,
     "finishCoastHoldSec": 2.0,
@@ -677,7 +682,9 @@
       "ModeSelect": 3,
       "EventSelect": 3,
       "CheerPick": 2,
-      "QuestClaim": 3
+      "QuestClaim": 3,
+      "QueueAction": 5,
+      "PartyAction": 4
     },
     "antiMacroSlidingWindowSec": [0.5, 1.0],
     "antiMacroMaxInputsPerSec": 16,

@@ -281,14 +281,19 @@ function VfxManager.Step(
 		return
 	end
 
-	-- Diegetic Kinetic Core Color Language (incorporates equipped Mach Aura colorway in Overdrive)
+	-- Diegetic Kinetic Core Color Language (Fix #8: preserves archetype accent color below 0.45 speed!)
+	local accentAttr = runnerPart:GetAttribute("ArchetypeAccentHex")
+	local baseAccentColor = if type(accentAttr) == "string"
+		then parseHexColor(accentAttr, COLOR_COBALT)
+		else COLOR_COBALT
+
 	if inOverdrive then
 		runnerPart.Color = self._auraSecondaryColor
 		self:TriggerOverdriveShockwave(runnerPart.Position)
 	elseif speedNorm >= 0.45 then
 		runnerPart.Color = self._auraPrimaryColor
 	else
-		runnerPart.Color = COLOR_COBALT
+		runnerPart.Color = baseAccentColor
 	end
 
 	-- Smooth TweenService fading Afterimage trail clones (High: 0.08s, Medium: 0.16s, Low/Off: off)

@@ -8,6 +8,7 @@ local MemoryStoreService = game:GetService("MemoryStoreService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Janitor = require(ReplicatedStorage.Packages.Janitor)
 local ActiveProfile = require(ReplicatedStorage.Shared.Profiles.ActiveProfile)
 local Remotes = require(ReplicatedStorage.Shared.Network.Remotes)
 local GhostCodec = require(ReplicatedStorage.Shared.MathCore.GhostCodec)
@@ -24,6 +25,7 @@ GhostReplayService.__index = GhostReplayService
 
 export type GhostReplayServiceInstance = typeof(setmetatable(
 	{} :: {
+		_janitor: any,
 		_remotes: Remotes.RemoteHandles?,
 		_dataService: DataService.DataServiceInstance?,
 		_sampleAccumSec: number,
@@ -139,6 +141,7 @@ function GhostReplayService.new(): GhostReplayServiceInstance
 	end
 
 	return setmetatable({
+		_janitor = Janitor.new(),
 		_remotes = nil :: Remotes.RemoteHandles?,
 		_dataService = nil :: DataService.DataServiceInstance?,
 		_sampleAccumSec = 0,
@@ -316,10 +319,21 @@ function GhostReplayService.ClearClientGhosts(self: GhostReplayServiceInstance)
 	end
 end
 
+function GhostReplayService.GetServerBestHolder(
+	self: GhostReplayServiceInstance,
+	eventId: string
+): (string, number?)
+	local rec = self._rankedServerBestByEvent[eventId] or self._casualServerBestByEvent[eventId]
+	if rec then
+		return rec.holderName, rec.scoreValue
+	end
+	return "ApexPace_WR", nil
+end
+
 function GhostReplayService.Start(self: GhostReplayServiceInstance)
-	Players.PlayerRemoving:Connect(function(player: Player)
+	self._janitor:Add(Players.PlayerRemoving:Connect(function(player: Player)
 		self._activeSamplesByUser[player.UserId] = nil
-	end)
+	end))
 end
 
 return GhostReplayService

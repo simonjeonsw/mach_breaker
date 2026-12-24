@@ -299,6 +299,7 @@ export type ActiveProfileType = {
 	},
 	session: {
 		aiBotBackfill: boolean,
+		autoQueueSoloAfterSec: number,
 		countdownSec: number,
 		finishCoastHoldSec: number,
 		gameModes: { string },
@@ -306,7 +307,11 @@ export type ActiveProfileType = {
 		lobbyWaitSec: number,
 		maxPlayersPerMatch: number,
 		minPlayersToStart: number,
+		partyCoinBonusPct: number,
+		queueCountdownSec: number,
 		resultScreenSec: number,
+		serverHypeCoinBonusPct: number,
+		serverHypeDurationSec: number,
 	},
 	stagesOrEvents: { EventStageSpec },
 	tournamentConfig: {

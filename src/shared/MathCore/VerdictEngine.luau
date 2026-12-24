@@ -109,4 +109,15 @@ function VerdictEngine.Evaluate(
 	}
 end
 
+-- Fix #3 (TASK-040): Prevent solo AFK / Ranked podium bonus farming.
+-- Podium bonus coins are ONLY granted when QUALIFIED/WR in a multi-racer non-Ranked heat (>= 2 lanes).
+function VerdictEngine.IsPodiumBonusEligible(
+	modeId: string,
+	verdict: GameTypes.VerdictCode,
+	totalParticipants: number
+): boolean
+	local isQualified = (verdict == "QUALIFIED" or verdict == "NEW_WORLD_RECORD")
+	return isQualified and modeId ~= "RANKED_TIMETRIAL" and totalParticipants >= 2
+end
+
 return VerdictEngine

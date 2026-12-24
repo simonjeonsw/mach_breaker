@@ -1,0 +1,497 @@
+--!strict
+-- Server-Authoritative Walk-In Queue Gate, Opt-In Matchmaking & Party/Room Coordinator
+-- Wraps pure QueueManager with physical HeliosLobbyHub Queue Gates, Rem_QueueAction,
+-- Rem_PartyAction, Rem_QueueSync, configurable autoQueueSoloAfterSec, and Party +15% Coin Bonus.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local Janitor = require(ReplicatedStorage.Packages.Janitor)
+local ActiveProfile = require(ReplicatedStorage.Shared.Profiles.ActiveProfile)
+local GameTypes = require(ReplicatedStorage.Shared.Types.GameTypes)
+local Remotes = require(ReplicatedStorage.Shared.Network.Remotes)
+local QueueManager = require(ReplicatedStorage.Shared.MathCore.QueueManager)
+local SanityValidator = require(script.Parent.Parent.Security.SanityValidator)
+local EnvironmentService = require(script.Parent.EnvironmentService)
+
+export type ReadyHeatRequest = {
+	modeId: GameTypes.GameModeId,
+	participantUserIds: { number },
+	selectedEventId: string?,
+}
+
+local LobbyQueueService = {}
+LobbyQueueService.__index = LobbyQueueService
+
+export type LobbyQueueServiceInstance = typeof(setmetatable(
+	{} :: {
+		_janitor: any,
+		_remotes: Remotes.RemoteHandles?,
+		_envService: EnvironmentService.EnvironmentServiceInstance?,
+		_sanity: SanityValidator.SanityValidatorInstance,
+		_state: QueueManager.QueueManagerState,
+		_touchDebounce: { [number]: number },
+		_countdownModeId: GameTypes.GameModeId?,
+		_countdownRemainingSec: number,
+		_instantStartRequested: boolean,
+		_selectedEventByMode: { [string]: string },
+		_optedOutAutoQueue: { [number]: boolean },
+		_idleSinceByUser: { [number]: number },
+		_lastDisplaySec: number,
+		_matchIsBusy: boolean,
+	},
+	LobbyQueueService
+))
+
+function LobbyQueueService.new(): LobbyQueueServiceInstance
+	local sanity = SanityValidator.new(ActiveProfile.security.remoteRateLimitsPerSec, nil)
+	return setmetatable({
+		_janitor = Janitor.new(),
+		_remotes = nil :: Remotes.RemoteHandles?,
+		_envService = nil :: EnvironmentService.EnvironmentServiceInstance?,
+		_sanity = sanity,
+		_state = QueueManager.New(ActiveProfile.session.maxPlayersPerMatch),
+		_touchDebounce = {} :: { [number]: number },
+		_countdownModeId = nil :: GameTypes.GameModeId?,
+		_countdownRemainingSec = 0,
+		_instantStartRequested = false,
+		_selectedEventByMode = {
+			CASUAL_HEAT = "slice_01_turbo_sprint",
+			RANKED_TIMETRIAL = "slice_01_turbo_sprint",
+		},
+		_optedOutAutoQueue = {} :: { [number]: boolean },
+		_idleSinceByUser = {} :: { [number]: number },
+		_lastDisplaySec = -1,
+		_matchIsBusy = false,
+	}, LobbyQueueService)
+end
+
+function LobbyQueueService.Init(
+	self: LobbyQueueServiceInstance,
+	remotes: Remotes.RemoteHandles,
+	envService: EnvironmentService.EnvironmentServiceInstance
+)
+	self._remotes = remotes
+	self._envService = envService
+end
+
+function LobbyQueueService.SetMatchBusy(self: LobbyQueueServiceInstance, busy: boolean)
+	self._matchIsBusy = busy
+	if not busy then
+		-- Refresh idle timers for players currently in Lobby so auto-queue counts cleanly from Lobby entry
+		local now = os.clock()
+		for _, p in ipairs(Players:GetPlayers()) do
+			self._idleSinceByUser[p.UserId] = now
+		end
+	end
+end
+
+function LobbyQueueService.SetSelectedEventForMode(
+	self: LobbyQueueServiceInstance,
+	modeId: string,
+	eventId: string
+)
+	self._selectedEventByMode[modeId] = eventId
+	self:_broadcastQueueSync()
+end
+
+function LobbyQueueService._pickNextCountdownMode(
+	self: LobbyQueueServiceInstance
+): GameTypes.GameModeId?
+	local counts = QueueManager.GetQueueCounts(self._state)
+	local cCasual = counts["CASUAL_HEAT"] or 0
+	local cCup = counts["KNOCKOUT_TOURNAMENT"] or 0
+	local cRanked = counts["RANKED_TIMETRIAL"] or 0
+
+	if self._countdownModeId == "CASUAL_HEAT" and cCasual > 0 then
+		return "CASUAL_HEAT"
+	elseif self._countdownModeId == "KNOCKOUT_TOURNAMENT" and cCup > 0 then
+		return "KNOCKOUT_TOURNAMENT"
+	elseif self._countdownModeId == "RANKED_TIMETRIAL" and cRanked > 0 then
+		return "RANKED_TIMETRIAL"
+	end
+
+	local bestMode: GameTypes.GameModeId? = nil
+	local bestCount = 0
+	if cCasual > bestCount then
+		bestCount = cCasual
+		bestMode = "CASUAL_HEAT"
+	end
+	if cCup > bestCount then
+		bestCount = cCup
+		bestMode = "KNOCKOUT_TOURNAMENT"
+	end
+	if cRanked > bestCount then
+		bestMode = "RANKED_TIMETRIAL"
+	end
+	return bestMode
+end
+
+function LobbyQueueService._syncGateDisplays(self: LobbyQueueServiceInstance)
+	local counts = QueueManager.GetQueueCounts(self._state)
+	if self._envService then
+		self._envService:UpdateGateDisplays(
+			counts,
+			self._countdownModeId,
+			if self._countdownModeId then self._countdownRemainingSec else nil
+		)
+	end
+end
+
+function LobbyQueueService._broadcastQueueSync(self: LobbyQueueServiceInstance)
+	local remotes = self._remotes
+	if not remotes then
+		return
+	end
+	local counts = QueueManager.GetQueueCounts(self._state)
+	self:_syncGateDisplays()
+
+	-- Serialize queued modes and party rooms with string keys for safe RemoteEvent delivery
+	local queuedByUserStr: { [string]: string } = {}
+	for uid, modeId in pairs(self._state.playerQueuedMode) do
+		queuedByUserStr[tostring(uid)] = modeId
+	end
+
+	local roomsPayload: {
+		[string]: {
+			roomCode: string,
+			leaderUserId: number,
+			memberNames: { string },
+			memberCount: number,
+		},
+	} =
+		{}
+	for code, room in pairs(self._state.rooms) do
+		local names: { string } = {}
+		for _, memberUid in ipairs(room.memberUserIds) do
+			local p = Players:GetPlayerByUserId(memberUid)
+			table.insert(names, if p then p.Name else ("User_" .. tostring(memberUid)))
+		end
+		roomsPayload[code] = {
+			roomCode = room.roomCode,
+			leaderUserId = room.leaderUserId,
+			memberNames = names,
+			memberCount = #room.memberUserIds,
+		}
+	end
+
+	local playerRoomStr: { [string]: string } = {}
+	for uid, code in pairs(self._state.playerRoomCode) do
+		playerRoomStr[tostring(uid)] = code
+	end
+
+	remotes.QueueSync:FireAllClients({
+		counts = counts,
+		countdownModeId = self._countdownModeId,
+		countdownRemainingSec = if self._countdownModeId
+			then math.max(0, self._countdownRemainingSec)
+			else nil,
+		queuedByUser = queuedByUserStr,
+		rooms = roomsPayload,
+		playerRoom = playerRoomStr,
+		partyCoinBonusPct = ActiveProfile.session.partyCoinBonusPct,
+		maxPlayers = ActiveProfile.session.maxPlayersPerMatch,
+	})
+end
+
+function LobbyQueueService._joinPlayerToMode(
+	self: LobbyQueueServiceInstance,
+	player: Player,
+	modeId: GameTypes.GameModeId
+)
+	local ok, reason = QueueManager.JoinQueue(self._state, player.UserId, modeId)
+	if not ok then
+		print(
+			string.format(
+				"[LobbyQueueService] %s queue join (%s) rejected: %s",
+				player.Name,
+				modeId,
+				reason
+			)
+		)
+		return
+	end
+	self._optedOutAutoQueue[player.UserId] = nil
+	if self._countdownModeId == nil then
+		self._countdownModeId = modeId
+		self._countdownRemainingSec = ActiveProfile.session.queueCountdownSec
+	end
+	print(
+		string.format(
+			"[LobbyQueueService] %s joined queue -> %s (count=%d/%d)",
+			player.Name,
+			modeId,
+			#self._state.queues[modeId],
+			ActiveProfile.session.maxPlayersPerMatch
+		)
+	)
+	self:_broadcastQueueSync()
+end
+
+-- Called by MatchService when in LOBBY phase to consume a ready opt-in queue batch
+function LobbyQueueService.ConsumeReadyHeat(self: LobbyQueueServiceInstance): ReadyHeatRequest?
+	local nextMode: GameTypes.GameModeId? = self:_pickNextCountdownMode()
+	if nextMode == nil then
+		self._countdownModeId = nil
+		self._instantStartRequested = false
+		return nil
+	end
+	local modeId: GameTypes.GameModeId = nextMode
+
+	if self._countdownModeId ~= modeId then
+		self._countdownModeId = modeId
+		self._countdownRemainingSec = ActiveProfile.session.queueCountdownSec
+		self:_broadcastQueueSync()
+	end
+
+	if self._instantStartRequested or self._countdownRemainingSec <= 0 then
+		local batch = QueueManager.DequeueMatchBatch(
+			self._state,
+			modeId,
+			ActiveProfile.session.maxPlayersPerMatch
+		)
+		self._instantStartRequested = false
+		self._countdownModeId = self:_pickNextCountdownMode()
+		if self._countdownModeId then
+			self._countdownRemainingSec = ActiveProfile.session.queueCountdownSec
+		else
+			self._countdownRemainingSec = 0
+		end
+		self:_broadcastQueueSync()
+
+		if #batch > 0 then
+			local req: ReadyHeatRequest = {
+				modeId = modeId,
+				participantUserIds = batch,
+				selectedEventId = self._selectedEventByMode[modeId :: string],
+			}
+			return req
+		end
+	end
+
+	return nil
+end
+
+function LobbyQueueService.HasPartyBonusInHeat(
+	self: LobbyQueueServiceInstance,
+	userId: number,
+	heatUserIds: { number }
+): boolean
+	return QueueManager.HasPartyBonusInHeat(self._state, userId, heatUserIds)
+end
+
+function LobbyQueueService.GetPartyCoinMultiplier(
+	self: LobbyQueueServiceInstance,
+	userId: number,
+	heatUserIds: { number }
+): number
+	if self:HasPartyBonusInHeat(userId, heatUserIds) then
+		return 1.0 + (ActiveProfile.session.partyCoinBonusPct / 100.0)
+	end
+	return 1.0
+end
+
+function LobbyQueueService.Start(self: LobbyQueueServiceInstance)
+	-- 1. Wire Physical Walk-In Queue Gates in HeliosLobbyHub
+	if self._envService then
+		local gateParts = self._envService:GetGateTouchParts()
+		local function bindGate(targetMode: GameTypes.GameModeId)
+			local touchPart = gateParts[targetMode]
+			if not touchPart then
+				return
+			end
+			self._janitor:Add(touchPart.Touched:Connect(function(hit: BasePart)
+				local char = hit.Parent
+				if not char then
+					return
+				end
+				local player = Players:GetPlayerFromCharacter(char)
+				if not player then
+					return
+				end
+				local now = os.clock()
+				if (self._touchDebounce[player.UserId] or 0) > now then
+					return
+				end
+				self._touchDebounce[player.UserId] = now + 1.0
+				if self._state.playerQueuedMode[player.UserId] == targetMode then
+					return
+				end
+				self:_joinPlayerToMode(player, targetMode)
+			end))
+		end
+		bindGate("CASUAL_HEAT")
+		bindGate("KNOCKOUT_TOURNAMENT")
+		bindGate("RANKED_TIMETRIAL")
+	end
+
+	-- 2. Wire Rem_QueueAction & Rem_PartyAction
+	local remotes = self._remotes
+	if remotes then
+		self._janitor:Add(
+			remotes.QueueAction.OnServerEvent:Connect(function(player: Player, payload: any)
+				if not self._sanity:ConsumeRateLimit(player.UserId, "QueueAction", os.clock()) then
+					return
+				end
+				if type(payload) ~= "table" or type(payload.action) ~= "string" then
+					return
+				end
+
+				if payload.action == "join" then
+					local targetMode: GameTypes.GameModeId? = nil
+					if payload.modeId == "CASUAL_HEAT" then
+						targetMode = "CASUAL_HEAT"
+					elseif payload.modeId == "KNOCKOUT_TOURNAMENT" then
+						targetMode = "KNOCKOUT_TOURNAMENT"
+					elseif payload.modeId == "RANKED_TIMETRIAL" then
+						targetMode = "RANKED_TIMETRIAL"
+					end
+					if targetMode then
+						if type(payload.eventId) == "string" then
+							self._selectedEventByMode[targetMode] = payload.eventId
+						end
+						self:_joinPlayerToMode(player, targetMode)
+					end
+				elseif payload.action == "leave" then
+					self._optedOutAutoQueue[player.UserId] = true
+					QueueManager.LeaveQueue(self._state, player.UserId)
+					self._countdownModeId = self:_pickNextCountdownMode()
+					if not self._countdownModeId then
+						self._countdownRemainingSec = 0
+					end
+					print(
+						string.format(
+							"[LobbyQueueService] %s left queue (browsing Lobby)",
+							player.Name
+						)
+					)
+					self:_broadcastQueueSync()
+				elseif payload.action == "start_now" then
+					local queuedMode: GameTypes.GameModeId? =
+						self._state.playerQueuedMode[player.UserId]
+					if queuedMode ~= nil then
+						local qMode: GameTypes.GameModeId = queuedMode
+						self._countdownModeId = qMode
+						self._countdownRemainingSec = 0
+						self._instantStartRequested = true
+						print(
+							string.format(
+								"[LobbyQueueService] %s triggered START NOW for %s",
+								player.Name,
+								qMode
+							)
+						)
+						self:_broadcastQueueSync()
+					end
+				end
+			end)
+		)
+
+		self._janitor:Add(
+			remotes.PartyAction.OnServerEvent:Connect(function(player: Player, payload: any)
+				if not self._sanity:ConsumeRateLimit(player.UserId, "PartyAction", os.clock()) then
+					return
+				end
+				if type(payload) ~= "table" or type(payload.action) ~= "string" then
+					return
+				end
+
+				if payload.action == "create" then
+					local res = QueueManager.CreateRoom(self._state, player.UserId)
+					if res.success and res.roomCode then
+						print(
+							string.format(
+								"[LobbyQueueService] %s created Party Room %s",
+								player.Name,
+								res.roomCode
+							)
+						)
+					end
+					self:_broadcastQueueSync()
+				elseif payload.action == "join" and type(payload.roomCode) == "string" then
+					local res = QueueManager.JoinRoom(self._state, player.UserId, payload.roomCode)
+					print(
+						string.format(
+							"[LobbyQueueService] %s join Party Room %s -> %s",
+							player.Name,
+							payload.roomCode,
+							res.reason
+						)
+					)
+					self:_broadcastQueueSync()
+				elseif payload.action == "leave" then
+					QueueManager.LeaveRoom(self._state, player.UserId)
+					print(string.format("[LobbyQueueService] %s left Party Room", player.Name))
+					self:_broadcastQueueSync()
+				end
+			end)
+		)
+	end
+
+	-- 3. Player Lifecycle Tracking
+	local function onPlayerAdded(player: Player)
+		self._idleSinceByUser[player.UserId] = os.clock()
+		task.defer(function()
+			self:_broadcastQueueSync()
+		end)
+	end
+	self._janitor:Add(Players.PlayerAdded:Connect(onPlayerAdded))
+	for _, p in ipairs(Players:GetPlayers()) do
+		onPlayerAdded(p)
+	end
+
+	self._janitor:Add(Players.PlayerRemoving:Connect(function(player: Player)
+		QueueManager.RemovePlayer(self._state, player.UserId)
+		self._sanity:ClearPlayer(player.UserId)
+		self._touchDebounce[player.UserId] = nil
+		self._optedOutAutoQueue[player.UserId] = nil
+		self._idleSinceByUser[player.UserId] = nil
+		self._countdownModeId = self:_pickNextCountdownMode()
+		self:_broadcastQueueSync()
+	end))
+
+	-- 4. Countdown & Configurable Solo Auto-Queue Heartbeat
+	self._janitor:Add(RunService.Heartbeat:Connect(function(dt: number)
+		local safeDt = math.min(dt, 0.1)
+		local nextMode: GameTypes.GameModeId? = self:_pickNextCountdownMode()
+		if nextMode ~= nil then
+			local activeQMode: GameTypes.GameModeId = nextMode
+			if self._countdownModeId ~= activeQMode then
+				self._countdownModeId = activeQMode
+				self._countdownRemainingSec = ActiveProfile.session.queueCountdownSec
+			end
+			if not self._matchIsBusy then
+				self._countdownRemainingSec = math.max(0, self._countdownRemainingSec - safeDt)
+				local wholeSec = math.ceil(self._countdownRemainingSec)
+				if wholeSec ~= self._lastDisplaySec then
+					self._lastDisplaySec = wholeSec
+					self:_broadcastQueueSync()
+				end
+			end
+		else
+			self._countdownModeId = nil
+			self._lastDisplaySec = -1
+
+			-- Configurable autoQueueSoloAfterSec (zero-friction FTUE & Studio playtest flow)
+			local autoAfter = ActiveProfile.session.autoQueueSoloAfterSec
+			if not self._matchIsBusy and autoAfter > 0 then
+				local now = os.clock()
+				for _, player in ipairs(Players:GetPlayers()) do
+					if
+						not self._optedOutAutoQueue[player.UserId]
+						and not self._state.playerQueuedMode[player.UserId]
+					then
+						local idleStart = self._idleSinceByUser[player.UserId] or now
+						if (now - idleStart) >= autoAfter then
+							self:_joinPlayerToMode(player, "CASUAL_HEAT")
+							break
+						end
+					end
+				end
+			end
+		end
+	end))
+end
+
+return LobbyQueueService

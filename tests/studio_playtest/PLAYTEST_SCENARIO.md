@@ -1,4 +1,4 @@
-# Automated Roblox Studio MCP Playtest Scenario — Mach Breakers
+# Automated Roblox Studio MCP Playtest Scenario — Hyper Stride: Apex Games
 **Gate**: `[G-PLAYTEST]`
 
 ## Scenario Checklist (Execute via `roblox-studio` MCP)

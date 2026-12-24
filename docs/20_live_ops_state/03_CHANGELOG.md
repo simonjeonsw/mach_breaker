@@ -3,6 +3,27 @@
 
 ---
 
+## [v0.5.0-phase3e-lobby-audit-seal] — 2026-12-24
+### Added
+- **Phase 3E 3D Helios Orbital Lobby Hub & Walk-In Queue/Party System (`TASK-040`)**:
+  - Added `EnvironmentService.luau` owning persistent Neo-Arcade daylight `Lighting`/`Atmosphere`/`BloomEffect` and `Workspace.HeliosLobbyHub` (`Z=-220`): `140x4x140` Orbital Plaza + `SpawnLocation` + safety guardrails, 3 glowing walk-in Queue Gates (`Gate_CASUAL_HEAT`, `Gate_KNOCKOUT_TOURNAMENT`, `Gate_RANKED_TIMETRIAL`) with live `BillboardGui` counters, `LobbyWarmupPad`, `ShopShowcaseBooth` (`ProximityPrompt` -> `Rem_OpenShop`), 3D Champion Podium & live `SurfaceGui` Server Record Jumbotron, and `StadiumViewingDeck` for active racers.
+  - Added pure `QueueManager.luau`, `LobbyQueueService.luau`, and `QueueAndPartyUI.luau` with opt-in matchmaking (zero forced hijacking of Lobby browsers), same-server Party Rooms (up to 8 players, `+15%` party coins), `SocialService:PromptGameInvite`, and configurable `session.autoQueueSoloAfterSec`.
+  - Expanded Lune unit tests to **15/15 PASS** (added Test 14 `QueueManager` & Test 15 Paid-Robux Cap Bypass / AFK Podium Block / Ironclad Tolerance).
+
+### Fixed (Final 11 White-Box Audit Remediation)
+- Bypassed 60s gameplay `maxGainPerMinuteSanityCap` for `dev_product_purchase` in `SanityValidator.luau` (still enforcing finite positive integer + `maxSoftCap`) and implemented real `dp_stadium_hype` (`+20%` server-wide Apex Coins for 15 min + broadcast).
+- Blocked AFK/Ranked/solo podium bonus farming via `VerdictEngine.IsPodiumBonusEligible` and persisted `_sessionWorldRecordByEvent` in `MatchService.luau` across event switches.
+- Established strict `DisplayOrder` hierarchy (`1/10/15/20/25/30`), mutual Shop/Daily drawer exclusion, and hid `LobbyModeBar`/`LobbyEventBar` during `JUDGING` VerdictCard.
+- Upgraded `tools/blender_normalize_roblox.py` for Phase 4A (`dimensionsWithin1Pct`, `originCheck`, `forwardAxisExpected`, 4-angle turntable PNGs, hard FAIL checks) and `.github/workflows/deploy-opencloud.yml` (`wally install` + full gates).
+- Removed legacy unverified `SELECT_ARCHETYPE`/`SELECT_MODE` from `ActionCommit`, preserved archetype accent color in `VfxManager`, pooled `HapticEffect` + added Ev01/Ev02 streak pitch escalation in `AudioHapticsManager`, wired Ironclad `+10%` glider timing tolerance in Casual, added `Janitor` to `GhostReplayService`, and updated `DataService` & `PLAYTEST_SCENARIO.md` docs.
+
+## [v0.4.5-phase3d-polish] — 2026-12-23 (`7e860fb`)
+### Added & Fixed
+- **Phase 3D White-Box Audit Remediation & Polish (`TASK-039` / `TASK-038B`)**:
+  - Fixed all 14 white-box audit bugs (multi-event client sync, all 7 Casual Passives via `ArchetypePassives.luau`, CoreGui & UI collision fixes, Ranked vs Casual ghost separation, string-key RemoteEvent serialization, queued mode/event safety, Ev01/Ev02 snapshot isolation, Ev01 Overdrive `>= 0.70`, `ACTION_CENTER` anti-macro exemption, WR medals verdict display, 60s currency history pruning).
+  - Added Visual Rhythm/Cadence Guide (`HudController` Gold Border pad echo + Live Cadence Sweet-Spot Meter), Hyperloop Speed-Feel Arena (`TurboSprintServer` arches, lane stripes, distance pylons, hollow Finish Arch, 3-car Maglev Express), and `AudioHapticsManager.luau`.
+  - Upgraded `tools/export_review_bundle.py` with `--group` role splits and `--max-part-kb` splitting.
+
 ## [v0.4.0-phase3c-multievent-mvp] — 2026-12-23
 ### Added
 - **Phase 3C Multi-Event MVP Expansion & Audit Fixes (`TASK-037`)**:

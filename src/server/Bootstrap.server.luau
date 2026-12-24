@@ -1,6 +1,6 @@
 --!strict
 -- Single Server Entry Point (Deterministic Init -> Start Lifecycle)
--- Matches docs/10_project_blueprints/08_TECHNICAL_DESIGN_DOC.md
+-- Phase 3E: Adds persistent EnvironmentService (HeliosLobbyHub + Lighting) and LobbyQueueService.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -13,10 +13,14 @@ local MonetizationService = require(script.Parent.Economy.MonetizationService)
 local RetentionService = require(script.Parent.Core.RetentionService)
 local GhostReplayService = require(script.Parent.Core.GhostReplayService)
 local TournamentService = require(script.Parent.Core.TournamentService)
+local EnvironmentService = require(script.Parent.Core.EnvironmentService)
+local LobbyQueueService = require(script.Parent.Core.LobbyQueueService)
 local MatchService = require(script.Parent.Core.MatchService)
 
 local remoteHandles = Remotes.InitServer()
 
+local environmentService = EnvironmentService.new()
+local lobbyQueueService = LobbyQueueService.new()
 local dataService = DataService.new()
 local policyGuardService = PolicyGuardService.new()
 local funnelService = FunnelTelemetryService.new()
@@ -28,11 +32,13 @@ local tournamentService = TournamentService.new()
 local matchService = MatchService.new()
 
 -- 1. Deterministic Init Phase
+environmentService:Init(remoteHandles)
+lobbyQueueService:Init(remoteHandles, environmentService)
 dataService:Init(remoteHandles)
 policyGuardService:Init(remoteHandles)
 funnelService:Init(dataService)
 economyService:Init(remoteHandles, dataService)
-monetizationService:Init(dataService, economyService)
+monetizationService:Init(dataService, economyService, retentionService)
 retentionService:Init(remoteHandles, dataService, economyService)
 ghostService:Init(remoteHandles, dataService)
 tournamentService:Init(
@@ -48,6 +54,7 @@ tournamentService:Init(
 			string.format("KNOCKOUT CHAMPION: %s!", championName),
 			string.format("Crowned 1v1 Final Champion (%s)!", formatted)
 		)
+		matchService:NotifyChampionCrowned(championName, formatted)
 	end
 )
 matchService:Init(remoteHandles, {
@@ -58,9 +65,13 @@ matchService:Init(remoteHandles, {
 	ghostService = ghostService,
 	tournamentService = tournamentService,
 	retentionService = retentionService,
+	environmentService = environmentService,
+	lobbyQueueService = lobbyQueueService,
 })
 
--- 2. Deterministic Start Phase
+-- 2. Deterministic Start Phase (Environment builds HeliosLobbyHub before LobbyQueueService binds gates!)
+environmentService:Start()
+lobbyQueueService:Start()
 dataService:Start()
 policyGuardService:Start()
 funnelService:Start()
@@ -71,4 +82,6 @@ ghostService:Start()
 tournamentService:Start()
 matchService:Start()
 
-print("[ServerBootstrap] Hyper Stride: Apex Games Server Online (Phase 3D White-Box Polish)")
+print(
+	"[ServerBootstrap] Hyper Stride: Apex Games Server Online (Phase 3E Helios Lobby Hub & Audit Seal)"
+)

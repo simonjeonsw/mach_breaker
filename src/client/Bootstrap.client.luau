@@ -1,7 +1,8 @@
 --!strict
 -- Single Client Entry Point (Deterministic Init -> Start Lifecycle)
--- Wires InputAdapter, ClientPredictor, RivalInterpolator, GhostRenderer, CameraDirector,
--- VfxManager, AudioHapticsManager, HUD, Shop, Retention & Verdict UI.
+-- Phase 3E: Opt-in Helios Lobby Hub Queue/Party UI, non-participant Lobby camera protection,
+-- mutual Shop/Daily drawer exclusion, DisplayOrder hierarchy, Shop ProximityPrompt trigger,
+-- and unified pitch-escalating audio across Ev00, Ev01, and Ev02.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -24,6 +25,7 @@ local HudController = require(script.Parent.UI.HudController)
 local PodiumAndVerdictUI = require(script.Parent.UI.PodiumAndVerdictUI)
 local ShopAndLoadoutUI = require(script.Parent.UI.ShopAndLoadoutUI)
 local ModeAndRetentionUI = require(script.Parent.UI.ModeAndRetentionUI)
+local QueueAndPartyUI = require(script.Parent.UI.QueueAndPartyUI)
 
 local remotes = Remotes.WaitForClient()
 local localPlayer = Players.LocalPlayer
@@ -39,16 +41,20 @@ local hud = HudController.new()
 local verdictUI = PodiumAndVerdictUI.new()
 local shopUI = ShopAndLoadoutUI.new()
 local retentionUI = ModeAndRetentionUI.new()
+local queuePartyUI = QueueAndPartyUI.new()
 
 local localLaneIndex = 1
+local localInHeat = false
 local currentPhase = "LOBBY"
 local activeEventId = "slice_01_turbo_sprint"
+local selectedEventId = "slice_01_turbo_sprint"
 local activeModeId = "CASUAL_HEAT"
 local equippedArchetypeId = "archetype_allrounder"
 local lastRoundNumber = -1
 local phaseStartClock = os.clock()
 local lastTournamentState: any = nil
 local lastLrMask = GameTypes.ACTION_NONE
+local clientAltStreak = 0
 local wasInOverdrive = false
 local countdownToken = 0
 
@@ -118,17 +124,25 @@ end
 -- 1. Init Phase
 inputAdapter:Init(remotes.MashPulse, function(actionMask: number)
 	local isCleanAlt = false
+	local pitchStreak = 0
 	if activeEventId == "slice_01_turbo_sprint" then
 		isCleanAlt = predictor:OnLocalPulse(actionMask)
+		local _, _, comboStacks = predictor:GetState()
+		pitchStreak = comboStacks
 	elseif actionMask == GameTypes.ACTION_LEFT or actionMask == GameTypes.ACTION_RIGHT then
+		-- Fix #9 (TASK-040): Track clean client alternating streak so Ev01 & Ev02 tap audio escalates pitch!
 		isCleanAlt = (lastLrMask == GameTypes.ACTION_NONE or lastLrMask ~= actionMask)
 		lastLrMask = actionMask
+		if isCleanAlt then
+			clientAltStreak = math.min(12, clientAltStreak + 1)
+		else
+			clientAltStreak = math.max(0, clientAltStreak - 2)
+		end
+		pitchStreak = clientAltStreak
 	end
 
-	-- Deliverable 9 & 11: Immediate Visual Cadence Echo + Pitch-Escalating Audio/Haptics for PC & Mobile!
 	hud:OnPadPulse(actionMask, isCleanAlt)
-	local _, _, comboStacks = predictor:GetState()
-	audioHaptics:OnTapPulse(actionMask, isCleanAlt, comboStacks)
+	audioHaptics:OnTapPulse(actionMask, isCleanAlt, pitchStreak)
 end)
 
 hud:Init(function(actionMask: number)
@@ -144,19 +158,24 @@ verdictUI:Init(function()
 	remotes.ActionCommit:FireServer({ actionId = "RETRY_HEAT" })
 end)
 
+-- Fix #4 (TASK-040): Mutual Drawer Exclusion (opening Shop closes Daily Quests and vice versa)
 shopUI:Init(function(action: string, category: string, itemId: string)
 	remotes.PurchaseRequest:FireServer({
 		action = action,
 		category = category,
 		itemId = itemId,
 	})
+end, function()
+	retentionUI:CloseDrawer()
 end)
 
 retentionUI:Init({
 	onSelectMode = function(modeId: string)
+		activeModeId = modeId
 		remotes.ModeSelect:FireServer({ modeId = modeId })
 	end,
 	onSelectEvent = function(eventId: string)
+		selectedEventId = eventId
 		remotes.EventSelect:FireServer({ eventId = eventId })
 	end,
 	onClaimQuest = function(questId: string)
@@ -176,9 +195,47 @@ retentionUI:Init({
 			)
 		end
 	end,
+	onDailyDrawerOpened = function()
+		shopUI:CloseDrawer()
+	end,
+})
+
+queuePartyUI:Init({
+	onQuickJoin = function()
+		remotes.QueueAction:FireServer({
+			action = "join",
+			modeId = activeModeId,
+			eventId = selectedEventId,
+		})
+	end,
+	onStartNow = function()
+		remotes.QueueAction:FireServer({ action = "start_now" })
+	end,
+	onLeaveQueue = function()
+		remotes.QueueAction:FireServer({ action = "leave" })
+	end,
+	onCreateParty = function()
+		remotes.PartyAction:FireServer({ action = "create" })
+	end,
+	onJoinParty = function(roomCode: string)
+		remotes.PartyAction:FireServer({ action = "join", roomCode = roomCode })
+	end,
+	onLeaveParty = function()
+		remotes.PartyAction:FireServer({ action = "leave" })
+	end,
 })
 
 -- 2. Remote Subscriptions (Start Phase)
+remotes.OpenShop.OnClientEvent:Connect(function()
+	shopUI:OpenDrawer()
+end)
+
+remotes.QueueSync.OnClientEvent:Connect(function(qPayload: any)
+	if localPlayer then
+		queuePartyUI:UpdateQueueState(localPlayer.UserId, qPayload)
+	end
+end)
+
 remotes.StateSync.OnClientEvent:Connect(function(state: any)
 	if type(state) ~= "table" or type(state.phase) ~= "string" then
 		return
@@ -197,11 +254,13 @@ remotes.StateSync.OnClientEvent:Connect(function(state: any)
 
 	if type(state.modeId) == "string" then
 		activeModeId = state.modeId
+		if type(state.selectedEventId) == "string" then
+			selectedEventId = state.selectedEventId
+		end
 		retentionUI:SetActiveMode(state.modeId, state.selectedEventId)
 	end
 	retentionUI:SetQueuedSelection(state.queuedModeId, state.queuedEventId)
 
-	-- Fix #1: Propagate activeEventId to ALL client simulation, rendering, camera, and HUD systems
 	if type(state.eventId) == "string" then
 		activeEventId = state.eventId
 		predictor:SetEventId(state.eventId)
@@ -227,6 +286,7 @@ remotes.StateSync.OnClientEvent:Connect(function(state: any)
 			end
 		end
 	end
+	localInHeat = inRoster
 
 	local isSpectating = (
 		state.modeId == "KNOCKOUT_TOURNAMENT"
@@ -250,28 +310,44 @@ remotes.StateSync.OnClientEvent:Connect(function(state: any)
 		return
 	end
 
-	if currentPhase == "LOBBY" then
+	-- Part A (No Forced Hijacking): Players NOT in the active heat stay freely browsing HeliosLobbyHub!
+	local isParticipating = inRoster or isSpectating
+
+	if currentPhase == "LOBBY" or not isParticipating then
 		setRaceCoreGuiHidden(false)
 		verdictUI:Hide()
+		retentionUI:SetBarsHiddenForVerdict(false)
 		shopUI:SetLobbyAllowed(true)
 		retentionUI:SetLobbyAllowed(true)
+		queuePartyUI:SetLobbyAllowed(true)
 		ghostRenderer:Clear()
 		inputAdapter:SetRaceActive(false)
 		predictor:SetActive(false)
 		cameraDirector:SetRaceCameraActive(false)
 		vfxManager:ResetHeat()
-		hud:SetPhaseBanner("LOBBY — PREPARING HEAT...", false)
-	elseif currentPhase == "COUNTDOWN" then
+		hud:SetPhaseBanner(
+			if currentPhase == "LOBBY"
+				then "HELIOS LOBBY — STEP INTO A GATE!"
+				else "HEAT IN PROGRESS — BROWSE OR QUEUE!",
+			false
+		)
+		return
+	end
+
+	if currentPhase == "COUNTDOWN" then
 		setRaceCoreGuiHidden(true)
 		verdictUI:Hide()
+		retentionUI:SetBarsHiddenForVerdict(false)
 		shopUI:SetLobbyAllowed(false)
 		retentionUI:SetLobbyAllowed(false)
+		queuePartyUI:SetLobbyAllowed(false)
 		predictor:SetRunContext(activeModeId, equippedArchetypeId)
 		predictor:ResetForHeat(localLaneIndex)
 		interpolator:Reset()
 		vfxManager:ResetHeat()
 		hud:ResetCadence()
 		lastLrMask = GameTypes.ACTION_NONE
+		clientAltStreak = 0
 		wasInOverdrive = false
 		inputAdapter:SetRaceActive(false)
 		inputAdapter:SetTouchControlsSuppressed(not isSpectating)
@@ -281,7 +357,6 @@ remotes.StateSync.OnClientEvent:Connect(function(state: any)
 			not isSpectating
 		)
 
-		-- Deliverable 11: Crisp 3-2-1 countdown audio ticks
 		countdownToken += 1
 		local myToken = countdownToken
 		for step = 1, 3 do
@@ -295,6 +370,7 @@ remotes.StateSync.OnClientEvent:Connect(function(state: any)
 		setRaceCoreGuiHidden(true)
 		shopUI:SetLobbyAllowed(false)
 		retentionUI:SetLobbyAllowed(false)
+		queuePartyUI:SetLobbyAllowed(false)
 		inputAdapter:SetRaceActive(not isSpectating)
 		predictor:SetActive(not isSpectating and activeEventId == "slice_01_turbo_sprint")
 		if currentPhase == "GO_LAUNCH" then
@@ -308,6 +384,7 @@ remotes.StateSync.OnClientEvent:Connect(function(state: any)
 		setRaceCoreGuiHidden(true)
 		shopUI:SetLobbyAllowed(false)
 		retentionUI:SetLobbyAllowed(false)
+		queuePartyUI:SetLobbyAllowed(false)
 		inputAdapter:SetRaceActive(false)
 		predictor:SetActive(false)
 		if not isSpectating then
@@ -317,8 +394,11 @@ remotes.StateSync.OnClientEvent:Connect(function(state: any)
 		hud:SetPhaseBanner("FINISH!", false)
 	elseif currentPhase == "JUDGING" then
 		setRaceCoreGuiHidden(false)
+		-- Fix #4 (TASK-040): Hide LobbyModeBar / LobbyEventBar while VerdictCard is open during JUDGING!
+		retentionUI:SetBarsHiddenForVerdict(true)
 		shopUI:SetLobbyAllowed(true)
 		retentionUI:SetLobbyAllowed(true)
+		queuePartyUI:SetLobbyAllowed(false)
 		retentionUI:UpdateSpectatorState(false, 1, nil, nil)
 		inputAdapter:SetRaceActive(false)
 		vfxManager:ResetHeat()
@@ -326,13 +406,15 @@ remotes.StateSync.OnClientEvent:Connect(function(state: any)
 	elseif currentPhase == "RESET" then
 		setRaceCoreGuiHidden(false)
 		verdictUI:Hide()
+		retentionUI:SetBarsHiddenForVerdict(false)
 		shopUI:SetLobbyAllowed(true)
 		retentionUI:SetLobbyAllowed(true)
+		queuePartyUI:SetLobbyAllowed(true)
 		retentionUI:UpdateSpectatorState(false, 1, nil, nil)
 		ghostRenderer:Clear()
 		cameraDirector:SetRaceCameraActive(false)
 		vfxManager:ResetHeat()
-		hud:SetPhaseBanner("RESETTING ARENA...", false)
+		hud:SetPhaseBanner("RETURNING TO HELIOS LOBBY...", false)
 	end
 end)
 
@@ -373,7 +455,6 @@ end)
 
 remotes.TournamentSync.OnClientEvent:Connect(function(tPayload: any)
 	lastTournamentState = tPayload
-	-- Fix #5: Cleanly hide SpectatorCheerPanel when tournament is inactive or complete (JUDGING after Final)
 	if not isTournamentSpectatorPanelAllowed(tPayload) then
 		retentionUI:UpdateSpectatorState(false, 1, nil, nil)
 		return
@@ -410,9 +491,10 @@ remotes.RaceSnapshot.OnClientEvent:Connect(function(rawBuf: any)
 end)
 
 remotes.VerdictSync.OnClientEvent:Connect(function(payload: any)
-	if type(payload) ~= "table" or not localPlayer then
+	if type(payload) ~= "table" or not localPlayer or not localInHeat then
 		return
 	end
+	retentionUI:SetBarsHiddenForVerdict(true)
 	verdictUI:ShowVerdicts(
 		localPlayer.UserId,
 		payload.verdicts or {},
@@ -428,8 +510,13 @@ RunService.RenderStepped:Connect(function(dt: number)
 	local safeDt = math.min(dt, 0.1)
 	local isActive = (currentPhase == "ACTIVE" or currentPhase == "GO_LAUNCH")
 	local isSpectating = cameraDirector:IsSpectating()
-	local isTurboSprint = (activeEventId == "slice_01_turbo_sprint")
+	local isParticipating = localInHeat or isSpectating
 
+	if not isParticipating then
+		return
+	end
+
+	local isTurboSprint = (activeEventId == "slice_01_turbo_sprint")
 	if isActive and not isSpectating and isTurboSprint then
 		predictor:Step(safeDt)
 	end
@@ -447,7 +534,6 @@ RunService.RenderStepped:Connect(function(dt: number)
 		comboStacks = 0
 	end
 
-	-- Deliverable 11: Trigger Overdrive sonic boom once on rising edge
 	if isActive and not isSpectating and inOverdrive and not wasInOverdrive then
 		wasInOverdrive = true
 		audioHaptics:PlayOverdriveBoom()
@@ -480,4 +566,6 @@ RunService.RenderStepped:Connect(function(dt: number)
 	end
 end)
 
-print("[ClientBootstrap] Hyper Stride: Apex Games Client Online (Phase 3D White-Box Polish)")
+print(
+	"[ClientBootstrap] Hyper Stride: Apex Games Client Online (Phase 3E Helios Lobby Hub & Audit Seal)"
+)

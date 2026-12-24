@@ -620,3 +620,95 @@ ALL_EXITS=0,0,0,0,0,0,0,0
 - **Ev01 Aero Glider**: `EV01_CLIENT_RUNWAY_CHECK: minY=31.00 maxY=31.00 camY=43.00` (zero underground `Y=3.1` clipping!), soared visibly above canyon markers (`EV01_FLIGHT: phase=GLIDING`) with peripheral Overdrive speed lines.
 - **Ev02 Tower Breaker**: `EV02_CLIENT_CHECK: runnerZ=[0.00,0.00,0.00,0.00,0.00,0.00] towerInitH=36.0`; shattered monolith (`OVERDRIVE_50PCT_SLABS`, `SLABS LEFT: 23/24` dropping cleanly) while runner stayed anchored at `Z=0`.
 - **UI Collision & Cleanup Audit**: `TopBar [x=482..1022, y=6..72]` clear of top-left Chat hint; `LobbyEventBar [y=114..146]` clear of `ServerBroadcastBanner [y=178..234]`; `ShopToggleButton` & `DailyQuestsToggle` at bottom-left (`x=14..166, y=446..526`); `ActiveArenaPresent=false` across every round reset; 0 Lua errors, 0 Infinite Yield warnings.
+
+
+---
+
+## Entry 012 — TASK-040 Phase 3E 3D Helios Lobby Hub, Walk-In Queue/Party System & Final 11-Bug White-Box Seal (`2026-12-24 21:35 KST`)
+**Active MCPs**: `["Roblox_Studio"]` (`blender` and `rea-analyzer` OFF)  
+**Checkpoint Tag**: `v0.4.5-phase3d-polish` (`7e860fb`) committed & pushed prior to TASK-040 mutations.  
+**Verdict**: `PASS` — Persistent 3D `Workspace.HeliosLobbyHub` (`Z=-220`), walk-in Queue Gates & Party/Room matchmaking (`QueueManager`, `LobbyQueueService`, `QueueAndPartyUI`), and all 11 final white-box audit bugs remediated; `[G-STATIC]`, `[G-UNIT]` (**15/15**), `[G-BUILD]`, `py_compile`, and live Studio MCP `[G-PLAYTEST]` all `PASS` (`0` errors, `0` warnings).
+
+### Verbatim Static, Unit (15/15) & Build Evidence
+```text
+[OK] Compiled configs/profiles/hyper_stride_v1.json -> src/shared/Profiles/ActiveProfile.luau
+Results:
+0 errors
+0 warnings
+0 parse errors
+Created sourcemap at sourcemap.json
+[PASS] Test_1_Reference_Parity_And_MathCore       -> 12Hz=9.585s (ref 9.58s, Δ=0.005s) | 14Hz=8.898s (ref 8.90s, Δ=0.002s) | strides=842
+[PASS] Test_2_DeltaTime_Framerate_Invariance      -> 30fps=9.5844s | 60fps=9.5852s | 144fps=9.5854s | spread=0.00096s (< 0.05s)
+[PASS] Test_3_AntiMacro_30Hz_45Hz_Robotic_Fuzz    -> 30Hz=11.68s(FLAG) | 45Hz=16.65s(FLAG) | 15.5Hz_0ms=15.69s(FLAG) | Human14Hz(stdDev=8.1ms): Ranked=8.90s Casual=8.41s(CLEAN)
+[PASS] Test_4_Network_Buffer_32Byte_Roundtrip     -> RaceSnapshot=32 bytes | MashPulse=6 bytes | maxQuantErr=0.001765 (< 0.005)
+[PASS] Test_5_Security_And_Economy_Fuzz           -> Rejected 8/8 malicious fuzz payloads | Valid grant & rate-limit PASS
+[PASS] Test_6_Economy_Shop_And_Receipt_Idempotency -> Unlock/Insufficient/Dup/Unwhitelisted PASS | ProcessReceipt idempotent (+1000 once, dup=0)
+[PASS] Test_7_PolicyGuard_And_Schema_Migration    -> Migration v0->v2 PASS (coins=320, idempotent) | PolicyGuard filtered 1/1 paid RNG offer
+[PASS] Test_8_GhostCodec_500B_And_300B_Compat     -> bytes=500(hex=1000) | legacy300B=OK | maxErr=0.000008 | interp(18.25s)=0.91250
+[PASS] Test_9_TournamentBracket_And_CheerPick     -> 8->4->2->Champion(u:1) tiebreak PASS | Cheer: winner=+40, miss=0 (zero-risk)
+[PASS] Test_10_MigrationV2_DailyRetention_PB      -> Migration v1->v2 PASS | Streak(100->150->reset) | Quest(+125) | DQ PB blocked & Qualified PB(+75) PASS
+[PASS] Test_11_Ev01_AeroGlider_Parabolic_Macro    -> 12Hz@42deg=595.3m | 14Hz@42deg=620.5m | 12Hz@15deg=386.3m | 45HzMacro=452.8m (<600m WR)
+[PASS] Test_12_Ev02_TowerBreaker_And_DNF_Guard    -> 12Hz=12.42s | 14Hz=10.63s | 45Hz=DNF(25.0s) | 15.5Hz_0ms=DNF(25.0s) | DNF_Lock=PASS
+[PASS] Test_13_All_7_Passives_Ev01OD_CenterExempt -> 7/7 Passives=DISTINCT | Ranked=1.00x | Ev01_OD>=0.70 | ACTION_CENTER_Exempt=PASS
+[PASS] Test_14_QueueManager_Gates_And_PartyRoom   -> Room=APX-101(8/8,9th=ROOM_FULL) | Batch=8 | PartyBonus=true | CrossModeIsolated=PASS
+[PASS] Test_15_MonetizationBypass_Podium_Ironclad -> Mega5000=GRANTED(bal=5100) | SoftCapGuard=PASS | AFKPodium=BLOCKED | IroncladTol=8.50->9.35deg(Ranked=8.50)
+
+Lune Test Summary: 15 passed, 0 failed.
+Building project 'hyper-stride'
+Built project to build.rbxl
+[OK] Updated docs/20_live_ops_state/04_SOURCE_MAP_INDEX.json
+ALL_EXITS=0,0,0,0,0,0,0,0,0
+```
+
+### Verbatim Studio MCP Live Playtest Proof (`[G-PLAYTEST]`)
+```text
+Hub=true SpawnZ=-220.0 PlayerPos=(-14.0,46.8,-90.0) Gates=[C:true,K:true,R:true] Warmup=true ShopPrompt=true Jumbotron=true
+DisplayOrders=[HyperStrideSpeedLines=1, HyperStrideHUD=10, HyperStrideRetentionUI=15, HyperStrideQueuePartyUI=20, HyperStrideVerdictUI=25, HyperStrideShopUI=30] | Invite=true Party=true QuickJoin=true
+VerdictVisible=true DisplayOrder=25 | ModeBarVis=false EventBarVis=false
+LOBBY_RETURN: ActiveArenaPresent=false HeliosLobbyHubPresent=true PlayerPos=(0.0,3.8,-200.0)
+ShopDisplayOrder=30 ShopDrawerVis=true | DailyDisplayOrder=15 DailyVis=false | PartyStatus=PARTY APX-101 (1/8)
+
+[profilestore]: Roblox API services unavailable - data will not be saved
+[DataService] Local Studio Mode -> ProfileStore.Mock active
+[EnvironmentService] Persistent Workspace.HeliosLobbyHub built at Z=-220 (3 Queue Gates, Jumbotron, Shop Booth, Warmup Pad)
+[MatchService] Round 0 -> Phase LOBBY
+[ServerBootstrap] Hyper Stride: Apex Games Server Online (Phase 3E Helios Lobby Hub & Audit Seal)
+[DataService] Loaded profile for simonjeonsw (SchemaVersion=2, coins=0, archetype=archetype_allrounder, mock=true)
+AnalyticsService: LogOnboardingFunnelStepEvent event fired.
+[FunnelTelemetry] Player simonjeonsw -> Step 1 (Joined)
+[EconomyService] Granted +100 Apex Coins to simonjeonsw (source=daily_streak_bonus, balance=100)
+[RetentionService] Daily Streak Day 1 claimed for simonjeonsw (+100 Apex Coins)
+[PolicyGuard] simonjeonsw policy resolved | ArePaidRandomItemsRestricted=false | ok=true
+[ClientBootstrap] Hyper Stride: Apex Games Client Online (Phase 3E Helios Lobby Hub & Audit Seal)
+[LobbyQueueService] simonjeonsw joined queue -> CASUAL_HEAT (count=1/8)
+[MatchService] Round 0 -> Phase COUNTDOWN
+[MatchService] Mode=CASUAL_HEAT | BotMix=ftueFirstTwoHeats
+[MatchService] Round 1 -> Phase GO_LAUNCH
+AnalyticsService: LogOnboardingFunnelStepEvent event fired.
+[FunnelTelemetry] Player simonjeonsw -> Step 2 (FirstRaceStarted)
+[MatchService] Round 1 -> Phase ACTIVE
+[TurboSprint] Lane 1 (simonjeonsw) OVERDRIVE_70PCT @ 16.62s
+AnalyticsService: LogOnboardingFunnelStepEvent event fired.
+[FunnelTelemetry] Player simonjeonsw -> Step 3 (FirstOverdriveTriggered)
+[TurboSprint] Lane 1 (simonjeonsw) FINISH @ 24.67s
+AnalyticsService: LogOnboardingFunnelStepEvent event fired.
+[FunnelTelemetry] Player simonjeonsw -> Step 4 (FirstRaceFinished)
+[MatchService] Round 1 -> Phase BRAKE_COAST
+[MatchService] Round 1 -> Phase JUDGING
+[MatchService] Round 1 (slice_01_turbo_sprint) Lane 1 VERDICT=DISQUALIFIED | Score=24.67sec | Rank=#7
+[EconomyService] Granted +25 Apex Coins to simonjeonsw (source=match_completion, balance=125)
+[MatchService] Round 1 -> Phase RESET
+[MatchService] Round 1 RESET complete | ActiveArenaPresent=false | HeliosLobbyHubPresent=true
+[MatchService] Round 1 -> Phase LOBBY
+[LobbyQueueService] simonjeonsw left queue (browsing Lobby)
+[LobbyQueueService] simonjeonsw created Party Room APX-101
+[LobbyQueueService] simonjeonsw joined queue -> RANKED_TIMETRIAL (count=1/8)
+[LobbyQueueService] simonjeonsw triggered START NOW for RANKED_TIMETRIAL
+[MatchService] Round 2 -> Phase RESET
+[MatchService] Round 2 RESET complete | ActiveArenaPresent=false | HeliosLobbyHubPresent=true
+[MatchService] Round 2 -> Phase LOBBY
+[MatchService] Round 2 -> Phase COUNTDOWN
+[MatchService] Mode=RANKED_TIMETRIAL | LagAssist=OFF | Archetypes=1.00x | Ghosts=ON
+[MatchService] Round 3 -> Phase GO_LAUNCH
+[MatchService] Round 3 -> Phase ACTIVE
+```

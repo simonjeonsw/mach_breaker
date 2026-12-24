@@ -65,6 +65,15 @@ local function laneX(laneIndex: number): number
 	return (laneIndex - 4.5) * LANE_SPACING_STUDS
 end
 
+local function findArchetypeHex(archetypeId: string): string
+	for _, spec in ipairs(ActiveProfile.archetypes) do
+		if spec.id == archetypeId then
+			return spec.accentHex
+		end
+	end
+	return "#00D4FF"
+end
+
 function AeroGliderServer.new(): AeroGliderServerInstance
 	local ev01 = findEv01Spec()
 	local p = ev01.parameters
@@ -208,14 +217,15 @@ function AeroGliderServer.Prepare(
 	self:_spawnGreyboxArena()
 	local arena = self._arenaFolder :: Folder
 
+	local ev01LiftBonus = (findEv01Spec().parameters.aeroCasualLiftBonusPct :: number?) or 8
 	for _, entry in ipairs(laneRoster) do
-		local laneCfg = table.clone(self._baseCfg)
-		if not isRanked and entry.archetypeId == "archetype_precision_dash" then
-			local liftBonus = (findEv01Spec().parameters.aeroCasualLiftBonusPct :: number?) or 8
-			laneCfg.casualLiftMult = 1 + liftBonus / 100
-		else
-			laneCfg.casualLiftMult = 1.0
-		end
+		-- Fix #10 (TASK-040): Applies Aero +8% lift AND Ironclad +10% timing generosity in Casual; 1.00x in Ranked
+		local laneCfg = AeroGliderKinematics.ApplyArchetypeModifiers(
+			self._baseCfg,
+			entry.archetypeId,
+			isRanked,
+			ev01LiftBonus
+		)
 
 		local botState: BotController.BotState? = nil
 		local botCfg: BotController.BotConfig? = nil
@@ -249,6 +259,8 @@ function AeroGliderServer.Prepare(
 		rig:SetAttribute("LaneIndex", entry.laneIndex)
 		rig:SetAttribute("IsBot", entry.isBot)
 		rig:SetAttribute("DisplayName", entry.displayName)
+		rig:SetAttribute("ArchetypeId", entry.archetypeId)
+		rig:SetAttribute("ArchetypeAccentHex", findArchetypeHex(entry.archetypeId))
 		rig:SetAttribute("LaunchAngleDeg", laneCfg.optimalAngleDeg)
 		rig:SetAttribute("GliderPhase", "RUNWAY")
 		rig.Parent = arena
@@ -480,8 +492,12 @@ end
 function AeroGliderServer.EvaluateVerdicts(
 	self: AeroGliderServerInstance,
 	difficulty: GameTypes.DifficultyTier,
-	levelIndex: number
+	levelIndex: number,
+	worldRecordOverride: number?
 ): { GameTypes.LaneVerdict }
+	if type(worldRecordOverride) == "number" then
+		self._worldRecord = worldRecordOverride
+	end
 	local verdicts: { GameTypes.LaneVerdict } = {}
 	for i = 1, GameTypes.MAX_LANES do
 		local lane = self._lanes[i]

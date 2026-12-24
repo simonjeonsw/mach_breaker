@@ -1,0 +1,304 @@
+--!strict
+-- Pure Opt-In Mode Queue & Same-Server Party/Room Matchmaking Manager
+-- Zero Roblox Instance dependencies; 100% testable headlessly in Lune.
+-- Supports independent mode queues (CASUAL_HEAT, KNOCKOUT_TOURNAMENT, RANKED_TIMETRIAL),
+-- same-server Party/Rooms (up to maxPlayersPerMatch = 8), and deterministic dequeue without cross-mode hijacking.
+
+-- selene: allow(incorrect_standard_library_use)
+local GameTypes = require("../Types/GameTypes")
+
+export type PartyRoom = {
+	roomCode: string,
+	leaderUserId: number,
+	memberUserIds: { number },
+}
+
+export type QueueManagerState = {
+	maxPlayersPerMatch: number,
+	queues: { [string]: { number } },
+	playerQueuedMode: { [number]: GameTypes.GameModeId },
+	rooms: { [string]: PartyRoom },
+	playerRoomCode: { [number]: string },
+	nextRoomSeq: number,
+}
+
+export type PartyActionResult = {
+	success: boolean,
+	reason: string,
+	roomCode: string?,
+}
+
+local VALID_MODES: { [string]: boolean } = {
+	CASUAL_HEAT = true,
+	KNOCKOUT_TOURNAMENT = true,
+	RANKED_TIMETRIAL = true,
+}
+
+local QueueManager = {}
+
+function QueueManager.IsValidMode(modeId: any): boolean
+	return type(modeId) == "string" and VALID_MODES[modeId] == true
+end
+
+function QueueManager.New(maxPlayersPerMatch: number?): QueueManagerState
+	return {
+		maxPlayersPerMatch = maxPlayersPerMatch or GameTypes.MAX_LANES,
+		queues = {
+			CASUAL_HEAT = {},
+			KNOCKOUT_TOURNAMENT = {},
+			RANKED_TIMETRIAL = {},
+		},
+		playerQueuedMode = {},
+		rooms = {},
+		playerRoomCode = {},
+		nextRoomSeq = 101,
+	}
+end
+
+local function removeFromArray(arr: { number }, value: number): boolean
+	for i, v in ipairs(arr) do
+		if v == value then
+			table.remove(arr, i)
+			return true
+		end
+	end
+	return false
+end
+
+local function containsValue(arr: { number }, value: number): boolean
+	for _, v in ipairs(arr) do
+		if v == value then
+			return true
+		end
+	end
+	return false
+end
+
+function QueueManager.LeaveQueueSingle(state: QueueManagerState, userId: number): boolean
+	local prevMode = state.playerQueuedMode[userId]
+	if not prevMode then
+		return false
+	end
+	local q = state.queues[prevMode]
+	if q then
+		removeFromArray(q, userId)
+	end
+	state.playerQueuedMode[userId] = nil
+	return true
+end
+
+function QueueManager.LeaveQueue(state: QueueManagerState, userId: number): boolean
+	local roomCode = state.playerRoomCode[userId]
+	if roomCode then
+		local room = state.rooms[roomCode]
+		if room and room.leaderUserId == userId then
+			local anyRemoved = false
+			for _, memberId in ipairs(room.memberUserIds) do
+				if QueueManager.LeaveQueueSingle(state, memberId) then
+					anyRemoved = true
+				end
+			end
+			return anyRemoved
+		end
+	end
+	return QueueManager.LeaveQueueSingle(state, userId)
+end
+
+-- Enqueues a solo player, OR if the player is a Party Room leader, enqueues the whole party cleanly together.
+-- Automatically leaves any previously joined mode queue so no player can be double-queued across modes.
+function QueueManager.JoinQueue(
+	state: QueueManagerState,
+	userId: number,
+	modeId: GameTypes.GameModeId
+): (boolean, string)
+	if not QueueManager.IsValidMode(modeId) then
+		return false, "INVALID_MODE"
+	end
+
+	local groupIds: { number } = { userId }
+	local roomCode = state.playerRoomCode[userId]
+	if roomCode then
+		local room = state.rooms[roomCode]
+		if room then
+			if room.leaderUserId ~= userId then
+				return false, "ONLY_PARTY_LEADER_CAN_QUEUE"
+			end
+			groupIds = table.clone(room.memberUserIds)
+		end
+	end
+
+	local targetQueue = state.queues[modeId]
+	-- Count how many of groupIds are NOT already in targetQueue
+	local neededSlots = 0
+	for _, uid in ipairs(groupIds) do
+		if state.playerQueuedMode[uid] ~= modeId then
+			neededSlots += 1
+		end
+	end
+	if #targetQueue + neededSlots > state.maxPlayersPerMatch then
+		return false, "QUEUE_FULL"
+	end
+
+	for _, uid in ipairs(groupIds) do
+		local existingMode = state.playerQueuedMode[uid]
+		if existingMode and existingMode ~= modeId then
+			QueueManager.LeaveQueueSingle(state, uid)
+		end
+		if not containsValue(targetQueue, uid) then
+			table.insert(targetQueue, uid)
+		end
+		state.playerQueuedMode[uid] = modeId
+	end
+
+	return true, "OK"
+end
+
+function QueueManager.CreateRoom(state: QueueManagerState, leaderUserId: number): PartyActionResult
+	-- Leave any existing room first
+	QueueManager.LeaveRoom(state, leaderUserId)
+
+	local code = string.format("APX-%03d", state.nextRoomSeq)
+	state.nextRoomSeq += 1
+
+	state.rooms[code] = {
+		roomCode = code,
+		leaderUserId = leaderUserId,
+		memberUserIds = { leaderUserId },
+	}
+	state.playerRoomCode[leaderUserId] = code
+
+	return {
+		success = true,
+		reason = "OK",
+		roomCode = code,
+	}
+end
+
+function QueueManager.JoinRoom(
+	state: QueueManagerState,
+	userId: number,
+	roomCode: string
+): PartyActionResult
+	if type(roomCode) ~= "string" or #roomCode == 0 then
+		return { success = false, reason = "INVALID_ROOM_CODE", roomCode = nil }
+	end
+	local cleaned = string.gsub(roomCode, "%s+", "")
+	local normalized = string.upper(cleaned)
+	local targetRoom = state.rooms[normalized]
+	if not targetRoom then
+		return { success = false, reason = "ROOM_NOT_FOUND", roomCode = nil }
+	end
+	if containsValue(targetRoom.memberUserIds, userId) then
+		return { success = true, reason = "ALREADY_IN_ROOM", roomCode = normalized }
+	end
+	if #targetRoom.memberUserIds >= state.maxPlayersPerMatch then
+		return { success = false, reason = "ROOM_FULL", roomCode = nil }
+	end
+
+	-- Leave previous room and any standalone queue before joining friend's room
+	QueueManager.LeaveRoom(state, userId)
+	QueueManager.LeaveQueueSingle(state, userId)
+
+	table.insert(targetRoom.memberUserIds, userId)
+	state.playerRoomCode[userId] = normalized
+
+	-- If leader is already queued, bring the newly joined party member into the same queue if space allows
+	local leaderMode: GameTypes.GameModeId? = state.playerQueuedMode[targetRoom.leaderUserId]
+	if leaderMode ~= nil then
+		local q = state.queues[leaderMode :: string]
+		if q and #q < state.maxPlayersPerMatch and not containsValue(q, userId) then
+			table.insert(q, userId)
+			state.playerQueuedMode[userId] = leaderMode
+		end
+	end
+
+	return {
+		success = true,
+		reason = "OK",
+		roomCode = normalized,
+	}
+end
+
+function QueueManager.LeaveRoom(state: QueueManagerState, userId: number): boolean
+	local code = state.playerRoomCode[userId]
+	if not code then
+		return false
+	end
+	state.playerRoomCode[userId] = nil
+
+	local room = state.rooms[code]
+	if not room then
+		return true
+	end
+
+	removeFromArray(room.memberUserIds, userId)
+	if #room.memberUserIds == 0 then
+		state.rooms[code] = nil
+	elseif room.leaderUserId == userId then
+		room.leaderUserId = room.memberUserIds[1]
+	end
+	return true
+end
+
+-- Dequeues up to maxCount players from a specific mode queue cleanly (leaves other mode queues untouched!)
+function QueueManager.DequeueMatchBatch(
+	state: QueueManagerState,
+	modeId: GameTypes.GameModeId,
+	maxCount: number?
+): { number }
+	local q = state.queues[modeId]
+	if not q or #q == 0 then
+		return {}
+	end
+	local limit = math.min(#q, maxCount or state.maxPlayersPerMatch)
+	local batch: { number } = {}
+	for _ = 1, limit do
+		local uid = table.remove(q, 1)
+		if uid ~= nil then
+			state.playerQueuedMode[uid] = nil
+			table.insert(batch, uid)
+		end
+	end
+	return batch
+end
+
+function QueueManager.HasPartyBonusInHeat(
+	state: QueueManagerState,
+	userId: number,
+	heatUserIds: { number }
+): boolean
+	local code = state.playerRoomCode[userId]
+	if not code then
+		return false
+	end
+	local room = state.rooms[code]
+	if not room or #room.memberUserIds < 2 then
+		return false
+	end
+	local heatSet: { [number]: boolean } = {}
+	for _, uid in ipairs(heatUserIds) do
+		heatSet[uid] = true
+	end
+	local presentCount = 0
+	for _, memberId in ipairs(room.memberUserIds) do
+		if heatSet[memberId] then
+			presentCount += 1
+		end
+	end
+	return presentCount >= 2
+end
+
+function QueueManager.GetQueueCounts(state: QueueManagerState): { [string]: number }
+	return {
+		CASUAL_HEAT = #(state.queues["CASUAL_HEAT"] or {}),
+		KNOCKOUT_TOURNAMENT = #(state.queues["KNOCKOUT_TOURNAMENT"] or {}),
+		RANKED_TIMETRIAL = #(state.queues["RANKED_TIMETRIAL"] or {}),
+	}
+end
+
+function QueueManager.RemovePlayer(state: QueueManagerState, userId: number)
+	QueueManager.LeaveQueueSingle(state, userId)
+	QueueManager.LeaveRoom(state, userId)
+end
+
+return QueueManager

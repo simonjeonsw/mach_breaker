@@ -1,7 +1,9 @@
 --!strict
--- Server-Authoritative Match Orchestrator FSM
--- Drives LOBBY -> COUNTDOWN -> GO_LAUNCH -> ACTIVE -> FINISH_COAST -> JUDGING -> PODIUM -> RESET
--- Enforces AI Bot Backfill (8 lanes), SanityValidator, AntiMacroDetector, and Janitor cleanup.
+-- Server-Authoritative Match Orchestrator FSM (Phase 3E Opt-In Lobby Hub & Audit Seal)
+-- Drives LOBBY -> COUNTDOWN -> GO_LAUNCH -> ACTIVE -> BRAKE_COAST -> JUDGING -> RESET
+-- Opt-in participation via LobbyQueueService (non-queued players browse HeliosLobbyHub freely),
+-- safe avatar parking on StadiumViewingDeck & Lobby return via EnvironmentService,
+-- persistent _sessionWorldRecordByEvent (Fix #3), podium AFK guard (Fix #3), and hardened ActionCommit (Fix #7).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -13,6 +15,7 @@ local GameTypes = require(ReplicatedStorage.Shared.Types.GameTypes)
 local IEventModule = require(ReplicatedStorage.Shared.Events.IEventModule)
 local NetworkSchema = require(ReplicatedStorage.Shared.Types.NetworkSchema)
 local Remotes = require(ReplicatedStorage.Shared.Network.Remotes)
+local VerdictEngine = require(ReplicatedStorage.Shared.MathCore.VerdictEngine)
 local SanityValidator = require(script.Parent.Parent.Security.SanityValidator)
 local AntiMacroDetector = require(script.Parent.Parent.Security.AntiMacroDetector)
 local EventRegistry = require(script.Parent.Parent.Events.EventRegistry)
@@ -24,6 +27,8 @@ local FunnelTelemetryService = require(script.Parent.Parent.Analytics.FunnelTele
 local GhostReplayService = require(script.Parent.GhostReplayService)
 local TournamentService = require(script.Parent.TournamentService)
 local RetentionService = require(script.Parent.RetentionService)
+local EnvironmentService = require(script.Parent.EnvironmentService)
+local LobbyQueueService = require(script.Parent.LobbyQueueService)
 
 export type MatchServiceDeps = {
 	dataService: DataService.DataServiceInstance?,
@@ -33,6 +38,8 @@ export type MatchServiceDeps = {
 	ghostService: GhostReplayService.GhostReplayServiceInstance?,
 	tournamentService: TournamentService.TournamentServiceInstance?,
 	retentionService: RetentionService.RetentionServiceInstance?,
+	environmentService: EnvironmentService.EnvironmentServiceInstance?,
+	lobbyQueueService: LobbyQueueService.LobbyQueueServiceInstance?,
 }
 
 local BOT_NAMES = {
@@ -66,6 +73,7 @@ export type MatchServiceInstance = typeof(setmetatable(
 		_snapshotAccumSec: number,
 		_snapshotBuf: buffer,
 		_playerLanes: { [number]: number },
+		_activeHeatUserIds: { number },
 		_playerArchetypes: { [number]: string },
 		_playerCoinHistory: { [number]: { SanityValidator.CurrencyGrantRecord } },
 		_playerCoins: { [number]: number },
@@ -74,6 +82,9 @@ export type MatchServiceInstance = typeof(setmetatable(
 		_queuedModeId: GameTypes.GameModeId?,
 		_queuedEventId: string?,
 		_roster: { GameTypes.LaneRosterEntry },
+		_sessionWorldRecordByEvent: { [string]: number },
+		_sessionWorldRecordHolderByEvent: { [string]: string },
+		_latestChampionText: string?,
 		_dataService: DataService.DataServiceInstance?,
 		_economyService: EconomyService.EconomyServiceInstance?,
 		_monetizationService: MonetizationService.MonetizationServiceInstance?,
@@ -81,6 +92,8 @@ export type MatchServiceInstance = typeof(setmetatable(
 		_ghostService: GhostReplayService.GhostReplayServiceInstance?,
 		_tournamentService: TournamentService.TournamentServiceInstance?,
 		_retentionService: RetentionService.RetentionServiceInstance?,
+		_environmentService: EnvironmentService.EnvironmentServiceInstance?,
+		_lobbyQueueService: LobbyQueueService.LobbyQueueServiceInstance?,
 	},
 	MatchService
 ))
@@ -108,6 +121,14 @@ function MatchService.new(): MatchServiceInstance
 		entropyMinCheckHz = 9.0,
 	})
 
+	-- Fix #3 (TASK-040): Persist session World Records per event so switching IEventModule NEVER resets WRs!
+	local sessionWr: { [string]: number } = {}
+	local sessionHolder: { [string]: string } = {}
+	for _, ev in ipairs(ActiveProfile.stagesOrEvents) do
+		sessionWr[ev.id] = ev.defaultWorldRecord
+		sessionHolder[ev.id] = "ApexPace_WR"
+	end
+
 	return setmetatable({
 		_remotes = nil :: Remotes.RemoteHandles?,
 		_janitor = Janitor.new(),
@@ -122,6 +143,7 @@ function MatchService.new(): MatchServiceInstance
 		_snapshotAccumSec = 0,
 		_snapshotBuf = buffer.create(NetworkSchema.RACE_SNAPSHOT_BYTES),
 		_playerLanes = {} :: { [number]: number },
+		_activeHeatUserIds = {} :: { number },
 		_playerArchetypes = {} :: { [number]: string },
 		_playerCoinHistory = {} :: { [number]: { SanityValidator.CurrencyGrantRecord } },
 		_playerCoins = {} :: { [number]: number },
@@ -130,6 +152,9 @@ function MatchService.new(): MatchServiceInstance
 		_queuedModeId = nil :: GameTypes.GameModeId?,
 		_queuedEventId = nil :: string?,
 		_roster = {} :: { GameTypes.LaneRosterEntry },
+		_sessionWorldRecordByEvent = sessionWr,
+		_sessionWorldRecordHolderByEvent = sessionHolder,
+		_latestChampionText = nil :: string?,
 		_dataService = nil :: DataService.DataServiceInstance?,
 		_economyService = nil :: EconomyService.EconomyServiceInstance?,
 		_monetizationService = nil :: MonetizationService.MonetizationServiceInstance?,
@@ -137,7 +162,55 @@ function MatchService.new(): MatchServiceInstance
 		_ghostService = nil :: GhostReplayService.GhostReplayServiceInstance?,
 		_tournamentService = nil :: TournamentService.TournamentServiceInstance?,
 		_retentionService = nil :: RetentionService.RetentionServiceInstance?,
+		_environmentService = nil :: EnvironmentService.EnvironmentServiceInstance?,
+		_lobbyQueueService = nil :: LobbyQueueService.LobbyQueueServiceInstance?,
 	}, MatchService)
+end
+
+function MatchService.NotifyChampionCrowned(
+	self: MatchServiceInstance,
+	championName: string,
+	formattedScore: string
+)
+	self._latestChampionText = string.format(
+		"LATEST KNOCKOUT CHAMPION: %s (%s)!",
+		string.upper(championName),
+		formattedScore
+	)
+	self:_refreshJumbotron()
+end
+
+function MatchService._refreshJumbotron(self: MatchServiceInstance)
+	if not self._environmentService then
+		return
+	end
+	local records: { EnvironmentService.JumbotronRecord } = {}
+	local displayEvents = {
+		{ id = "slice_01_turbo_sprint", label = "Turbo Sprint (100m)" },
+		{ id = "ev01_aero_glider", label = "Aero Glider Launch" },
+		{ id = "ev02_tower_breaker", label = "Tower Breaker" },
+	}
+	for _, info in ipairs(displayEvents) do
+		local scoreUnit = "sec"
+		local defaultWr = 9.2
+		for _, ev in ipairs(ActiveProfile.stagesOrEvents) do
+			if ev.id == info.id then
+				scoreUnit = ev.scoreUnit
+				defaultWr = ev.defaultWorldRecord
+				break
+			end
+		end
+		local wr = self._sessionWorldRecordByEvent[info.id] or defaultWr
+		local holder = self._sessionWorldRecordHolderByEvent[info.id] or "ApexPace_WR"
+		table.insert(records, {
+			eventId = info.id,
+			displayName = info.label,
+			holderName = holder,
+			scoreValue = wr,
+			scoreUnit = scoreUnit,
+		})
+	end
+	self._environmentService:UpdateJumbotron(records, self._latestChampionText)
 end
 
 function MatchService._broadcastState(self: MatchServiceInstance, durationSec: number)
@@ -192,15 +265,40 @@ function MatchService._switchActiveEvent(self: MatchServiceInstance, targetEvent
 	)
 end
 
-function MatchService._buildRoster(self: MatchServiceInstance): { GameTypes.LaneRosterEntry }
-	local allPlayers = Players:GetPlayers()
+function MatchService._resolveParticipantPlayers(
+	_self: MatchServiceInstance,
+	participantUserIds: { number }?
+): { Player }
+	local out: { Player } = {}
+	if participantUserIds and #participantUserIds > 0 then
+		for _, uid in ipairs(participantUserIds) do
+			local p = Players:GetPlayerByUserId(uid)
+			if p then
+				table.insert(out, p)
+			end
+		end
+	else
+		for _, p in ipairs(Players:GetPlayers()) do
+			table.insert(out, p)
+		end
+	end
+	return out
+end
+
+function MatchService._buildRoster(
+	self: MatchServiceInstance,
+	participantUserIds: { number }?
+): { GameTypes.LaneRosterEntry }
+	local selectedPlayers = self:_resolveParticipantPlayers(participantUserIds)
 	self._playerLanes = {}
+	self._activeHeatUserIds = {}
 
 	if self._activeMode == "KNOCKOUT_TOURNAMENT" and self._tournamentService then
-		local tRoster = self._tournamentService:PrepareRoundRoster(allPlayers)
+		local tRoster = self._tournamentService:PrepareRoundRoster(selectedPlayers)
 		for _, entry in ipairs(tRoster) do
 			if not entry.isBot and entry.userId then
 				self._playerLanes[entry.userId] = entry.laneIndex
+				table.insert(self._activeHeatUserIds, entry.userId)
 				self._antiMacro:ResetPlayer(entry.userId)
 			end
 		end
@@ -212,7 +310,7 @@ function MatchService._buildRoster(self: MatchServiceInstance): { GameTypes.Lane
 	local laneIdx = 1
 	local useFtueBotMix = false
 
-	for _, player in ipairs(allPlayers) do
+	for _, player in ipairs(selectedPlayers) do
 		if laneIdx > maxLanes then
 			break
 		end
@@ -230,6 +328,7 @@ function MatchService._buildRoster(self: MatchServiceInstance): { GameTypes.Lane
 			or self._playerArchetypes[player.UserId]
 			or "archetype_allrounder"
 		self._playerLanes[player.UserId] = laneIdx
+		table.insert(self._activeHeatUserIds, player.UserId)
 		self._antiMacro:ResetPlayer(player.UserId)
 		table.insert(roster, {
 			laneIndex = laneIdx,
@@ -283,14 +382,15 @@ function MatchService._grantSafeCoins(
 	sourceId: string,
 	amount: number
 ): number
-	local finalAmount = amount
-	if self._monetizationService then
-		local player = Players:GetPlayerByUserId(userId)
-		if player then
-			local mult = self._monetizationService:GetCoinEarnMultiplier(player)
-			finalAmount = math.floor(amount * mult + 0.5)
-		end
+	local mult = 1.0
+	local player = Players:GetPlayerByUserId(userId)
+	if self._monetizationService and player then
+		mult *= self._monetizationService:GetCoinEarnMultiplier(player)
 	end
+	if self._lobbyQueueService then
+		mult *= self._lobbyQueueService:GetPartyCoinMultiplier(userId, self._activeHeatUserIds)
+	end
+	local finalAmount = math.floor(amount * mult + 0.5)
 
 	if self._economyService then
 		return self._economyService:GrantCurrencyByUserId(
@@ -335,13 +435,45 @@ function MatchService._grantSafeCoins(
 	return finalAmount
 end
 
-function MatchService._transition(self: MatchServiceInstance, nextPhase: GameTypes.MatchPhase)
+function MatchService._parkParticipatingPlayersForRace(self: MatchServiceInstance)
+	if not self._environmentService then
+		return
+	end
+	for _, entry in ipairs(self._roster) do
+		if not entry.isBot and entry.userId then
+			local p = Players:GetPlayerByUserId(entry.userId)
+			if p then
+				self._environmentService:TeleportPlayerToRaceDeck(p, entry.laneIndex)
+			end
+		end
+	end
+end
+
+function MatchService._returnParticipatingPlayersToLobby(self: MatchServiceInstance)
+	if not self._environmentService then
+		return
+	end
+	for _, uid in ipairs(self._activeHeatUserIds) do
+		local p = Players:GetPlayerByUserId(uid)
+		if p then
+			self._environmentService:TeleportPlayerToLobby(p)
+		end
+	end
+end
+
+function MatchService._transition(
+	self: MatchServiceInstance,
+	nextPhase: GameTypes.MatchPhase,
+	participantUserIds: { number }?
+)
 	self._phase = nextPhase
 	self._phaseElapsedSec = 0
 	print(string.format("[MatchService] Round %d -> Phase %s", self._roundNumber, nextPhase))
 
 	if nextPhase == "LOBBY" then
-		-- Fix #6: Apply any mode/event queued during the previous active heat cleanly on LOBBY entry
+		if self._lobbyQueueService then
+			self._lobbyQueueService:SetMatchBusy(false)
+		end
 		if self._queuedModeId then
 			local prevMode = self._activeMode
 			self._activeMode = self._queuedModeId
@@ -358,9 +490,13 @@ function MatchService._transition(self: MatchServiceInstance, nextPhase: GameTyp
 			self._selectedEventId = self._queuedEventId
 			self._queuedEventId = nil
 		end
+		self._roster = {}
+		self._activeHeatUserIds = {}
 		self:_broadcastState(ActiveProfile.session.lobbyWaitSec)
 	elseif nextPhase == "COUNTDOWN" then
-		-- Fix #6: Apply any last-millisecond queued mode/event cleanly before building the heat roster
+		if self._lobbyQueueService then
+			self._lobbyQueueService:SetMatchBusy(true)
+		end
 		if self._queuedModeId then
 			local prevMode = self._activeMode
 			self._activeMode = self._queuedModeId
@@ -377,8 +513,9 @@ function MatchService._transition(self: MatchServiceInstance, nextPhase: GameTyp
 			self._selectedEventId = self._queuedEventId
 			self._queuedEventId = nil
 		end
+
 		self._roundNumber += 1
-		self._roster = self:_buildRoster()
+		self._roster = self:_buildRoster(participantUserIds)
 		local targetEventId = if self._activeMode == "KNOCKOUT_TOURNAMENT"
 				and self._tournamentService
 			then self._tournamentService:GetActiveRoundEventId()
@@ -391,16 +528,23 @@ function MatchService._transition(self: MatchServiceInstance, nextPhase: GameTyp
 			levelIndex = math.clamp(self._roundNumber, 1, 8),
 		}, self._roster)
 
+		self:_parkParticipatingPlayersForRace()
+
 		if self._ghostService then
 			local humanIds: { number } = {}
+			local rankedPlayers: { Player } = {}
 			for _, entry in ipairs(self._roster) do
 				if not entry.isBot and entry.userId then
 					table.insert(humanIds, entry.userId)
+					local p = Players:GetPlayerByUserId(entry.userId)
+					if p then
+						table.insert(rankedPlayers, p)
+					end
 				end
 			end
 			self._ghostService:BeginRecording(humanIds)
 			if self._activeMode == "RANKED_TIMETRIAL" then
-				self._ghostService:StreamGhostsForRanked(self._event.EventId, Players:GetPlayers())
+				self._ghostService:StreamGhostsForRanked(self._event.EventId, rankedPlayers)
 			else
 				self._ghostService:ClearClientGhosts()
 			end
@@ -424,19 +568,24 @@ function MatchService._transition(self: MatchServiceInstance, nextPhase: GameTyp
 		self:_broadcastState(ActiveProfile.session.goLaunchBurstSec)
 	elseif nextPhase == "ACTIVE" then
 		self._snapshotAccumSec = 0
-		-- Fix #8: Use active event's actual DurationSec instead of hardcoded 25
 		self:_broadcastState(self._event.DurationSec)
 	elseif nextPhase == "BRAKE_COAST" then
-		-- Brain Audit Fix #1: Immediately lock all unfinished lanes as DNF before BRAKE_COAST
 		self._event:LockUnfinishedOnTimeout()
 		self:_broadcastState(ActiveProfile.session.finishCoastHoldSec)
 	elseif nextPhase == "JUDGING" then
-		local verdicts = self._event:EvaluateVerdicts("MEDIUM", math.clamp(self._roundNumber, 1, 8))
+		-- Fix #3 (TASK-040): Pass persistent session World Record so switching events NEVER resets WR!
+		local currentSessionWr = self._sessionWorldRecordByEvent[self._event.EventId]
+		local verdicts = self._event:EvaluateVerdicts(
+			"MEDIUM",
+			math.clamp(self._roundNumber, 1, 8),
+			currentSessionWr
+		)
 		local rewardMap: { [number]: number } = {}
 		local medalsMap: { [number]: number } = {}
 		local pbMap: { [number]: boolean } = {}
 		local rewards = ActiveProfile.economy.matchRewards
 		local unitSuffix = self._event.ScoreUnit
+		local totalParticipants = #verdicts
 
 		for rank, v in ipairs(verdicts) do
 			if v.userId ~= nil or v.laneIndex == 1 then
@@ -477,6 +626,12 @@ function MatchService._transition(self: MatchServiceInstance, nextPhase: GameTyp
 					)
 				end
 				if v.verdict == "NEW_WORLD_RECORD" then
+					local wrPlayer = Players:GetPlayerByUserId(v.userId)
+					local wrName = if wrPlayer then wrPlayer.Name else tostring(v.userId)
+					-- Persist new session WR cleanly across event switches
+					self._sessionWorldRecordByEvent[self._event.EventId] = v.scoreValue
+					self._sessionWorldRecordHolderByEvent[self._event.EventId] = wrName
+
 					if self._economyService then
 						local grantedMedals = self._economyService:GrantCurrencyByUserId(
 							v.userId,
@@ -489,8 +644,6 @@ function MatchService._transition(self: MatchServiceInstance, nextPhase: GameTyp
 						end
 					end
 					if self._retentionService then
-						local wrPlayer = Players:GetPlayerByUserId(v.userId)
-						local wrName = if wrPlayer then wrPlayer.Name else tostring(v.userId)
 						self._retentionService:BroadcastBanner(
 							"NEW_WORLD_RECORD",
 							string.format("NEW WORLD RECORD! %.2f%s", v.scoreValue, unitSuffix),
@@ -502,12 +655,20 @@ function MatchService._transition(self: MatchServiceInstance, nextPhase: GameTyp
 						)
 					end
 				end
+
+				-- Fix #3 (TASK-040): Podium bonus ONLY when QUALIFIED/WR in non-Ranked multi-racer heat (>= 2 lanes)
 				local podiumBonus = rewards.podiumBonusCoins[rank]
-				if podiumBonus then
+				if
+					podiumBonus
+					and VerdictEngine.IsPodiumBonusEligible(
+						self._activeMode,
+						v.verdict,
+						totalParticipants
+					)
+				then
 					earned += self:_grantSafeCoins(v.userId, "match_completion", podiumBonus)
 				end
 
-				-- Brain Audit Fix #2: ONLY QUALIFIED / NEW_WORLD_RECORD may earn personal_best_bonus (+75) or overwrite PB ghost
 				local isPersonalBest = false
 				if self._dataService then
 					local prof = self._dataService:GetProfileDataByUserId(v.userId)
@@ -571,6 +732,8 @@ function MatchService._transition(self: MatchServiceInstance, nextPhase: GameTyp
 			)
 		end
 
+		self:_refreshJumbotron()
+
 		if self._remotes then
 			self._remotes.VerdictSync:FireAllClients({
 				roundNumber = self._roundNumber,
@@ -588,12 +751,15 @@ function MatchService._transition(self: MatchServiceInstance, nextPhase: GameTyp
 	elseif nextPhase == "RESET" then
 		self._event:Cleanup()
 		self._roundJanitor:Cleanup()
+		self:_returnParticipatingPlayersToLobby()
 		local leftover = workspace:FindFirstChild("ActiveArena")
+		local hubPresent = workspace:FindFirstChild("HeliosLobbyHub") ~= nil
 		print(
 			string.format(
-				"[MatchService] Round %d RESET complete | ActiveArenaPresent=%s",
+				"[MatchService] Round %d RESET complete | ActiveArenaPresent=%s | HeliosLobbyHubPresent=%s",
 				self._roundNumber,
-				tostring(leftover ~= nil)
+				tostring(leftover ~= nil),
+				tostring(hubPresent)
 			)
 		)
 		self:_broadcastState(0.5)
@@ -614,6 +780,8 @@ function MatchService.Init(
 		self._ghostService = deps.ghostService
 		self._tournamentService = deps.tournamentService
 		self._retentionService = deps.retentionService
+		self._environmentService = deps.environmentService
+		self._lobbyQueueService = deps.lobbyQueueService
 	end
 
 	self:_wireEventCallbacks()
@@ -655,6 +823,8 @@ function MatchService.Init(
 		})
 	end))
 
+	-- Fix #7 (TASK-040): Removed legacy unverified SELECT_ARCHETYPE & SELECT_MODE branches from ActionCommit!
+	-- Archetype equips route strictly through EconomyService -> ShopLedger.TryEquipItem; mode changes via ModeSelect/QueueAction.
 	self._janitor:Add(
 		remotes.ActionCommit.OnServerEvent:Connect(function(player: Player, payload: any)
 			local nowSec = os.clock()
@@ -665,32 +835,7 @@ function MatchService.Init(
 				return
 			end
 
-			if payload.actionId == "SELECT_ARCHETYPE" and type(payload.archetypeId) == "string" then
-				for _, arch in ipairs(ActiveProfile.archetypes) do
-					if arch.id == payload.archetypeId then
-						self._playerArchetypes[player.UserId] = arch.id
-						break
-					end
-				end
-			elseif payload.actionId == "SELECT_MODE" and type(payload.modeId) == "string" then
-				local nextMode: GameTypes.GameModeId? = nil
-				if payload.modeId == "CASUAL_HEAT" then
-					nextMode = "CASUAL_HEAT"
-				elseif payload.modeId == "RANKED_TIMETRIAL" then
-					nextMode = "RANKED_TIMETRIAL"
-				elseif payload.modeId == "KNOCKOUT_TOURNAMENT" then
-					nextMode = "KNOCKOUT_TOURNAMENT"
-				end
-				if nextMode then
-					if self._phase == "LOBBY" then
-						self._activeMode = nextMode
-						self._queuedModeId = nil
-					else
-						self._queuedModeId = nextMode
-					end
-				end
-			elseif payload.actionId == "RETRY_HEAT" and self._phase == "JUDGING" then
-				-- Allow rapid requeue once verdict screen has displayed >= 2.0s
+			if payload.actionId == "RETRY_HEAT" and self._phase == "JUDGING" then
 				if self._phaseElapsedSec >= 2.0 then
 					self:_transition("RESET")
 				end
@@ -724,7 +869,6 @@ function MatchService.Init(
 					end
 				end
 
-				-- Fix #6: Never reset active tournament or mutate mode mid-race; queue safely for next LOBBY/COUNTDOWN!
 				if self._phase == "LOBBY" then
 					local prevMode = self._activeMode
 					self._activeMode = requestedMode
@@ -770,6 +914,12 @@ function MatchService.Init(
 				return
 			end
 			if EventRegistry.IsSupported(payload.eventId) then
+				if self._lobbyQueueService then
+					self._lobbyQueueService:SetSelectedEventForMode(
+						self._activeMode,
+						payload.eventId
+					)
+				end
 				if self._phase == "LOBBY" then
 					self._selectedEventId = payload.eventId
 					self._queuedEventId = nil
@@ -806,6 +956,7 @@ function MatchService.Init(
 end
 
 function MatchService.Start(self: MatchServiceInstance)
+	self:_refreshJumbotron()
 	self:_transition("LOBBY")
 
 	self._janitor:Add(RunService.Heartbeat:Connect(function(dt: number)
@@ -813,12 +964,36 @@ function MatchService.Start(self: MatchServiceInstance)
 		self._phaseElapsedSec += safeDt
 
 		if self._phase == "LOBBY" then
-			local minPlayers = ActiveProfile.session.minPlayersToStart
-			local lobbyWait = if #Players:GetPlayers() >= minPlayers
-				then math.min(ActiveProfile.session.lobbyWaitSec, 4.0)
-				else ActiveProfile.session.lobbyWaitSec
-			if self._phaseElapsedSec >= lobbyWait then
-				self:_transition("COUNTDOWN")
+			-- If a multi-round Knockout Cup bracket is mid-tournament, advance to the next round cleanly after brief breather
+			if
+				self._activeMode == "KNOCKOUT_TOURNAMENT"
+				and self._tournamentService
+				and self._tournamentService:IsActive()
+			then
+				if self._phaseElapsedSec >= 3.0 then
+					self:_transition("COUNTDOWN")
+				end
+			elseif self._lobbyQueueService then
+				-- Opt-in walk-in Queue Gates / Quick-Join / Party Room matchmaking (zero forced hijacking!)
+				local readyHeat = self._lobbyQueueService:ConsumeReadyHeat()
+				if readyHeat then
+					self._activeMode = readyHeat.modeId
+					if
+						readyHeat.selectedEventId
+						and EventRegistry.IsSupported(readyHeat.selectedEventId)
+					then
+						self._selectedEventId = readyHeat.selectedEventId
+					end
+					self:_transition("COUNTDOWN", readyHeat.participantUserIds)
+				end
+			else
+				local minPlayers = ActiveProfile.session.minPlayersToStart
+				local lobbyWait = if #Players:GetPlayers() >= minPlayers
+					then math.min(ActiveProfile.session.lobbyWaitSec, 4.0)
+					else ActiveProfile.session.lobbyWaitSec
+				if self._phaseElapsedSec >= lobbyWait then
+					self:_transition("COUNTDOWN")
+				end
 			end
 		elseif self._phase == "COUNTDOWN" then
 			if self._phaseElapsedSec >= ActiveProfile.session.countdownSec then

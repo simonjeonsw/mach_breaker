@@ -1,17 +1,23 @@
 #!/usr/bin/env python3
 """
 Parameterized Blender 3D Asset Normalization & QA Gate Script for Roblox Studio.
+Phase 4A Ready:
+  - Normalizes scale to ASSET_HANDOFF.json boundingBoxStuds * studToMeterRatio
+  - Verifies dimensionsWithin1Pct & originCheck (bottom_center / center_of_mass within 0.01m)
+  - Records forwardAxisExpected (default -Y)
+  - Renders 4-angle turntable PNGs (_front.png, _side.png, _back.png, _three_quarter.png)
+  - Hard-fails status if triangles > cap, nonManifoldEdges > 0, or originCheck != PASS.
+
 Usage (headless):
   blender --background --python tools/blender_normalize_roblox.py -- \
     --handoff docs/10_project_blueprints/06_ASSET_HANDOFF.json \
-    --asset-key hero_sword \
-    --input assets_raw/raw_3d/hero_sword.glb \
+    --asset-key char_vanguard_r15 \
+    --input assets_raw/raw_3d/char_vanguard_r15.glb \
     --export-dir assets_raw/3d_exports \
     --preview-dir assets_raw/previews
 """
 import argparse
 import json
-import math
 import sys
 from pathlib import Path
 
@@ -117,9 +123,7 @@ def normalize_scale_and_pivot(objs, target_meters: Vector, pivot_rule: str):
 
     min_v, max_v = world_bounds(objs)
     center = (min_v + max_v) * 0.5
-    if pivot_rule == "bottom_center":
-        shift = Vector((-center.x, -center.y, -min_v.z))
-    elif pivot_rule == "center_of_mass":
+    if pivot_rule == "center_of_mass":
         shift = -center
     else:
         shift = Vector((-center.x, -center.y, -min_v.z))
@@ -127,6 +131,22 @@ def normalize_scale_and_pivot(objs, target_meters: Vector, pivot_rule: str):
     for obj in objs:
         obj.location += shift
     bpy.ops.object.transform_apply(location=True, rotation=False, scale=False)
+
+
+def evaluate_origin_check(min_v: Vector, max_v: Vector, pivot_rule: str, tol_m: float = 0.01) -> str:
+    center = (min_v + max_v) * 0.5
+    if pivot_rule == "center_of_mass":
+        ok = (abs(center.x) <= tol_m and abs(center.y) <= tol_m and abs(center.z) <= tol_m)
+    else:
+        ok = (abs(center.x) <= tol_m and abs(center.y) <= tol_m and abs(min_v.z) <= tol_m)
+    return "PASS" if ok else "FAIL"
+
+
+def evaluate_dimensions_within_1pct(final_size_m: Vector, target_meters: Vector) -> bool:
+    max_final = max(final_size_m.x, final_size_m.y, final_size_m.z)
+    max_target = max(target_meters.x, target_meters.y, target_meters.z, 1e-6)
+    rel_err = abs(max_final - max_target) / max_target
+    return rel_err <= 0.01
 
 
 def enforce_triangle_budget(objs, max_tris: int):
@@ -158,14 +178,14 @@ def export_asset(export_path: Path, fmt: str, is_rigged: bool):
         raise ValueError(f"Unsupported export format: {fmt}")
 
 
-def render_preview(objs, preview_path: Path):
-    preview_path.parent.mkdir(parents=True, exist_ok=True)
+def render_turntable_4_angles(objs, preview_dir: Path, asset_key: str):
+    preview_dir.mkdir(parents=True, exist_ok=True)
     min_v, max_v = world_bounds(objs)
     center = (min_v + max_v) * 0.5
     radius = max((max_v - min_v).length, 1.0)
 
-    cam_data = bpy.data.cameras.new("PreviewCam")
-    cam_obj = bpy.data.objects.new("PreviewCam", cam_data)
+    cam_data = bpy.data.cameras.new("TurntableCam")
+    cam_obj = bpy.data.objects.new("TurntableCam", cam_data)
     bpy.context.scene.collection.objects.link(cam_obj)
     bpy.context.scene.camera = cam_obj
 
@@ -175,16 +195,37 @@ def render_preview(objs, preview_path: Path):
     light_obj.location = (radius * 2, -radius * 2, radius * 3)
     bpy.context.scene.collection.objects.link(light_obj)
 
-    cam_obj.location = center + Vector((radius * 1.4, -radius * 1.4, radius * 0.9))
-    direction = center - cam_obj.location
-    cam_obj.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
+    fill_data = bpy.data.lights.new(name="FillLight", type="SUN")
+    fill_data.energy = 1.2
+    fill_obj = bpy.data.objects.new(name="FillLight", object_data=fill_data)
+    fill_obj.location = (-radius * 2, radius * 2, radius * 1.5)
+    bpy.context.scene.collection.objects.link(fill_obj)
 
     scene = bpy.context.scene
-    scene.render.engine = "BLENDER_EEVEE_NEXT" if "BLENDER_EEVEE_NEXT" in [e.identifier for e in bpy.types.RenderSettings.bl_rna.properties["engine"].enum_items] else "CYCLES"
+    engines = [e.identifier for e in bpy.types.RenderSettings.bl_rna.properties["engine"].enum_items]
+    scene.render.engine = "BLENDER_EEVEE_NEXT" if "BLENDER_EEVEE_NEXT" in engines else "CYCLES"
     scene.render.resolution_x = 1024
     scene.render.resolution_y = 1024
-    scene.render.filepath = str(preview_path)
-    bpy.ops.render.render(write_still=True)
+
+    # Blender forward is -Y -> front camera sits on -Y looking toward +Y
+    angles = [
+        ("front", Vector((0.0, -radius * 1.85, radius * 0.25))),
+        ("side", Vector((radius * 1.85, 0.0, radius * 0.25))),
+        ("back", Vector((0.0, radius * 1.85, radius * 0.25))),
+        ("three_quarter", Vector((radius * 1.35, -radius * 1.35, radius * 0.65))),
+    ]
+
+    rendered_files = []
+    for suffix, offset in angles:
+        out_file = preview_dir / f"{asset_key}_{suffix}.png"
+        cam_obj.location = center + offset
+        direction = center - cam_obj.location
+        cam_obj.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
+        scene.render.filepath = str(out_file)
+        bpy.ops.render.render(write_still=True)
+        rendered_files.append(str(out_file))
+
+    return rendered_files
 
 
 def main():
@@ -209,37 +250,49 @@ def main():
 
     bbox = spec["boundingBoxStuds"]
     target_meters = Vector((bbox["x"] * ratio, bbox["z"] * ratio, bbox["y"] * ratio))
-    normalize_scale_and_pivot(objs, target_meters, spec["pivotRule"])
+    pivot_rule = spec.get("pivotRule", "bottom_center")
+    forward_axis = spec.get("forwardAxisBlender", "-Y")
+
+    normalize_scale_and_pivot(objs, target_meters, pivot_rule)
     non_manifold = check_and_clean_topology(objs)
     hard_cap = min(int(spec["maxTriangles"]), 20000)
     final_tris = enforce_triangle_budget(objs, hard_cap)
 
     min_v, max_v = world_bounds(objs)
     final_size_m = max_v - min_v
+    origin_check = evaluate_origin_check(min_v, max_v, pivot_rule, tol_m=0.01)
+    dims_within_1pct = evaluate_dimensions_within_1pct(final_size_m, target_meters)
+
     fmt = spec.get("exportFormat", "glb")
     export_path = Path(args.export_dir) / f"{args.asset_key}.{fmt}"
     is_rigged = spec.get("rigType", "none") != "none"
     export_asset(export_path, fmt, is_rigged)
 
-    preview_path = Path(args.preview_dir) / f"{args.asset_key}_preview.png"
+    preview_files = []
     if not args.skip_render:
-        render_preview(objs, preview_path)
+        preview_files = render_turntable_4_angles(objs, Path(args.preview_dir), args.asset_key)
 
+    passed = (final_tris <= hard_cap) and (non_manifold == 0) and (origin_check == "PASS")
     report = {
         "gate": "G-ASSET3D",
         "assetKey": args.asset_key,
-        "status": "PASS" if final_tris <= hard_cap else "FAIL",
+        "status": "PASS" if passed else "FAIL",
         "triangles": final_tris,
         "triangleBudget": hard_cap,
         "nonManifoldEdges": non_manifold,
-        "watertightStatus": "PASS" if non_manifold == 0 else "WARN_NON_MANIFOLD",
+        "watertightStatus": "PASS" if non_manifold == 0 else "FAIL_NON_MANIFOLD",
+        "originCheck": origin_check,
+        "dimensionsWithin1Pct": dims_within_1pct,
+        "forwardAxisExpected": forward_axis,
         "finalDimensionsMeters": {"x": round(final_size_m.x, 4), "y": round(final_size_m.y, 4), "z": round(final_size_m.z, 4)},
         "finalDimensionsStuds": {"x": round(final_size_m.x / ratio, 3), "y": round(final_size_m.z / ratio, 3), "z": round(final_size_m.y / ratio, 3)},
-        "pivotRule": spec["pivotRule"],
+        "pivotRule": pivot_rule,
         "exportedFile": str(export_path),
-        "previewFile": None if args.skip_render else str(preview_path),
+        "previewFiles": preview_files,
     }
     print(json.dumps(report, indent=2))
+    if not passed:
+        sys.exit(4)
 
 
 if __name__ == "__main__":

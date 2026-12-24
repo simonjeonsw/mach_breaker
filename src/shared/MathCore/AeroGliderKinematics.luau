@@ -60,6 +60,29 @@ export type GliderStepEvents = {
 
 local AeroGliderKinematics = {}
 
+-- Applies archetype-specific Casual modifiers (Aero +8% lift, Ironclad +10% timing generosity);
+-- returns exact normalized 1.00x clone in RANKED_TIMETRIAL.
+function AeroGliderKinematics.ApplyArchetypeModifiers(
+	baseCfg: AeroGliderConfig,
+	archetypeId: string,
+	isRanked: boolean,
+	aeroCasualLiftBonusPct: number?
+): AeroGliderConfig
+	local cfg = table.clone(baseCfg)
+	cfg.casualLiftMult = 1.0
+	if isRanked then
+		return cfg
+	end
+	if archetypeId == "archetype_precision_dash" then
+		local liftBonus = aeroCasualLiftBonusPct or 8
+		cfg.casualLiftMult = 1 + liftBonus / 100
+	elseif archetypeId == "archetype_martial_power" then
+		-- Fix #10 (TASK-040): Ironclad +10% timing-window generosity in Casual / Knockout
+		cfg.optimalToleranceDeg *= 1.10
+	end
+	return cfg
+end
+
 function AeroGliderKinematics.NewState(): AeroGliderState
 	return {
 		phase = "RUNWAY",

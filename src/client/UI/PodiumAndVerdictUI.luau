@@ -50,6 +50,7 @@ function PodiumAndVerdictUI.Init(self: PodiumAndVerdictUIInstance, onRetryHeat: 
 	gui.Name = "HyperStrideVerdictUI"
 	gui.ResetOnSpawn = false
 	gui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
+	gui.DisplayOrder = 25
 	gui.Enabled = false
 	gui.Parent = playerGui
 	self._janitor:Add(gui, "Destroy")

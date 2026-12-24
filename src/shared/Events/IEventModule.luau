@@ -30,7 +30,8 @@ export type IEventModule = {
 	EvaluateVerdicts: (
 		self: any,
 		difficulty: GameTypes.DifficultyTier,
-		levelIndex: number
+		levelIndex: number,
+		worldRecordOverride: number?
 	) -> { GameTypes.LaneVerdict },
 	Cleanup: (self: any) -> (),
 }

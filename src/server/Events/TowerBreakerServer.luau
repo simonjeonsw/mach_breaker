@@ -63,6 +63,15 @@ local function laneX(laneIndex: number): number
 	return (laneIndex - 4.5) * LANE_SPACING_STUDS
 end
 
+local function findArchetypeHex(archetypeId: string): string
+	for _, spec in ipairs(ActiveProfile.archetypes) do
+		if spec.id == archetypeId then
+			return spec.accentHex
+		end
+	end
+	return "#FF6B00"
+end
+
 function TowerBreakerServer.new(): TowerBreakerServerInstance
 	local ev02 = findEv02Spec()
 	local p = ev02.parameters
@@ -197,6 +206,8 @@ function TowerBreakerServer.Prepare(
 		rig:SetAttribute("LaneIndex", entry.laneIndex)
 		rig:SetAttribute("IsBot", entry.isBot)
 		rig:SetAttribute("DisplayName", entry.displayName)
+		rig:SetAttribute("ArchetypeId", entry.archetypeId)
+		rig:SetAttribute("ArchetypeAccentHex", findArchetypeHex(entry.archetypeId))
 		rig.Parent = arena
 
 		-- Greybox reinforced monolith tower (drops vertically as slabs shatter)
@@ -398,8 +409,12 @@ end
 function TowerBreakerServer.EvaluateVerdicts(
 	self: TowerBreakerServerInstance,
 	difficulty: GameTypes.DifficultyTier,
-	levelIndex: number
+	levelIndex: number,
+	worldRecordOverride: number?
 ): { GameTypes.LaneVerdict }
+	if type(worldRecordOverride) == "number" then
+		self._worldRecord = worldRecordOverride
+	end
 	local verdicts: { GameTypes.LaneVerdict } = {}
 	for i = 1, GameTypes.MAX_LANES do
 		local lane = self._lanes[i]

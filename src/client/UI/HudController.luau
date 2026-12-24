@@ -36,6 +36,7 @@ export type HudControllerInstance = typeof(setmetatable(
 		_cadenceBg: Frame?,
 		_cadenceNeedle: Frame?,
 		_cadenceLabel: TextLabel?,
+		_gaugeBg: Frame?,
 		_gaugeFill: Frame?,
 		_playerDot: Frame?,
 		_maglevDot: Frame?,
@@ -100,6 +101,7 @@ function HudController.new(): HudControllerInstance
 		_cadenceBg = nil :: Frame?,
 		_cadenceNeedle = nil :: Frame?,
 		_cadenceLabel = nil :: TextLabel?,
+		_gaugeBg = nil :: Frame?,
 		_gaugeFill = nil :: Frame?,
 		_playerDot = nil :: Frame?,
 		_maglevDot = nil :: Frame?,
@@ -353,6 +355,7 @@ function HudController.Init(
 	local gCorner = Instance.new("UICorner")
 	gCorner.CornerRadius = UDim.new(0, 8)
 	gCorner.Parent = gaugeBg
+	self._gaugeBg = gaugeBg
 
 	local gaugeFill = Instance.new("Frame")
 	gaugeFill.Name = "GaugeFill"
@@ -639,6 +642,12 @@ function HudController.SetPhaseBanner(self: HudControllerInstance, text: string,
 	end
 	if self._cadenceBg then
 		self._cadenceBg.Visible = showPads
+	end
+	if self._gaugeBg then
+		self._gaugeBg.Visible = showPads
+	end
+	if self._comboLabel then
+		self._comboLabel.Visible = showPads
 	end
 	if showPads then
 		self:_applyPadHighlights(os.clock())

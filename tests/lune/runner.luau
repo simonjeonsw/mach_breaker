@@ -35,6 +35,8 @@ local GhostCodec = require("../../src/shared/MathCore/GhostCodec")
 -- selene: allow(incorrect_standard_library_use)
 local TournamentBracket = require("../../src/shared/MathCore/TournamentBracket")
 -- selene: allow(incorrect_standard_library_use)
+local QueueManager = require("../../src/shared/MathCore/QueueManager")
+-- selene: allow(incorrect_standard_library_use)
 local DailyRetention = require("../../src/shared/MathCore/DailyRetention")
 -- selene: allow(incorrect_standard_library_use)
 local AeroGliderKinematics = require("../../src/shared/MathCore/AeroGliderKinematics")
@@ -1557,6 +1559,239 @@ table.insert(tests, {
 		end
 
 		return "7/7 Passives=DISTINCT | Ranked=1.00x | Ev01_OD>=0.70 | ACTION_CENTER_Exempt=PASS"
+	end,
+})
+
+-- Test 14: QueueManager Walk-In Gates, Party/Room Matchmaking & No Cross-Mode Hijacking
+table.insert(tests, {
+	name = "Test_14_QueueManager_Gates_And_PartyRoom",
+	fn = function()
+		local qm = QueueManager.New(8)
+
+		-- Independent mode queues & switching gates never double-queues a player
+		local ok1 = QueueManager.JoinQueue(qm, 101, "CASUAL_HEAT")
+		local ok2 = QueueManager.JoinQueue(qm, 102, "RANKED_TIMETRIAL")
+		assert(ok1 and ok2, "Solo gate joins must succeed")
+		assert(
+			qm.playerQueuedMode[101] == "CASUAL_HEAT"
+				and qm.playerQueuedMode[102] == "RANKED_TIMETRIAL",
+			"Independent mode queues must isolate players cleanly"
+		)
+
+		-- Switching player 101 to KNOCKOUT_TOURNAMENT must leave CASUAL_HEAT automatically
+		local okSwitch = QueueManager.JoinQueue(qm, 101, "KNOCKOUT_TOURNAMENT")
+		assert(okSwitch, "Mode switch must succeed")
+		local cAfterSwitch = QueueManager.GetQueueCounts(qm)
+		assert(
+			cAfterSwitch.CASUAL_HEAT == 0
+				and cAfterSwitch.KNOCKOUT_TOURNAMENT == 1
+				and cAfterSwitch.RANKED_TIMETRIAL == 1,
+			"Switching gate must cleanly leave previous mode without hijacking other modes"
+		)
+
+		-- Party Room create + join (up to max 8) + reject 9th member
+		local createRes = QueueManager.CreateRoom(qm, 201)
+		assert(createRes.success and createRes.roomCode ~= nil, "Party creation must succeed")
+		local code = createRes.roomCode :: string
+		for uid = 202, 208 do
+			local jr = QueueManager.JoinRoom(qm, uid, code)
+			assert(jr.success, string.format("Member %d should join room %s", uid, code))
+		end
+		local overflow = QueueManager.JoinRoom(qm, 209, code)
+		assert(
+			not overflow.success and overflow.reason == "ROOM_FULL",
+			"9th member must be rejected"
+		)
+
+		-- Non-leader cannot queue party; leader queues entire party into CASUAL_HEAT together
+		local nonLeaderOk, nonLeaderReason = QueueManager.JoinQueue(qm, 202, "CASUAL_HEAT")
+		assert(
+			not nonLeaderOk and nonLeaderReason == "ONLY_PARTY_LEADER_CAN_QUEUE",
+			"Non-leader must not hijack party queue"
+		)
+		local partyQueueOk = QueueManager.JoinQueue(qm, 201, "CASUAL_HEAT")
+		assert(partyQueueOk, "Party leader must enqueue all 8 members together")
+		assert(
+			QueueManager.GetQueueCounts(qm).CASUAL_HEAT == 8,
+			"All 8 party members must be queued in CASUAL_HEAT"
+		)
+
+		-- Dequeue CASUAL_HEAT batch: leaves RANKED_TIMETRIAL (102) and KNOCKOUT_TOURNAMENT (101) untouched!
+		local batch = QueueManager.DequeueMatchBatch(qm, "CASUAL_HEAT", 8)
+		assert(#batch == 8, "CASUAL_HEAT dequeue must return all 8 party members")
+		assert(
+			QueueManager.HasPartyBonusInHeat(qm, 201, batch),
+			"Party members racing together must qualify for +15% party coin bonus"
+		)
+		assert(
+			qm.playerQueuedMode[102] == "RANKED_TIMETRIAL"
+				and qm.playerQueuedMode[101] == "KNOCKOUT_TOURNAMENT",
+			"Dequeuing CASUAL_HEAT must NOT hijack other mode queues"
+		)
+
+		-- LeaveRoom promotes next leader cleanly
+		QueueManager.LeaveRoom(qm, 201)
+		assert(qm.rooms[code].leaderUserId == 202, "Leader leave must promote next member")
+		QueueManager.RemovePlayer(qm, 102)
+		assert(qm.playerQueuedMode[102] == nil, "RemovePlayer must clear queue state")
+
+		return string.format(
+			"Room=%s(8/8,9th=ROOM_FULL) | Batch=%d | PartyBonus=true | CrossModeIsolated=PASS",
+			code,
+			#batch
+		)
+	end,
+})
+
+-- Test 15: Paid Robux Cap Bypass, AFK/Ranked Podium Block & Ironclad +10% Glider Timing Generosity
+table.insert(tests, {
+	name = "Test_15_MonetizationBypass_Podium_Ironclad",
+	fn = function()
+		local maxPerMin: { [string]: number } = {}
+		local maxSoftCap: { [string]: number } = {}
+		for _, cur in ipairs(ActiveProfile.economy.currencies) do
+			maxPerMin[cur.id] = cur.maxGainPerMinuteSanityCap
+			maxSoftCap[cur.id] = cur.maxSoftCap
+		end
+		local sanity = SanityValidator.new(ActiveProfile.security.remoteRateLimitsPerSec, {
+			rewardWhitelists = ActiveProfile.economy.rewardWhitelists,
+			maxGainPerMinuteByCurrency = maxPerMin,
+			maxSoftCapByCurrency = maxSoftCap,
+		})
+
+		-- 1. Paid DevProduct dp_coins_mega (5,000 Apex Coins) MUST succeed even right after earning +100 match coins!
+		local prof = ProfileMigration.CreateTemplate()
+		prof.coins = 100
+		local history: { SanityValidator.CurrencyGrantRecord } = {
+			{ timestampSec = 10.0, amount = 100 },
+		}
+		local receiptRes = ShopLedger.ProcessReceiptPure(
+			prof,
+			"rcpt_mega_after_race",
+			"dp_coins_mega",
+			sanity,
+			history,
+			12.0
+		)
+		assert(
+			receiptRes.decision == "PurchaseGranted"
+				and receiptRes.coinsGranted == 5000
+				and prof.coins == 5100,
+			string.format(
+				"dp_coins_mega must bypass 60s gameplay cap (got %s, reason=%s, coins=%d)",
+				receiptRes.decision,
+				receiptRes.reason,
+				prof.coins
+			)
+		)
+
+		-- Still enforce soft cap (10,000,000) for dev_product_purchase!
+		local softCapProf = ProfileMigration.CreateTemplate()
+		softCapProf.coins = 9998000
+		local softCheck = ShopLedger.ProcessReceiptPure(
+			softCapProf,
+			"rcpt_over_softcap",
+			"dp_coins_mega",
+			sanity,
+			{},
+			20.0
+		)
+		assert(
+			softCheck.decision == "NotProcessedYet" and softCheck.reason == "EXCEEDS_SOFT_CAP",
+			"Paid DevProduct must still respect 10,000,000 maxSoftCap"
+		)
+
+		-- Gameplay grant exceeding 5,000/min must STILL be blocked!
+		local gameplayBlocked =
+			sanity:ValidateCurrencyGrant("match_completion", 4950, history, 15.0, "soft_coin", 100)
+		assert(
+			not gameplayBlocked.allowed
+				and gameplayBlocked.reason == "EXCEEDS_PER_MINUTE_SANITY_CAP",
+			"Non-purchase gameplay grant must still enforce 5,000/min cap"
+		)
+
+		-- 2. Verify Fix #3: Ranked Time Trial / Solo / Disqualified NEVER receive podium bonus coins
+		assert(
+			not VerdictEngine.IsPodiumBonusEligible("RANKED_TIMETRIAL", "QUALIFIED", 1),
+			"Solo RANKED_TIMETRIAL must NOT receive podium bonus"
+		)
+		assert(
+			not VerdictEngine.IsPodiumBonusEligible("RANKED_TIMETRIAL", "NEW_WORLD_RECORD", 8),
+			"RANKED_TIMETRIAL must NOT receive podium bonus"
+		)
+		assert(
+			not VerdictEngine.IsPodiumBonusEligible("CASUAL_HEAT", "DISQUALIFIED", 8),
+			"DISQUALIFIED runner must NOT receive podium bonus"
+		)
+		assert(
+			not VerdictEngine.IsPodiumBonusEligible("CASUAL_HEAT", "QUALIFIED", 1),
+			"1-lane heat must NOT receive podium bonus"
+		)
+		assert(
+			VerdictEngine.IsPodiumBonusEligible("CASUAL_HEAT", "QUALIFIED", 8),
+			"Qualified runner in 8-lane CASUAL_HEAT MUST receive podium bonus"
+		)
+
+		-- 3. Verify Fix #10: Ironclad +10% glider timing-window generosity in Casual ONLY (1.00x in Ranked)
+		local ev01: ActiveProfile.EventStageSpec? = nil
+		for _, ev in ipairs(ActiveProfile.stagesOrEvents) do
+			if ev.id == "ev01_aero_glider" then
+				ev01 = ev
+				break
+			end
+		end
+		assert(ev01 ~= nil, "ev01_aero_glider missing")
+		local p = (ev01 :: ActiveProfile.EventStageSpec).parameters
+		local baseGlider: AeroGliderKinematics.AeroGliderConfig = {
+			runwayDurationSec = p.runwayDurationSec :: number,
+			canyonMaxMeters = p.canyonMaxMeters :: number,
+			quadDragRatePerSec = p.quadDragRatePerSec :: number,
+			linearDragPerSec = p.linearDragPerSec :: number,
+			impulseAlternating = p.impulseAlternating :: number,
+			impulseSimultaneous = p.impulseSimultaneous :: number,
+			impulseSingle = p.impulseSingle :: number,
+			minAlternatingSeparationMs = ActiveProfile.controlsAndFeel.minAlternatingSeparationMs,
+			parabolicCurveK = p.parabolicCurveK :: number,
+			angleMinDeg = p.angleMinDeg :: number,
+			angleMaxDeg = p.angleMaxDeg :: number,
+			optimalAngleDeg = p.optimalAngleDeg :: number,
+			optimalToleranceDeg = p.optimalToleranceDeg :: number,
+			playerHitboxGenerosityPct = ActiveProfile.controlsAndFeel.playerHitboxGenerosityPct,
+			angleSweepFreqHz = p.angleSweepFreqHz :: number,
+			baseGlideMeters = p.baseGlideMeters :: number,
+			glideSpanMeters = p.glideSpanMeters :: number,
+			referenceCurvePeak = p.referenceCurvePeak :: number,
+			glideDurationSec = p.glideDurationSec :: number,
+			casualLiftMult = 1.0,
+		}
+		local ironCasual = AeroGliderKinematics.ApplyArchetypeModifiers(
+			baseGlider,
+			"archetype_martial_power",
+			false,
+			8
+		)
+		local ironRanked = AeroGliderKinematics.ApplyArchetypeModifiers(
+			baseGlider,
+			"archetype_martial_power",
+			true,
+			8
+		)
+		assert(
+			math.abs(ironCasual.optimalToleranceDeg - baseGlider.optimalToleranceDeg * 1.10) < 1e-4,
+			"Ironclad Casual optimalToleranceDeg must be +10%"
+		)
+		assert(
+			math.abs(ironRanked.optimalToleranceDeg - baseGlider.optimalToleranceDeg) < 1e-4,
+			"Ironclad Ranked optimalToleranceDeg must be normalized 1.00x"
+		)
+
+		return string.format(
+			"Mega5000=GRANTED(bal=%d) | SoftCapGuard=PASS | AFKPodium=BLOCKED | IroncladTol=%.2f->%.2fdeg(Ranked=%.2f)",
+			prof.coins,
+			baseGlider.optimalToleranceDeg,
+			ironCasual.optimalToleranceDeg,
+			ironRanked.optimalToleranceDeg
+		)
 	end,
 })
 

@@ -15,6 +15,8 @@ export type RemoteHandles = {
 	EventSelect: RemoteEvent,
 	CheerPick: RemoteEvent,
 	QuestClaim: RemoteEvent,
+	QueueAction: RemoteEvent,
+	PartyAction: RemoteEvent,
 	StateSync: RemoteEvent,
 	VerdictSync: RemoteEvent,
 	ProfileSync: RemoteEvent,
@@ -22,6 +24,8 @@ export type RemoteHandles = {
 	GhostSync: RemoteEvent,
 	TournamentSync: RemoteEvent,
 	ServerBroadcast: RemoteEvent,
+	QueueSync: RemoteEvent,
+	OpenShop: RemoteEvent,
 	RaceSnapshot: UnreliableRemoteEvent,
 }
 
@@ -64,6 +68,8 @@ function Remotes.InitServer(): RemoteHandles
 		EventSelect = getOrCreateRemote(remoteFolder, names.EventSelect, "RemoteEvent") :: RemoteEvent,
 		CheerPick = getOrCreateRemote(remoteFolder, names.CheerPick, "RemoteEvent") :: RemoteEvent,
 		QuestClaim = getOrCreateRemote(remoteFolder, names.QuestClaim, "RemoteEvent") :: RemoteEvent,
+		QueueAction = getOrCreateRemote(remoteFolder, names.QueueAction, "RemoteEvent") :: RemoteEvent,
+		PartyAction = getOrCreateRemote(remoteFolder, names.PartyAction, "RemoteEvent") :: RemoteEvent,
 		StateSync = getOrCreateRemote(remoteFolder, names.StateSync, "RemoteEvent") :: RemoteEvent,
 		VerdictSync = getOrCreateRemote(remoteFolder, names.VerdictSync, "RemoteEvent") :: RemoteEvent,
 		ProfileSync = getOrCreateRemote(remoteFolder, names.ProfileSync, "RemoteEvent") :: RemoteEvent,
@@ -71,6 +77,8 @@ function Remotes.InitServer(): RemoteHandles
 		GhostSync = getOrCreateRemote(remoteFolder, names.GhostSync, "RemoteEvent") :: RemoteEvent,
 		TournamentSync = getOrCreateRemote(remoteFolder, names.TournamentSync, "RemoteEvent") :: RemoteEvent,
 		ServerBroadcast = getOrCreateRemote(remoteFolder, names.ServerBroadcast, "RemoteEvent") :: RemoteEvent,
+		QueueSync = getOrCreateRemote(remoteFolder, names.QueueSync, "RemoteEvent") :: RemoteEvent,
+		OpenShop = getOrCreateRemote(remoteFolder, names.OpenShop, "RemoteEvent") :: RemoteEvent,
 		RaceSnapshot = getOrCreateRemote(remoteFolder, names.RaceSnapshot, "UnreliableRemoteEvent") :: UnreliableRemoteEvent,
 	}
 end
@@ -95,6 +103,8 @@ function Remotes.WaitForClient(): RemoteHandles
 		EventSelect = waitChild(names.EventSelect) :: RemoteEvent,
 		CheerPick = waitChild(names.CheerPick) :: RemoteEvent,
 		QuestClaim = waitChild(names.QuestClaim) :: RemoteEvent,
+		QueueAction = waitChild(names.QueueAction) :: RemoteEvent,
+		PartyAction = waitChild(names.PartyAction) :: RemoteEvent,
 		StateSync = waitChild(names.StateSync) :: RemoteEvent,
 		VerdictSync = waitChild(names.VerdictSync) :: RemoteEvent,
 		ProfileSync = waitChild(names.ProfileSync) :: RemoteEvent,
@@ -102,6 +112,8 @@ function Remotes.WaitForClient(): RemoteHandles
 		GhostSync = waitChild(names.GhostSync) :: RemoteEvent,
 		TournamentSync = waitChild(names.TournamentSync) :: RemoteEvent,
 		ServerBroadcast = waitChild(names.ServerBroadcast) :: RemoteEvent,
+		QueueSync = waitChild(names.QueueSync) :: RemoteEvent,
+		OpenShop = waitChild(names.OpenShop) :: RemoteEvent,
 		RaceSnapshot = waitChild(names.RaceSnapshot) :: UnreliableRemoteEvent,
 	}
 end

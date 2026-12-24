@@ -11,6 +11,7 @@ local ActiveProfile = require(ReplicatedStorage.Shared.Profiles.ActiveProfile)
 local ShopLedger = require(ReplicatedStorage.Shared.MathCore.ShopLedger)
 local DataService = require(script.Parent.Parent.Persistence.DataService)
 local EconomyService = require(script.Parent.EconomyService)
+local RetentionService = require(script.Parent.Parent.Core.RetentionService)
 
 local MonetizationService = {}
 MonetizationService.__index = MonetizationService
@@ -20,7 +21,9 @@ export type MonetizationServiceInstance = typeof(setmetatable(
 		_janitor: any,
 		_dataService: DataService.DataServiceInstance?,
 		_economyService: EconomyService.EconomyServiceInstance?,
+		_retentionService: RetentionService.RetentionServiceInstance?,
 		_gamePassCache: { [number]: { [string]: boolean } },
+		_serverHypeEndsAt: number,
 	},
 	MonetizationService
 ))
@@ -30,7 +33,9 @@ function MonetizationService.new(): MonetizationServiceInstance
 		_janitor = Janitor.new(),
 		_dataService = nil :: DataService.DataServiceInstance?,
 		_economyService = nil :: EconomyService.EconomyServiceInstance?,
+		_retentionService = nil :: RetentionService.RetentionServiceInstance?,
 		_gamePassCache = {} :: { [number]: { [string]: boolean } },
+		_serverHypeEndsAt = 0,
 	}, MonetizationService)
 end
 
@@ -46,6 +51,42 @@ function MonetizationService.OwnsGamePass(
 	return false
 end
 
+function MonetizationService.IsServerHypeActive(self: MonetizationServiceInstance): boolean
+	return os.clock() < self._serverHypeEndsAt
+end
+
+function MonetizationService.GetServerHypeCoinMultiplier(self: MonetizationServiceInstance): number
+	if self:IsServerHypeActive() then
+		return 1.0 + (ActiveProfile.session.serverHypeCoinBonusPct / 100.0)
+	end
+	return 1.0
+end
+
+function MonetizationService.ActivateServerHype(
+	self: MonetizationServiceInstance,
+	activatorName: string
+)
+	local durationSec = ActiveProfile.session.serverHypeDurationSec
+	local bonusPct = ActiveProfile.session.serverHypeCoinBonusPct
+	local now = os.clock()
+	self._serverHypeEndsAt = math.max(self._serverHypeEndsAt, now) + durationSec
+	print(
+		string.format(
+			"[MonetizationService] SERVER HYPE activated by %s (+%d%% Apex Coins for %ds)",
+			activatorName,
+			bonusPct,
+			durationSec
+		)
+	)
+	if self._retentionService then
+		self._retentionService:BroadcastBanner(
+			"SERVER_HYPE",
+			string.format("SERVER HYPE ACTIVATED! +%d%% COINS FOR 15 MIN!", bonusPct),
+			string.format("%s lit up the Helios Stadium Fireworks!", activatorName)
+		)
+	end
+end
+
 function MonetizationService.GetCoinEarnMultiplier(
 	self: MonetizationServiceInstance,
 	player: Player
@@ -56,7 +97,7 @@ function MonetizationService.GetCoinEarnMultiplier(
 			bonusPct += gp.coinEarnBonusPct
 		end
 	end
-	return 1.0 + (bonusPct / 100.0)
+	return (1.0 + (bonusPct / 100.0)) * self:GetServerHypeCoinMultiplier()
 end
 
 function MonetizationService._refreshPlayerGamePasses(
@@ -118,6 +159,10 @@ function MonetizationService._processReceipt(
 
 	if result.decision == "PurchaseGranted" then
 		if not result.alreadyProcessed then
+			local prod = ShopLedger.FindDevProductByCatalogOrAssetId(receiptInfo.ProductId)
+			if prod and prod.id == "dp_stadium_hype" then
+				self:ActivateServerHype(player.Name)
+			end
 			print(
 				string.format(
 					"[MonetizationService] Processed receipt %s for %s (+%d Apex Coins)",
@@ -144,10 +189,12 @@ end
 function MonetizationService.Init(
 	self: MonetizationServiceInstance,
 	dataService: DataService.DataServiceInstance,
-	economyService: EconomyService.EconomyServiceInstance
+	economyService: EconomyService.EconomyServiceInstance,
+	retentionService: RetentionService.RetentionServiceInstance?
 )
 	self._dataService = dataService
 	self._economyService = economyService
+	self._retentionService = retentionService
 end
 
 function MonetizationService.Start(self: MonetizationServiceInstance)

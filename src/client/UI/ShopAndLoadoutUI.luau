@@ -49,6 +49,7 @@ export type ShopAndLoadoutUIInstance = typeof(setmetatable(
 		_profile: ProfileSyncState,
 		_policyFlags: PolicyRules.PolicyFlags,
 		_onPurchaseAction: PurchaseCallback?,
+		_onDrawerOpened: (() -> ())?,
 	},
 	ShopAndLoadoutUI
 ))
@@ -91,6 +92,7 @@ function ShopAndLoadoutUI.new(): ShopAndLoadoutUIInstance
 		},
 		_policyFlags = PolicyRules.ConservativeFallback(),
 		_onPurchaseAction = nil :: PurchaseCallback?,
+		_onDrawerOpened = nil :: (() -> ())?,
 	}, ShopAndLoadoutUI)
 end
 
@@ -359,8 +361,13 @@ function ShopAndLoadoutUI._renderItems(self: ShopAndLoadoutUIInstance)
 	end
 end
 
-function ShopAndLoadoutUI.Init(self: ShopAndLoadoutUIInstance, onPurchaseAction: PurchaseCallback)
+function ShopAndLoadoutUI.Init(
+	self: ShopAndLoadoutUIInstance,
+	onPurchaseAction: PurchaseCallback,
+	onDrawerOpened: (() -> ())?
+)
 	self._onPurchaseAction = onPurchaseAction
+	self._onDrawerOpened = onDrawerOpened
 
 	local localPlayer = Players.LocalPlayer
 	if not localPlayer then
@@ -376,6 +383,7 @@ function ShopAndLoadoutUI.Init(self: ShopAndLoadoutUIInstance, onPurchaseAction:
 	gui.ResetOnSpawn = false
 	gui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
 	gui.IgnoreGuiInset = false
+	gui.DisplayOrder = 30
 	gui.Parent = playerGui
 	self._janitor:Add(gui, "Destroy")
 	self._gui = gui
@@ -509,10 +517,10 @@ function ShopAndLoadoutUI.Init(self: ShopAndLoadoutUIInstance, onPurchaseAction:
 		if not self._lobbyAllowed then
 			return
 		end
-		self._isOpen = not self._isOpen
-		drawer.Visible = self._isOpen
 		if self._isOpen then
-			self:_renderItems()
+			self:CloseDrawer()
+		else
+			self:OpenDrawer()
 		end
 	end))
 
@@ -527,6 +535,27 @@ function ShopAndLoadoutUI.Init(self: ShopAndLoadoutUIInstance, onPurchaseAction:
 	end))
 
 	self:_renderItems()
+end
+
+function ShopAndLoadoutUI.OpenDrawer(self: ShopAndLoadoutUIInstance)
+	if not self._lobbyAllowed then
+		return
+	end
+	self._isOpen = true
+	if self._onDrawerOpened then
+		self._onDrawerOpened()
+	end
+	if self._drawer then
+		self._drawer.Visible = true
+	end
+	self:_renderItems()
+end
+
+function ShopAndLoadoutUI.CloseDrawer(self: ShopAndLoadoutUIInstance)
+	self._isOpen = false
+	if self._drawer then
+		self._drawer.Visible = false
+	end
 end
 
 function ShopAndLoadoutUI.SetLobbyAllowed(self: ShopAndLoadoutUIInstance, allowed: boolean)

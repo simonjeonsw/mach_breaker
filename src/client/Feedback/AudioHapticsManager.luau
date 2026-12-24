@@ -28,6 +28,7 @@ export type AudioHapticsManagerInstance = typeof(setmetatable(
 		_countdownSound: Sound?,
 		_overdriveSound: Sound?,
 		_finishSound: Sound?,
+		_hapticEffect: Instance?,
 		_muted: boolean,
 		_hapticSupported: boolean,
 	},
@@ -61,6 +62,15 @@ function AudioHapticsManager.new(): AudioHapticsManagerInstance
 		return HapticService:IsVibrationSupported(Enum.UserInputType.Gamepad1)
 	end)
 
+	-- Fix #9 (TASK-040): Pool ONE HapticEffect instance instead of allocating/destroying per tap!
+	local pooledHaptic: Instance? = nil
+	pcall(function()
+		local effect = Instance.new("HapticEffect")
+		effect.Type = Enum.HapticEffectType.UIClick
+		effect.Parent = folder
+		pooledHaptic = effect
+	end)
+
 	return setmetatable({
 		_janitor = janitor,
 		_folder = folder,
@@ -68,6 +78,7 @@ function AudioHapticsManager.new(): AudioHapticsManagerInstance
 		_countdownSound = countdownSound,
 		_overdriveSound = overdriveSound,
 		_finishSound = finishSound,
+		_hapticEffect = pooledHaptic,
 		_muted = false,
 		_hapticSupported = if ok and supported then true else false,
 	}, AudioHapticsManager)
@@ -108,18 +119,12 @@ function AudioHapticsManager._pulseHaptic(
 			end)
 		end)
 	end
-	-- Also attempt modern HapticEffect for mobile touch devices if supported by engine runtime
-	pcall(function()
-		local effect = Instance.new("HapticEffect")
-		effect.Type = Enum.HapticEffectType.UIClick
-		effect.Parent = self._folder
-		effect:Play()
-		task.delay(0.15, function()
-			if effect.Parent then
-				effect:Destroy()
-			end
+	-- Reuse single pooled HapticEffect for mobile touch devices (zero per-tap GC churn)
+	if self._hapticEffect then
+		pcall(function()
+			(self._hapticEffect :: any):Play()
 		end)
-	end)
+	end
 end
 
 function AudioHapticsManager.SetMuted(self: AudioHapticsManagerInstance, muted: boolean)

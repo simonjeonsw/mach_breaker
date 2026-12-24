@@ -14,6 +14,7 @@ export type ModeAndRetentionCallbacks = {
 	onClaimQuest: (questId: string) -> (),
 	onCheerPick: (contestantId: string) -> (),
 	onCycleSpectator: (delta: number) -> (),
+	onDailyDrawerOpened: (() -> ())?,
 }
 
 local COLOR_DARK = Color3.fromRGB(16, 22, 34)
@@ -61,6 +62,7 @@ export type ModeAndRetentionUIInstance = typeof(setmetatable(
 		_broadcastSub: TextLabel?,
 		_broadcastToken: number,
 		_lobbyAllowed: boolean,
+		_verdictOpen: boolean,
 		_dailyOpen: boolean,
 		_activeMode: string,
 		_selectedEventId: string,
@@ -93,6 +95,7 @@ function ModeAndRetentionUI.new(): ModeAndRetentionUIInstance
 		_broadcastSub = nil :: TextLabel?,
 		_broadcastToken = 0,
 		_lobbyAllowed = true,
+		_verdictOpen = false,
 		_dailyOpen = false,
 		_activeMode = "CASUAL_HEAT",
 		_selectedEventId = "slice_01_turbo_sprint",
@@ -422,9 +425,14 @@ function ModeAndRetentionUI.Init(
 		if not self._lobbyAllowed then
 			return
 		end
-		self._dailyOpen = not self._dailyOpen
-		drawer.Visible = self._dailyOpen
 		if self._dailyOpen then
+			self:CloseDrawer()
+		else
+			self._dailyOpen = true
+			if self._callbacks and self._callbacks.onDailyDrawerOpened then
+				self._callbacks.onDailyDrawerOpened()
+			end
+			drawer.Visible = true
 			self:_renderDailyDrawer()
 		end
 	end))
@@ -557,16 +565,38 @@ function ModeAndRetentionUI.Init(
 	self:_renderDailyDrawer()
 end
 
+function ModeAndRetentionUI.CloseDrawer(self: ModeAndRetentionUIInstance)
+	self._dailyOpen = false
+	if self._dailyDrawer then
+		self._dailyDrawer.Visible = false
+	end
+end
+
+function ModeAndRetentionUI.SetBarsHiddenForVerdict(
+	self: ModeAndRetentionUIInstance,
+	hidden: boolean
+)
+	self._verdictOpen = hidden
+	local showBars = self._lobbyAllowed and not self._verdictOpen
+	if self._modeBar then
+		self._modeBar.Visible = showBars
+	end
+	if self._eventBar then
+		self._eventBar.Visible = showBars
+	end
+end
+
 function ModeAndRetentionUI.SetLobbyAllowed(self: ModeAndRetentionUIInstance, allowed: boolean)
 	self._lobbyAllowed = allowed
 	if not allowed then
 		self._dailyOpen = false
 	end
+	local showBars = allowed and not self._verdictOpen
 	if self._modeBar then
-		self._modeBar.Visible = allowed
+		self._modeBar.Visible = showBars
 	end
 	if self._eventBar then
-		self._eventBar.Visible = allowed
+		self._eventBar.Visible = showBars
 	end
 	if self._dailyToggleBtn then
 		self._dailyToggleBtn.Visible = allowed
@@ -705,6 +735,7 @@ function ModeAndRetentionUI.ShowBroadcastBanner(
 	self._broadcastTitle.Text = title
 	self._broadcastTitle.TextColor3 = if kind == "NEW_WORLD_RECORD"
 		then COLOR_GOLD
+		elseif kind == "SERVER_HYPE" then COLOR_GREEN
 		else COLOR_CRIMSON
 	self._broadcastSub.Text = subtitle
 	self._broadcastBanner.Visible = true

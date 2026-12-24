@@ -3,7 +3,6 @@
 -- Implements IEventModule; spawns Hyperloop speed-feel Greybox arena & cleans up deterministically via Janitor.
 -- Implements ALL 7 advertised Casual Passives per-lane via ArchetypePassives (never mutates shared configs).
 
-local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Janitor = require(ReplicatedStorage.Packages.Janitor)
@@ -221,44 +220,7 @@ local function colorFromHex(hex: string, fallback: Color3): Color3
 	return fallback
 end
 
-function TurboSprintServer._applyNeoArcadeLighting(self: TurboSprintServerInstance)
-	Lighting.ClockTime = 10.5
-	Lighting.Brightness = 2.4
-	Lighting.Ambient = Color3.fromRGB(115, 132, 160)
-	Lighting.OutdoorAmbient = Color3.fromRGB(145, 165, 195)
-	Lighting.GlobalShadows = true
-
-	local prevAtmo = Lighting:FindFirstChild("HyperStrideAtmosphere")
-	if prevAtmo then
-		prevAtmo:Destroy()
-	end
-	local atmo = Instance.new("Atmosphere")
-	atmo.Name = "HyperStrideAtmosphere"
-	atmo.Density = 0.22
-	atmo.Offset = 0.1
-	atmo.Color = Color3.fromRGB(190, 220, 255)
-	atmo.Decay = Color3.fromRGB(92, 128, 192)
-	atmo.Glare = 0.15
-	atmo.Haze = 1.1
-	atmo.Parent = Lighting
-	self._janitor:Add(atmo, "Destroy")
-
-	local prevBloom = Lighting:FindFirstChild("HyperStrideBloom")
-	if prevBloom then
-		prevBloom:Destroy()
-	end
-	local bloom = Instance.new("BloomEffect")
-	bloom.Name = "HyperStrideBloom"
-	bloom.Intensity = 0.32
-	bloom.Size = 18
-	bloom.Threshold = 1.15
-	bloom.Parent = Lighting
-	self._janitor:Add(bloom, "Destroy")
-end
-
 function TurboSprintServer._spawnGreyboxArena(self: TurboSprintServerInstance)
-	self:_applyNeoArcadeLighting()
-
 	local arena = Instance.new("Folder")
 	arena.Name = "ActiveArena"
 	arena.Parent = workspace
@@ -673,6 +635,10 @@ function TurboSprintServer.Prepare(
 		rigPart:SetAttribute("IsBot", entry.isBot)
 		rigPart:SetAttribute("DisplayName", entry.displayName)
 		rigPart:SetAttribute("ArchetypeId", entry.archetypeId)
+		rigPart:SetAttribute(
+			"ArchetypeAccentHex",
+			if archSpec then archSpec.accentHex else "#0066FF"
+		)
 		rigPart:SetAttribute("PassiveId", bundle.runtime.passiveId)
 
 		self._lanes[entry.laneIndex] = {
@@ -897,8 +863,12 @@ end
 function TurboSprintServer.EvaluateVerdicts(
 	self: TurboSprintServerInstance,
 	difficulty: GameTypes.DifficultyTier,
-	levelIndex: number
+	levelIndex: number,
+	worldRecordOverride: number?
 ): { GameTypes.LaneVerdict }
+	if type(worldRecordOverride) == "number" then
+		self._worldRecord = worldRecordOverride
+	end
 	local verdicts: { GameTypes.LaneVerdict } = {}
 	for i = 1, GameTypes.MAX_LANES do
 		local lane = self._lanes[i]

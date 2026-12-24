@@ -124,7 +124,7 @@ end
 
 function RetentionService.BroadcastBanner(
 	self: RetentionServiceInstance,
-	kind: "NEW_WORLD_RECORD" | "KNOCKOUT_CHAMPION",
+	kind: "NEW_WORLD_RECORD" | "KNOCKOUT_CHAMPION" | "SERVER_HYPE",
 	title: string,
 	subtitle: string
 )
