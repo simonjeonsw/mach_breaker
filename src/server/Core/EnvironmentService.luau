@@ -27,6 +27,12 @@ local PLAZA_SIZE_X = 140.0
 local PLAZA_SIZE_Z = 140.0
 local PLAZA_THICKNESS = 4.0
 
+local LOBBY_WALK_SPEED = 16
+local LOBBY_JUMP_POWER = 50
+local LOBBY_JUMP_HEIGHT = 7.2
+local WARMUP_WALK_SPEED = 34
+local HUB_SAFE_RADIUS_STUDS = 85.0
+
 local GATE_SPECS: {
 	{
 		modeId: GameTypes.GameModeId,
@@ -77,6 +83,9 @@ export type EnvironmentServiceInstance = typeof(setmetatable(
 		_jumbotronLines: { [string]: TextLabel },
 		_championLabel: TextLabel?,
 		_warmupCooldown: { [number]: number },
+		_parkedUserIds: { [number]: boolean },
+		_warmupTokenByUser: { [number]: number },
+		_charConnections: { [number]: RBXScriptConnection },
 	},
 	EnvironmentService
 ))
@@ -116,6 +125,9 @@ function EnvironmentService.new(): EnvironmentServiceInstance
 		_jumbotronLines = {} :: { [string]: TextLabel },
 		_championLabel = nil :: TextLabel?,
 		_warmupCooldown = {} :: { [number]: number },
+		_parkedUserIds = {} :: { [number]: boolean },
+		_warmupTokenByUser = {} :: { [number]: number },
+		_charConnections = {} :: { [number]: RBXScriptConnection },
 	}, EnvironmentService)
 end
 
@@ -398,6 +410,9 @@ function EnvironmentService._buildHeliosLobbyHub(self: EnvironmentServiceInstanc
 		if not player then
 			return
 		end
+		if self._parkedUserIds[player.UserId] == true then
+			return
+		end
 		local now = os.clock()
 		if (self._warmupCooldown[player.UserId] or 0) > now then
 			return
@@ -405,10 +420,16 @@ function EnvironmentService._buildHeliosLobbyHub(self: EnvironmentServiceInstanc
 		self._warmupCooldown[player.UserId] = now + 2.5
 		local hum = char:FindFirstChildOfClass("Humanoid")
 		if hum then
-			hum.WalkSpeed = 34
+			local token = (self._warmupTokenByUser[player.UserId] or 0) + 1
+			self._warmupTokenByUser[player.UserId] = token
+			hum.WalkSpeed = WARMUP_WALK_SPEED
 			task.delay(2.2, function()
-				if hum and hum.Parent then
-					hum.WalkSpeed = 16
+				if
+					self._warmupTokenByUser[player.UserId] == token
+					and not self._parkedUserIds[player.UserId]
+					and hum.Parent ~= nil
+				then
+					hum.WalkSpeed = LOBBY_WALK_SPEED
 				end
 			end)
 		end
@@ -624,9 +645,16 @@ function EnvironmentService.GetRaceParkingCFrame(
 end
 
 function EnvironmentService.TeleportPlayerToLobby(self: EnvironmentServiceInstance, player: Player)
+	self._parkedUserIds[player.UserId] = nil
 	local char = player.Character
 	if not char then
 		return
+	end
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	if hum then
+		hum.WalkSpeed = LOBBY_WALK_SPEED
+		hum.JumpPower = LOBBY_JUMP_POWER
+		hum.JumpHeight = LOBBY_JUMP_HEIGHT
 	end
 	local hrp = char:FindFirstChild("HumanoidRootPart")
 	if hrp and hrp:IsA("BasePart") then
@@ -640,9 +668,17 @@ function EnvironmentService.TeleportPlayerToRaceDeck(
 	player: Player,
 	laneIndex: number
 )
+	self._parkedUserIds[player.UserId] = true
+	self._warmupTokenByUser[player.UserId] = (self._warmupTokenByUser[player.UserId] or 0) + 1
 	local char = player.Character
 	if not char then
 		return
+	end
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	if hum then
+		hum.WalkSpeed = 0
+		hum.JumpPower = 0
+		hum.JumpHeight = 0
 	end
 	local hrp = char:FindFirstChild("HumanoidRootPart")
 	if hrp and hrp:IsA("BasePart") then
@@ -699,12 +735,68 @@ function EnvironmentService.UpdateJumbotron(
 	end
 end
 
+function EnvironmentService._ensureCharacterInHub(
+	self: EnvironmentServiceInstance,
+	player: Player,
+	char: Model
+)
+	local hrp = char:WaitForChild("HumanoidRootPart", 5)
+	if not hrp or not hrp:IsA("BasePart") then
+		return
+	end
+	if not player.Parent or player.Character ~= char then
+		return
+	end
+	if
+		not self._parkedUserIds[player.UserId]
+		and (hrp.Position - Vector3.new(0, 4.5, HUB_CENTER_Z)).Magnitude > HUB_SAFE_RADIUS_STUDS
+	then
+		self:TeleportPlayerToLobby(player)
+	end
+end
+
 function EnvironmentService.Start(self: EnvironmentServiceInstance)
 	self:_setupPersistentLighting()
 	self:_buildHeliosLobbyHub()
 
+	local function bindPlayer(player: Player)
+		local existingConn = self._charConnections[player.UserId]
+		if existingConn then
+			existingConn:Disconnect()
+		end
+		self._charConnections[player.UserId] = player.CharacterAdded:Connect(function(char: Model)
+			self:_ensureCharacterInHub(player, char)
+		end)
+		if player.Character then
+			local currentChar = player.Character
+			task.spawn(function()
+				self:_ensureCharacterInHub(player, currentChar)
+			end)
+		end
+	end
+
+	self._janitor:Add(Players.PlayerAdded:Connect(bindPlayer))
+	for _, player in ipairs(Players:GetPlayers()) do
+		bindPlayer(player)
+	end
+
+	self._janitor:Add(function()
+		for uid, conn in pairs(self._charConnections) do
+			conn:Disconnect()
+			self._charConnections[uid] = nil
+		end
+	end)
+
 	self._janitor:Add(Players.PlayerRemoving:Connect(function(player: Player)
-		self._warmupCooldown[player.UserId] = nil
+		local uid = player.UserId
+		local conn = self._charConnections[uid]
+		if conn then
+			conn:Disconnect()
+			self._charConnections[uid] = nil
+		end
+		self._warmupCooldown[uid] = nil
+		self._warmupTokenByUser[uid] = nil
+		self._parkedUserIds[uid] = nil
 	end))
 end
 

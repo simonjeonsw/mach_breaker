@@ -36,6 +36,7 @@ export type LobbyQueueServiceInstance = typeof(setmetatable(
 		_countdownRemainingSec: number,
 		_instantStartRequested: boolean,
 		_selectedEventByMode: { [string]: string },
+		_playerSelectedEvent: { [number]: string },
 		_optedOutAutoQueue: { [number]: boolean },
 		_idleSinceByUser: { [number]: number },
 		_lastDisplaySec: number,
@@ -60,6 +61,7 @@ function LobbyQueueService.new(): LobbyQueueServiceInstance
 			CASUAL_HEAT = "slice_01_turbo_sprint",
 			RANKED_TIMETRIAL = "slice_01_turbo_sprint",
 		},
+		_playerSelectedEvent = {} :: { [number]: string },
 		_optedOutAutoQueue = {} :: { [number]: boolean },
 		_idleSinceByUser = {} :: { [number]: number },
 		_lastDisplaySec = -1,
@@ -94,6 +96,26 @@ function LobbyQueueService.SetSelectedEventForMode(
 )
 	self._selectedEventByMode[modeId] = eventId
 	self:_broadcastQueueSync()
+end
+
+function LobbyQueueService.SetPlayerSelectedEvent(
+	self: LobbyQueueServiceInstance,
+	userId: number,
+	eventId: string
+)
+	self._playerSelectedEvent[userId] = eventId
+end
+
+function LobbyQueueService.EnqueuePlayerForRetry(
+	self: LobbyQueueServiceInstance,
+	player: Player,
+	modeId: GameTypes.GameModeId,
+	eventId: string?
+)
+	if type(eventId) == "string" and #eventId > 0 then
+		self._playerSelectedEvent[player.UserId] = eventId
+	end
+	self:_joinPlayerToMode(player, modeId)
 end
 
 function LobbyQueueService._pickNextCountdownMode(
@@ -147,10 +169,15 @@ function LobbyQueueService._broadcastQueueSync(self: LobbyQueueServiceInstance)
 	local counts = QueueManager.GetQueueCounts(self._state)
 	self:_syncGateDisplays()
 
-	-- Serialize queued modes and party rooms with string keys for safe RemoteEvent delivery
+	-- Serialize queued modes, start-now eligibility, and party rooms with string keys for safe RemoteEvent delivery
 	local queuedByUserStr: { [string]: string } = {}
+	local canStartNowByUser: { [string]: boolean } = {}
 	for uid, modeId in pairs(self._state.playerQueuedMode) do
-		queuedByUserStr[tostring(uid)] = modeId
+		local uidStr = tostring(uid)
+		queuedByUserStr[uidStr] = modeId
+		local canStart =
+			QueueManager.CanTriggerInstantStart(self._state, uid, self._countdownModeId)
+		canStartNowByUser[uidStr] = canStart
 	end
 
 	local roomsPayload: {
@@ -188,6 +215,7 @@ function LobbyQueueService._broadcastQueueSync(self: LobbyQueueServiceInstance)
 			then math.max(0, self._countdownRemainingSec)
 			else nil,
 		queuedByUser = queuedByUserStr,
+		canStartNowByUser = canStartNowByUser,
 		rooms = roomsPayload,
 		playerRoom = playerRoomStr,
 		partyCoinBonusPct = ActiveProfile.session.partyCoinBonusPct,
@@ -242,10 +270,22 @@ function LobbyQueueService.ConsumeReadyHeat(self: LobbyQueueServiceInstance): Re
 	if self._countdownModeId ~= modeId then
 		self._countdownModeId = modeId
 		self._countdownRemainingSec = ActiveProfile.session.queueCountdownSec
+		self._instantStartRequested = false
 		self:_broadcastQueueSync()
 	end
 
 	if self._instantStartRequested or self._countdownRemainingSec <= 0 then
+		local leadPartyLeaderUid: number? = nil
+		local modeKey: string = modeId
+		local currentQueue = self._state.queues[modeKey]
+		if currentQueue and #currentQueue > 0 then
+			local firstUid = currentQueue[1]
+			local roomCode = self._state.playerRoomCode[firstUid]
+			if roomCode and self._state.rooms[roomCode] then
+				leadPartyLeaderUid = self._state.rooms[roomCode].leaderUserId
+			end
+		end
+
 		local batch = QueueManager.DequeueMatchBatch(
 			self._state,
 			modeId,
@@ -261,10 +301,17 @@ function LobbyQueueService.ConsumeReadyHeat(self: LobbyQueueServiceInstance): Re
 		self:_broadcastQueueSync()
 
 		if #batch > 0 then
+			local chosenEventId = self._playerSelectedEvent[batch[1]]
+				or (if leadPartyLeaderUid
+					then self._playerSelectedEvent[leadPartyLeaderUid]
+					else nil)
+				or self._selectedEventByMode[modeKey]
+				or "slice_01_turbo_sprint"
+			self._selectedEventByMode[modeKey] = chosenEventId
 			local req: ReadyHeatRequest = {
 				modeId = modeId,
 				participantUserIds = batch,
-				selectedEventId = self._selectedEventByMode[modeId :: string],
+				selectedEventId = chosenEventId,
 			}
 			return req
 		end
@@ -348,17 +395,22 @@ function LobbyQueueService.Start(self: LobbyQueueServiceInstance)
 						targetMode = "RANKED_TIMETRIAL"
 					end
 					if targetMode then
-						if type(payload.eventId) == "string" then
-							self._selectedEventByMode[targetMode] = payload.eventId
+						if type(payload.eventId) == "string" and #payload.eventId > 0 then
+							self._playerSelectedEvent[player.UserId] = payload.eventId
 						end
 						self:_joinPlayerToMode(player, targetMode)
 					end
 				elseif payload.action == "leave" then
 					self._optedOutAutoQueue[player.UserId] = true
 					QueueManager.LeaveQueue(self._state, player.UserId)
-					self._countdownModeId = self:_pickNextCountdownMode()
+					local nextMode: GameTypes.GameModeId? = self:_pickNextCountdownMode()
+					if nextMode ~= self._countdownModeId then
+						self._instantStartRequested = false
+					end
+					self._countdownModeId = nextMode
 					if not self._countdownModeId then
 						self._countdownRemainingSec = 0
+						self._instantStartRequested = false
 					end
 					print(
 						string.format(
@@ -368,22 +420,36 @@ function LobbyQueueService.Start(self: LobbyQueueServiceInstance)
 					)
 					self:_broadcastQueueSync()
 				elseif payload.action == "start_now" then
-					local queuedMode: GameTypes.GameModeId? =
-						self._state.playerQueuedMode[player.UserId]
-					if queuedMode ~= nil then
-						local qMode: GameTypes.GameModeId = queuedMode
-						self._countdownModeId = qMode
-						self._countdownRemainingSec = 0
-						self._instantStartRequested = true
+					local allowed: boolean, reason: string, qMode: GameTypes.GameModeId? =
+						QueueManager.CanTriggerInstantStart(
+							self._state,
+							player.UserId,
+							self._countdownModeId
+						)
+					if not allowed or qMode == nil then
 						print(
 							string.format(
-								"[LobbyQueueService] %s triggered START NOW for %s",
+								"[LobbyQueueService] %s START NOW rejected: %s",
 								player.Name,
-								qMode
+								reason
 							)
 						)
-						self:_broadcastQueueSync()
+						return
 					end
+					local confirmedMode: GameTypes.GameModeId = qMode
+					local modeLabel: string = confirmedMode
+					self._countdownModeId = confirmedMode
+					self._countdownRemainingSec = 0
+					self._instantStartRequested = true
+					print(
+						string.format(
+							"[LobbyQueueService] %s triggered START NOW for %s (%s)",
+							player.Name,
+							modeLabel,
+							reason
+						)
+					)
+					self:_broadcastQueueSync()
 				end
 			end)
 		)
@@ -445,6 +511,7 @@ function LobbyQueueService.Start(self: LobbyQueueServiceInstance)
 		QueueManager.RemovePlayer(self._state, player.UserId)
 		self._sanity:ClearPlayer(player.UserId)
 		self._touchDebounce[player.UserId] = nil
+		self._playerSelectedEvent[player.UserId] = nil
 		self._optedOutAutoQueue[player.UserId] = nil
 		self._idleSinceByUser[player.UserId] = nil
 		self._countdownModeId = self:_pickNextCountdownMode()

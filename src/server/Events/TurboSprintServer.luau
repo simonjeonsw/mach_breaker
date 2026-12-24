@@ -54,6 +54,7 @@ export type TurboSprintServerInstance = typeof(setmetatable(
 		_maglevCars: { BasePart },
 		_maglevPosNorm: number,
 		_matchConfig: GameTypes.MatchConfig?,
+		_activeModeId: GameTypes.GameModeId,
 		_lanes: { LaneSimState },
 		_baseRendaCfg: RendaPhysics.RendaConfig,
 		_baseSprintCfg: SprintKinematics.SprintConfig,
@@ -177,6 +178,7 @@ function TurboSprintServer.new(): TurboSprintServerInstance
 		_maglevCars = {} :: { BasePart },
 		_maglevPosNorm = 0,
 		_matchConfig = nil :: GameTypes.MatchConfig?,
+		_activeModeId = "CASUAL_HEAT" :: GameTypes.GameModeId,
 		_lanes = {} :: { LaneSimState },
 		_baseRendaCfg = baseRendaCfg,
 		_baseSprintCfg = baseSprintCfg,
@@ -568,6 +570,7 @@ function TurboSprintServer.Prepare(
 )
 	self:Cleanup()
 	self._matchConfig = matchConfig
+	self._activeModeId = matchConfig.modeId
 	self._maglevPosNorm = 0
 	self._timeoutLocked = false
 	self._lanes = {}
@@ -875,15 +878,17 @@ function TurboSprintServer.EvaluateVerdicts(
 		if lane then
 			local finishTime = lane.runner.finishTimeSec or self._eventDurationSec
 			local roundedTime = math.floor(finishTime * 100 + 0.5) / 100
+			local canClaimWr =
+				VerdictEngine.CanClaimOfficialWorldRecord(self._activeModeId, lane.rankedValid)
 			local eval = VerdictEngine.Evaluate(
 				roundedTime,
 				self._verdictRule,
 				difficulty,
 				levelIndex,
 				self._worldRecord,
-				lane.rankedValid
+				canClaimWr
 			)
-			if eval.verdict == "NEW_WORLD_RECORD" and not lane.roster.isBot then
+			if eval.verdict == "NEW_WORLD_RECORD" and not lane.roster.isBot and canClaimWr then
 				self._worldRecord = roundedTime
 			end
 			table.insert(verdicts, {

@@ -20,6 +20,8 @@ export type PodiumAndVerdictUIInstance = typeof(setmetatable(
 		_nearMissLabel: TextLabel?,
 		_standingsLabel: TextLabel?,
 		_rewardLabel: TextLabel?,
+		_retryBtn: TextButton?,
+		_retryClicked: boolean,
 	},
 	PodiumAndVerdictUI
 ))
@@ -33,7 +35,20 @@ function PodiumAndVerdictUI.new(): PodiumAndVerdictUIInstance
 		_nearMissLabel = nil :: TextLabel?,
 		_standingsLabel = nil :: TextLabel?,
 		_rewardLabel = nil :: TextLabel?,
+		_retryBtn = nil :: TextButton?,
+		_retryClicked = false,
 	}, PodiumAndVerdictUI)
+end
+
+function PodiumAndVerdictUI._resetRetryButton(self: PodiumAndVerdictUIInstance)
+	self._retryClicked = false
+	local btn = self._retryBtn
+	if btn then
+		btn.Text = "RETRY HEAT"
+		btn.BackgroundColor3 = Color3.fromRGB(0, 102, 255)
+		btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+		btn.Active = true
+	end
 end
 
 function PodiumAndVerdictUI.Init(self: PodiumAndVerdictUIInstance, onRetryHeat: () -> ())
@@ -137,12 +152,21 @@ function PodiumAndVerdictUI.Init(self: PodiumAndVerdictUIInstance, onRetryHeat: 
 	retryBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
 	retryBtn.Text = "RETRY HEAT"
 	retryBtn.Parent = card
+	self._retryBtn = retryBtn
 
 	local btnCorner = Instance.new("UICorner")
 	btnCorner.CornerRadius = UDim.new(0, 10)
 	btnCorner.Parent = retryBtn
 
 	self._janitor:Add(retryBtn.Activated:Connect(function()
+		if self._retryClicked then
+			return
+		end
+		self._retryClicked = true
+		retryBtn.Text = "QUEUED FOR RETRY ✓"
+		retryBtn.BackgroundColor3 = Color3.fromRGB(0, 230, 118)
+		retryBtn.TextColor3 = Color3.fromRGB(16, 22, 34)
+		retryBtn.Active = false
 		onRetryHeat()
 	end))
 end
@@ -159,6 +183,7 @@ function PodiumAndVerdictUI.ShowVerdicts(
 	if not self._gui then
 		return
 	end
+	self:_resetRetryButton()
 
 	local unit = scoreUnit or "sec"
 	local fmtScore = function(val: number): string
@@ -240,6 +265,7 @@ function PodiumAndVerdictUI.ShowVerdicts(
 end
 
 function PodiumAndVerdictUI.Hide(self: PodiumAndVerdictUIInstance)
+	self:_resetRetryButton()
 	if self._gui then
 		self._gui.Enabled = false
 	end

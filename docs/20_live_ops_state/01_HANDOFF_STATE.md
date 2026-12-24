@@ -1,23 +1,23 @@
 # Live Project Handoff State — Hyper Stride: Apex Games
 **Document Tier**: Tier 3 (Updated Every Session by Agent, Audited by Brain)  
-**Last Updated**: `2026-12-24 21:35 KST`  
+**Last Updated**: `2026-12-24 23:10 KST`  
 **Updated By**: `Antigravity`
 
 ## 1. Current Roadmap Position
-- **Active Phase**: `Phase_3E_Lobby_Hub_And_Audit_Seal` (**`v0.4.5-phase3d-polish` Committed & Tagged + `TASK-040` 3D Helios Lobby Hub, Physical Walk-In Queue Gates, Party/Room Matchmaking & Final 11-Bug White-Box Remediation COMPLETE!**)
+- **Active Phase**: `Phase_3_Complete_Ready_For_Art` (**`v0.5.0-phase3-complete` Milestone Sealed — `TASK-040B` Final 8-Point White-Box Closure COMPLETE!**)
 - **Active Stage Profile (MCPs ON)**: `stage_2_roblox_greybox_and_qa` (`["Roblox_Studio"]` — verified live in Studio Playtest; `blender` and `rea-analyzer` OFF)
 - **Project Identity**: `hyper-stride` / `Hyper Stride: Apex Games` (`configs/profiles/hyper_stride_v1.json`)
-- **Last Verified Git Commit / Tag**: `7e860fb` (`v0.4.5-phase3d-polish`, pushed to `origin/main` + tags); `TASK-040` committed & pushed to `origin/main`
-- **Last Brain Audit Verdict**: `READY_FOR_PHASE_4A_BLENDER_ART` (`TASK-040` ALL gates PASS)
+- **Base Commit Prior to TASK-040B**: `e8166fa` (`v0.5.0-phase3e-lobby-audit-seal`); sealed & tagged at `v0.5.0-phase3-complete` (`origin/main` + tags)
+- **Last Brain Audit Verdict**: `PHASE_3_COMPLETE_READY_FOR_PHASE_4A_BLENDER_ART`
 
 ## 2. Gate Status Dashboard
 - `[G-RESEARCH]` (Reference Game DNA + 7 Audit Fixes): `PASS`
-- `[G-STATIC]` (`compile_profile`, `stylua --check src/ tests/ tools/`, `selene src/ tests/`, `luau-lsp analyze src/ tests/` w/ Roblox globalTypes + sourcemap + vendor ignore): `PASS` (`0` errors, `0` warnings, `0` diffs)
-- `[G-UNIT]` (Lune Headless 15-Suite Test & Fuzz Runner — Tests 1–13 + Test 14 `QueueManager` Walk-In Gates & Party Rooms + Test 15 Paid Robux Cap Bypass, AFK/Ranked Podium Block & Ironclad `+10%` Glider Tolerance): `PASS` (`15/15` passed, `0` failed)
-- `[G-BUILD]` (Rojo Build `dist/build.rbxl` w/ Wally `Janitor`, `Promise`, `ProfileStore 1.0.3` + `py_compile tools/blender_normalize_roblox.py`): `PASS` (`Exit code 0`)
-- `[G-PLAYTEST]` (Studio MCP Live Phase 3E Playtest): `PASS` (`Workspace.HeliosLobbyHub` built at `Z=-220`, `SpawnLocation` at `Z=-220`, 3 Queue Gates `C/K/R`, Warmup Speed Pad, Shop Booth `ProximityPrompt`, Live Server Record Jumbotron, `DisplayOrder` hierarchy `1/10/15/20/25/30`, `VerdictCard` hides LobbyMode/Event bars, Party Room `APX-101` + `RANKED_TIMETRIAL` `START NOW`, safe return to Lobby `PlayerPos=(0.0,3.8,-200.0)` with `ActiveArenaPresent=false | HeliosLobbyHubPresent=true`, `0` Lua errors, `0` Infinite Yield warnings)
-- `[G-POLICY]` (`PolicyService` conservative fallback + `TextService` filtering + `ProcessReceipt` paid-Robux cap bypass + soft cap guard + `dp_stadium_hype` + zero-risk Cheer Prediction + zero hardcoded secrets): `PASS`
-- `[G-ASSET3D]` (Blender Normalization): `READY` (`tools/blender_normalize_roblox.py` upgraded for Phase 4A with 4-angle turntable PNGs, `dimensionsWithin1Pct`, `originCheck`, `forwardAxisExpected`, hard FAIL on non-manifold/tri/origin breach)
+- `[G-STATIC]` (`compile_profile`, `python -m py_compile tools/blender_normalize_roblox.py`, `stylua --check src/ tests/ tools/`, `selene src/ tests/`, `luau-lsp analyze src/ tests/` w/ Roblox globalTypes + sourcemap + vendor ignore): `PASS` (`0` errors, `0` warnings, `0` diffs)
+- `[G-UNIT]` (Lune Headless 16-Suite Test & Fuzz Runner — Tests 1–15 + Test 16 `Phase3E_Closure_Guards` for `QueueManager.CanTriggerInstantStart`, Room Code whitespace/lowercase normalization, Ranked-Only Official WR `CanClaimOfficialWorldRecord`, and `IsStrictlyBetterScore` multi-WR comparator): `PASS` (`16/16` passed, `0` failed)
+- `[G-BUILD]` (Rojo Build `dist/build.rbxl` w/ Wally `Janitor`, `Promise`, `ProfileStore 1.0.3` + `source_map_gen`): `PASS` (`Exit code 0`)
+- `[G-PLAYTEST]` (Studio MCP Live Phase 3E Closure Playtest): `PASS` (`HeliosLobbyHub` spawn at `Z=-220` / `CharPos=(0.0,3.8,-200.0)` w/ `WalkSpeed=16, JumpPower=50, JumpHeight=7.2`, `HyperStrideQueuePartyUI` `DisplayOrder=20` mounting `RoomCodeInput` + `JoinPartyButton` + `QuickJoinRoomButton`, Party Create/Leave `APX-101` toggling `JoinRowFrame`, `StadiumViewingDeck` parking w/ `WalkSpeed=0, JumpPower=0, JumpHeight=0.0` and `DeckStrafeDrift=0.000 studs` during 14Hz mash, `RETRY_HEAT` participant guard + auto-requeue returning to `HeliosLobbyHub` w/ `WalkSpeed=16` and `ActiveArenaPresent=false | HeliosLobbyHubPresent=true`, `0` Lua errors, `0` Infinite Yield warnings)
+- `[G-POLICY]` (`PolicyService` conservative fallback + `TextService` filtering + `ProcessReceipt` paid-Robux cap bypass + soft cap guard + `dp_stadium_hype` + Ranked-Only WR +3 Medal isolation + zero hardcoded secrets): `PASS`
+- `[G-ASSET3D]` (Blender Normalization): `READY` (`tools/blender_normalize_roblox.py` supports Blender 4.x & 5.x `("BLENDER_EEVEE_NEXT", "BLENDER_EEVEE", "CYCLES")` engine selection, 4-angle turntable PNGs, `dimensionsWithin1Pct`, `originCheck`, `forwardAxisExpected`, hard FAIL checks)
 - `[G-MOTION]` (Animation & Markers): `NOT_RUN` (Phase 4B)
 
 ## 3. Completed Milestones
@@ -26,13 +26,12 @@
 - **Phase 3B (`v0.3.5-phase3b-retention` @ `5e15a33`)**: Knockout Tournament, Ranked Ghost Replay, UTC 7-day Streak, Daily 3-Quest tracker, Server-Wide Broadcast Banner.
 - **Phase 3C (`v0.4.0-phase3c-multievent-mvp`)**: 3 playable events (`Turbo Sprint`, `Aero Glider`, `Tower Breaker`), 500B GhostCodec, timeout DNF lock, qualified-only PB guard.
 - **Phase 3D (`v0.4.5-phase3d-polish` @ `7e860fb`)**: Fixed 14 white-box audit bugs, all 7 Casual Passives (`ArchetypePassives.luau`), Visual Rhythm/Cadence Guide, Hyperloop Speed-Feel Arena, and `AudioHapticsManager.luau`.
-- **Phase 3E (`TASK-040`)**:
-  - Built persistent 3D `Workspace.HeliosLobbyHub` (`EnvironmentService.luau` @ `Z=-220`) with persistent Neo-Arcade daylight lighting, 3 glowing walk-in Queue Gates, Warmup Speed Pad, Shop Showcase Booth (`ProximityPrompt` -> `Rem_OpenShop`), 3D Champion Podium & live `SurfaceGui` Server Record Jumbotron, and safe `StadiumViewingDeck` for active racers.
-  - Built pure `QueueManager.luau` + `LobbyQueueService.luau` + `QueueAndPartyUI.luau` (opt-in matchmaking, same-server Party Rooms up to 8 with `+15%` party coin bonus, `SocialService:PromptGameInvite`, configurable `autoQueueSoloAfterSec`, zero forced hijacking of Lobby browsers).
-  - Sealed all 11 white-box audit findings: paid-Robux `dev_product_purchase` 60s cap bypass, real `dp_stadium_hype` (`+20%` coins for 15 min + broadcast), `VerdictEngine.IsPodiumBonusEligible` AFK/Ranked block, persistent `_sessionWorldRecordByEvent`, `DisplayOrder` hierarchy (`1/10/15/20/25/30`) + mutual Shop/Daily drawer exclusion, `tools/blender_normalize_roblox.py` 4-angle turntable QA upgrade, `.github/workflows/deploy-opencloud.yml` CI `wally install` + full gates, hardened `ActionCommit`, `VfxManager` archetype accent preservation, `AudioHapticsManager` pooled `HapticEffect` + Ev01/Ev02 streak pitch escalation, Ironclad `+10%` glider timing tolerance, `GhostReplayService` Janitor, and doc hygiene.
+- **Phase 3E & Closure (`v0.5.0-phase3-complete` — `TASK-040` + `TASK-040B`)**:
+  - Built persistent 3D `Workspace.HeliosLobbyHub` (`EnvironmentService.luau` @ `Z=-220`) with initial spawn safety (`_ensureCharacterInHub` within `85` studs), Warmup Pad token race-condition guard, Race Deck movement lock (`WalkSpeed=0, JumpPower=0, JumpHeight=0`), and Lobby movement restore (`WalkSpeed=16, JumpPower=50, JumpHeight=7.2`).
+  - Closed all 8 final white-box findings: Ranked-only official World Record isolation (`VerdictEngine.CanClaimOfficialWorldRecord`) + `IsStrictlyBetterScore` multi-WR tie guard across `MatchService` and all 3 event servers; `QueueManager.CanTriggerInstantStart` instant-start authority & cross-mode countdown hijack guard; `RETRY_HEAT` participant guard + consensus auto-requeue (`EnqueuePlayerForRetry`); per-player Lobby mode/event isolation (server & client `localPreferredModeId` / `localPreferredEventId`); `QueueAndPartyUI` `RoomCodeInput` + `JoinPartyButton` + 1-tap `QuickJoinRoomButton` + `canStartNowByUser` display; `PodiumAndVerdictUI` `"QUEUED FOR RETRY ✓"` repeat-click lock; and Blender 4.x/5.x EEVEE fallback (`BLENDER_EEVEE_NEXT -> BLENDER_EEVEE -> CYCLES`).
 
 ## 4. Active Blockers / Open Questions for Brain or Director
-- None! White-box audit is 100% sealed (`15/15` Lune tests, all 9 CLI gates `0`, live Studio Playtest PASS).
+- None! All Phase 3 gameplay, persistence, economy, retention, lobby hub, and white-box audit gates are 100% sealed (`16/16` Lune tests, `0` errors/warnings).
 
 ## 5. Immediate Next Authorized Task
 - **Phase 4A: Gate 3 Concept Turnarounds & Blender 3D Asset Normalization (`[G-ASSET3D]`)** using `blender` MCP & `tools/blender_normalize_roblox.py` (`Roblox_Studio` OFF during Stage 3).

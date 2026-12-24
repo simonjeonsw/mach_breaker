@@ -1,26 +1,26 @@
 {
   "files": {
     "src/client/Bootstrap.client.luau": {
-      "lineCount": 572,
+      "lineCount": 583,
       "symbols": [
         {
-          "line": 72,
+          "line": 75,
           "symbol": "setRaceCoreGuiHidden"
         },
         {
-          "line": 79,
+          "line": 82,
           "symbol": "applyCosmeticsToVfx"
         },
         {
-          "line": 94,
+          "line": 97,
           "symbol": "getLocalCheerPick"
         },
         {
-          "line": 102,
+          "line": 105,
           "symbol": "isLocalEliminated"
         },
         {
-          "line": 111,
+          "line": 114,
           "symbol": "isTournamentSpectatorPanelAllowed"
         }
       ]
@@ -495,63 +495,75 @@
       ]
     },
     "src/client/UI/PodiumAndVerdictUI.luau": {
-      "lineCount": 253,
+      "lineCount": 279,
       "symbols": [
         {
           "line": 14,
           "symbol": "PodiumAndVerdictUIInstance"
         },
         {
-          "line": 27,
+          "line": 29,
           "symbol": "PodiumAndVerdictUI.new"
         },
         {
-          "line": 39,
+          "line": 43,
+          "symbol": "PodiumAndVerdictUI._resetRetryButton"
+        },
+        {
+          "line": 54,
           "symbol": "PodiumAndVerdictUI.Init"
         },
         {
-          "line": 150,
+          "line": 174,
           "symbol": "PodiumAndVerdictUI.ShowVerdicts"
         },
         {
-          "line": 242,
+          "line": 267,
           "symbol": "PodiumAndVerdictUI.Hide"
         },
         {
-          "line": 248,
+          "line": 274,
           "symbol": "PodiumAndVerdictUI.Destroy"
         }
       ]
     },
     "src/client/UI/QueueAndPartyUI.luau": {
-      "lineCount": 307,
+      "lineCount": 475,
       "symbols": [
         {
           "line": 13,
           "symbol": "QueueAndPartyCallbacks"
         },
         {
-          "line": 33,
+          "line": 34,
           "symbol": "QueueAndPartyUIInstance"
         },
         {
-          "line": 51,
+          "line": 58,
+          "symbol": "trimString"
+        },
+        {
+          "line": 63,
           "symbol": "QueueAndPartyUI.new"
         },
         {
-          "line": 68,
+          "line": 86,
           "symbol": "QueueAndPartyUI.Init"
         },
         {
-          "line": 226,
+          "line": 278,
+          "symbol": "submitTypedRoomCode"
+        },
+        {
+          "line": 333,
           "symbol": "QueueAndPartyUI.SetLobbyAllowed"
         },
         {
-          "line": 233,
+          "line": 340,
           "symbol": "QueueAndPartyUI.UpdateQueueState"
         },
         {
-          "line": 302,
+          "line": 470,
           "symbol": "QueueAndPartyUI.Destroy"
         }
       ]
@@ -651,67 +663,75 @@
       "symbols": {}
     },
     "src/server/Core/EnvironmentService.luau": {
-      "lineCount": 712,
+      "lineCount": 804,
       "symbols": [
         {
           "line": 17,
           "symbol": "JumbotronRecord"
         },
         {
-          "line": 70,
+          "line": 76,
           "symbol": "EnvironmentServiceInstance"
         },
         {
-          "line": 84,
+          "line": 93,
           "symbol": "makePart"
         },
         {
-          "line": 109,
+          "line": 118,
           "symbol": "EnvironmentService.new"
         },
         {
-          "line": 122,
+          "line": 134,
           "symbol": "EnvironmentService.Init"
         },
         {
-          "line": 126,
+          "line": 138,
           "symbol": "EnvironmentService._setupPersistentLighting"
         },
         {
-          "line": 161,
+          "line": 173,
           "symbol": "EnvironmentService._buildHeliosLobbyHub"
         },
         {
-          "line": 608,
+          "line": 629,
           "symbol": "EnvironmentService.GetGateTouchParts"
         },
         {
-          "line": 614,
+          "line": 635,
           "symbol": "EnvironmentService.GetLobbySpawnCFrame"
         },
         {
-          "line": 618,
+          "line": 639,
           "symbol": "EnvironmentService.GetRaceParkingCFrame"
         },
         {
-          "line": 626,
+          "line": 647,
           "symbol": "EnvironmentService.TeleportPlayerToLobby"
         },
         {
-          "line": 638,
+          "line": 666,
           "symbol": "EnvironmentService.TeleportPlayerToRaceDeck"
         },
         {
-          "line": 654,
+          "line": 690,
           "symbol": "EnvironmentService.UpdateGateDisplays"
         },
         {
-          "line": 678,
+          "line": 714,
           "symbol": "EnvironmentService.UpdateJumbotron"
         },
         {
-          "line": 702,
+          "line": 738,
+          "symbol": "EnvironmentService._ensureCharacterInHub"
+        },
+        {
+          "line": 758,
           "symbol": "EnvironmentService.Start"
+        },
+        {
+          "line": 762,
+          "symbol": "bindPlayer"
         }
       ]
     },
@@ -781,7 +801,7 @@
       ]
     },
     "src/server/Core/LobbyQueueService.luau": {
-      "lineCount": 498,
+      "lineCount": 565,
       "symbols": [
         {
           "line": 18,
@@ -792,65 +812,73 @@
           "symbol": "LobbyQueueServiceInstance"
         },
         {
-          "line": 47,
+          "line": 48,
           "symbol": "LobbyQueueService.new"
         },
         {
-          "line": 70,
+          "line": 72,
           "symbol": "LobbyQueueService.Init"
         },
         {
-          "line": 79,
+          "line": 81,
           "symbol": "LobbyQueueService.SetMatchBusy"
         },
         {
-          "line": 90,
+          "line": 92,
           "symbol": "LobbyQueueService.SetSelectedEventForMode"
         },
         {
-          "line": 99,
+          "line": 101,
+          "symbol": "LobbyQueueService.SetPlayerSelectedEvent"
+        },
+        {
+          "line": 109,
+          "symbol": "LobbyQueueService.EnqueuePlayerForRetry"
+        },
+        {
+          "line": 121,
           "symbol": "LobbyQueueService._pickNextCountdownMode"
         },
         {
-          "line": 131,
+          "line": 153,
           "symbol": "LobbyQueueService._syncGateDisplays"
         },
         {
-          "line": 142,
+          "line": 164,
           "symbol": "LobbyQueueService._broadcastQueueSync"
         },
         {
-          "line": 198,
+          "line": 226,
           "symbol": "LobbyQueueService._joinPlayerToMode"
         },
         {
-          "line": 233,
+          "line": 261,
           "symbol": "LobbyQueueService.ConsumeReadyHeat"
         },
         {
-          "line": 276,
+          "line": 323,
           "symbol": "LobbyQueueService.HasPartyBonusInHeat"
         },
         {
-          "line": 284,
+          "line": 331,
           "symbol": "LobbyQueueService.GetPartyCoinMultiplier"
         },
         {
-          "line": 295,
+          "line": 342,
           "symbol": "LobbyQueueService.Start"
         },
         {
-          "line": 299,
+          "line": 346,
           "symbol": "bindGate"
         },
         {
-          "line": 433,
+          "line": 499,
           "symbol": "onPlayerAdded"
         }
       ]
     },
     "src/server/Core/MatchService.luau": {
-      "lineCount": 1039,
+      "lineCount": 1120,
       "symbols": [
         {
           "line": 33,
@@ -861,59 +889,59 @@
           "symbol": "MatchServiceInstance"
         },
         {
-          "line": 101,
+          "line": 104,
           "symbol": "MatchService.new"
         },
         {
-          "line": 170,
+          "line": 176,
           "symbol": "MatchService.NotifyChampionCrowned"
         },
         {
-          "line": 183,
+          "line": 189,
           "symbol": "MatchService._refreshJumbotron"
         },
         {
-          "line": 216,
+          "line": 222,
           "symbol": "MatchService._broadcastState"
         },
         {
-          "line": 237,
+          "line": 243,
           "symbol": "MatchService._wireEventCallbacks"
         },
         {
-          "line": 252,
+          "line": 258,
           "symbol": "MatchService._switchActiveEvent"
         },
         {
-          "line": 268,
+          "line": 274,
           "symbol": "MatchService._resolveParticipantPlayers"
         },
         {
-          "line": 288,
+          "line": 294,
           "symbol": "MatchService._buildRoster"
         },
         {
-          "line": 379,
+          "line": 385,
           "symbol": "MatchService._grantSafeCoins"
         },
         {
-          "line": 438,
+          "line": 444,
           "symbol": "MatchService._parkParticipatingPlayersForRace"
         },
         {
-          "line": 452,
+          "line": 458,
           "symbol": "MatchService._returnParticipatingPlayersToLobby"
         },
         {
-          "line": 464,
+          "line": 470,
           "symbol": "MatchService._transition"
         },
         {
-          "line": 769,
+          "line": 807,
           "symbol": "MatchService.Init"
         },
         {
-          "line": 958,
+          "line": 1039,
           "symbol": "MatchService.Start"
         }
       ]
@@ -1136,7 +1164,7 @@
       ]
     },
     "src/server/Events/AeroGliderServer.luau": {
-      "lineCount": 545,
+      "lineCount": 550,
       "symbols": [
         {
           "line": 15,
@@ -1147,63 +1175,63 @@
           "symbol": "AeroGliderServerInstance"
         },
         {
-          "line": 55,
+          "line": 56,
           "symbol": "findEv01Spec"
         },
         {
-          "line": 64,
+          "line": 65,
           "symbol": "laneX"
         },
         {
-          "line": 68,
+          "line": 69,
           "symbol": "findArchetypeHex"
         },
         {
-          "line": 77,
+          "line": 78,
           "symbol": "AeroGliderServer.new"
         },
         {
-          "line": 132,
+          "line": 134,
           "symbol": "AeroGliderServer.SetTelemetryCallbacks"
         },
         {
-          "line": 141,
+          "line": 143,
           "symbol": "AeroGliderServer.LockUnfinishedOnTimeout"
         },
         {
-          "line": 148,
+          "line": 150,
           "symbol": "AeroGliderServer._spawnGreyboxArena"
         },
         {
-          "line": 207,
+          "line": 209,
           "symbol": "AeroGliderServer.Prepare"
         },
         {
-          "line": 294,
+          "line": 297,
           "symbol": "AeroGliderServer.OnInputPulse"
         },
         {
-          "line": 328,
+          "line": 331,
           "symbol": "AeroGliderServer.Step"
         },
         {
-          "line": 429,
+          "line": 432,
           "symbol": "AeroGliderServer.GetHumanProgressMap"
         },
         {
-          "line": 439,
+          "line": 442,
           "symbol": "AeroGliderServer.GetSnapshot"
         },
         {
-          "line": 484,
+          "line": 487,
           "symbol": "AeroGliderServer.WriteSnapshot"
         },
         {
-          "line": 492,
+          "line": 495,
           "symbol": "AeroGliderServer.EvaluateVerdicts"
         },
         {
-          "line": 538,
+          "line": 543,
           "symbol": "AeroGliderServer.Cleanup"
         }
       ]
@@ -1226,7 +1254,7 @@
       ]
     },
     "src/server/Events/TowerBreakerServer.luau": {
-      "lineCount": 461,
+      "lineCount": 466,
       "symbols": [
         {
           "line": 15,
@@ -1237,73 +1265,73 @@
           "symbol": "TowerBreakerServerInstance"
         },
         {
-          "line": 53,
+          "line": 54,
           "symbol": "findEv02Spec"
         },
         {
-          "line": 62,
+          "line": 63,
           "symbol": "laneX"
         },
         {
-          "line": 66,
+          "line": 67,
           "symbol": "findArchetypeHex"
         },
         {
-          "line": 75,
+          "line": 76,
           "symbol": "TowerBreakerServer.new"
         },
         {
-          "line": 117,
+          "line": 119,
           "symbol": "TowerBreakerServer.SetTelemetryCallbacks"
         },
         {
-          "line": 126,
+          "line": 128,
           "symbol": "TowerBreakerServer.LockUnfinishedOnTimeout"
         },
         {
-          "line": 133,
+          "line": 135,
           "symbol": "TowerBreakerServer._spawnGreyboxArena"
         },
         {
-          "line": 151,
+          "line": 153,
           "symbol": "TowerBreakerServer.Prepare"
         },
         {
-          "line": 239,
+          "line": 242,
           "symbol": "TowerBreakerServer._applyPulseToLane"
         },
         {
-          "line": 282,
+          "line": 285,
           "symbol": "TowerBreakerServer.OnInputPulse"
         },
         {
-          "line": 296,
+          "line": 299,
           "symbol": "TowerBreakerServer.Step"
         },
         {
-          "line": 341,
+          "line": 344,
           "symbol": "TowerBreakerServer.GetHumanProgressMap"
         },
         {
-          "line": 353,
+          "line": 356,
           "symbol": "TowerBreakerServer.GetSnapshot"
         },
         {
-          "line": 401,
+          "line": 404,
           "symbol": "TowerBreakerServer.WriteSnapshot"
         },
         {
-          "line": 409,
+          "line": 412,
           "symbol": "TowerBreakerServer.EvaluateVerdicts"
         },
         {
-          "line": 454,
+          "line": 459,
           "symbol": "TowerBreakerServer.Cleanup"
         }
       ]
     },
     "src/server/Events/TurboSprintServer.luau": {
-      "lineCount": 929,
+      "lineCount": 934,
       "symbols": [
         {
           "line": 20,
@@ -1314,71 +1342,71 @@
           "symbol": "TurboSprintServerInstance"
         },
         {
-          "line": 72,
+          "line": 73,
           "symbol": "findEv00Spec"
         },
         {
-          "line": 81,
+          "line": 82,
           "symbol": "makePart"
         },
         {
-          "line": 105,
+          "line": 106,
           "symbol": "makeGreyboxPart"
         },
         {
-          "line": 124,
+          "line": 125,
           "symbol": "TurboSprintServer.LaneX"
         },
         {
-          "line": 129,
+          "line": 130,
           "symbol": "TurboSprintServer.new"
         },
         {
-          "line": 194,
+          "line": 196,
           "symbol": "TurboSprintServer.LockUnfinishedOnTimeout"
         },
         {
-          "line": 198,
+          "line": 200,
           "symbol": "TurboSprintServer.SetTelemetryCallbacks"
         },
         {
-          "line": 209,
+          "line": 211,
           "symbol": "colorFromHex"
         },
         {
-          "line": 223,
+          "line": 225,
           "symbol": "TurboSprintServer._spawnGreyboxArena"
         },
         {
-          "line": 564,
+          "line": 566,
           "symbol": "TurboSprintServer.Prepare"
         },
         {
-          "line": 661,
+          "line": 664,
           "symbol": "TurboSprintServer.OnInputPulse"
         },
         {
-          "line": 686,
+          "line": 689,
           "symbol": "TurboSprintServer.Step"
         },
         {
-          "line": 818,
+          "line": 821,
           "symbol": "TurboSprintServer.GetSnapshot"
         },
         {
-          "line": 854,
+          "line": 857,
           "symbol": "TurboSprintServer.WriteSnapshot"
         },
         {
-          "line": 863,
+          "line": 866,
           "symbol": "TurboSprintServer.EvaluateVerdicts"
         },
         {
-          "line": 908,
+          "line": 913,
           "symbol": "TurboSprintServer.GetHumanProgressMap"
         },
         {
-          "line": 920,
+          "line": 925,
           "symbol": "TurboSprintServer.Cleanup"
         }
       ]
@@ -1824,7 +1852,7 @@
       ]
     },
     "src/shared/MathCore/QueueManager.luau": {
-      "lineCount": 305,
+      "lineCount": 353,
       "symbols": [
         {
           "line": 10,
@@ -1891,7 +1919,11 @@
           "symbol": "QueueManager.GetQueueCounts"
         },
         {
-          "line": 299,
+          "line": 302,
+          "symbol": "QueueManager.CanTriggerInstantStart"
+        },
+        {
+          "line": 347,
           "symbol": "QueueManager.RemovePlayer"
         }
       ]
@@ -2143,7 +2175,7 @@
       ]
     },
     "src/shared/MathCore/VerdictEngine.luau": {
-      "lineCount": 124,
+      "lineCount": 140,
       "symbols": [
         {
           "line": 9,
@@ -2172,6 +2204,14 @@
         {
           "line": 114,
           "symbol": "VerdictEngine.IsPodiumBonusEligible"
+        },
+        {
+          "line": 125,
+          "symbol": "VerdictEngine.CanClaimOfficialWorldRecord"
+        },
+        {
+          "line": 131,
+          "symbol": "VerdictEngine.IsStrictlyBetterScore"
         }
       ]
     },
@@ -2340,7 +2380,7 @@
       ]
     },
     "tests/lune/runner.luau": {
-      "lineCount": 1816,
+      "lineCount": 1942,
       "symbols": [
         {
           "line": 51,
@@ -2451,6 +2491,6 @@
       ]
     }
   },
-  "generatedAt": "2026-12-24T12:31:22.110734100+00:00",
+  "generatedAt": "2026-12-24T13:57:16.230435200+00:00",
   "generator": "tools/source_map_gen.luau"
 }

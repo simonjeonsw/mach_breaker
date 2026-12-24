@@ -41,7 +41,7 @@
     "targetClientMemoryMbMax": 850
   },
   "governance": {
-    "currentPhase": "Phase_3E_Lobby_Hub_And_Audit_Seal",
+    "currentPhase": "Phase_3_Complete_Ready_For_Art",
     "activeStageProfile": "stage_2_roblox_greybox_and_qa",
     "requireBrainAuditBeforePhaseAdvance": true,
     "requireHumanApprovalGates": [

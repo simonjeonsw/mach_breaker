@@ -296,6 +296,54 @@ function QueueManager.GetQueueCounts(state: QueueManagerState): { [string]: numb
 	}
 end
 
+-- TASK-040B: Pure instant-start authority guard.
+-- Prevents cross-mode countdown hijacking and ensures START NOW is only allowed when solo
+-- in the mode queue OR when the caller is the PartyRoom leader and every queued player belongs to their party.
+function QueueManager.CanTriggerInstantStart(
+	state: QueueManagerState,
+	userId: number,
+	activeCountdownModeId: GameTypes.GameModeId?
+): (boolean, string, GameTypes.GameModeId?)
+	local rawMode: GameTypes.GameModeId? = state.playerQueuedMode[userId]
+	if rawMode == nil then
+		return false, "NOT_QUEUED", nil
+	end
+	local qMode: GameTypes.GameModeId = rawMode
+
+	if activeCountdownModeId ~= nil and activeCountdownModeId ~= qMode then
+		return false, "OTHER_MODE_COUNTDOWN_ACTIVE", nil
+	end
+
+	local modeKey: string = qMode
+	local q = state.queues[modeKey]
+	if not q or #q == 0 then
+		return false, "EMPTY_QUEUE", nil
+	end
+
+	if #q == 1 and q[1] == userId then
+		return true, "OK_SOLO", qMode
+	end
+
+	local roomCode = state.playerRoomCode[userId]
+	if roomCode then
+		local room = state.rooms[roomCode]
+		if room and room.leaderUserId == userId then
+			local allInParty = true
+			for _, uid in ipairs(q) do
+				if not containsValue(room.memberUserIds, uid) then
+					allInParty = false
+					break
+				end
+			end
+			if allInParty then
+				return true, "OK_PARTY_LEADER", qMode
+			end
+		end
+	end
+
+	return false, "REQUIRES_SOLO_OR_SOLE_PARTY_LEADER", nil
+end
+
 function QueueManager.RemovePlayer(state: QueueManagerState, userId: number)
 	QueueManager.LeaveQueueSingle(state, userId)
 	QueueManager.LeaveRoom(state, userId)

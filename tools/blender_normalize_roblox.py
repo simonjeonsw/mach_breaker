@@ -203,7 +203,8 @@ def render_turntable_4_angles(objs, preview_dir: Path, asset_key: str):
 
     scene = bpy.context.scene
     engines = [e.identifier for e in bpy.types.RenderSettings.bl_rna.properties["engine"].enum_items]
-    scene.render.engine = "BLENDER_EEVEE_NEXT" if "BLENDER_EEVEE_NEXT" in engines else "CYCLES"
+    preferred_engines = ("BLENDER_EEVEE_NEXT", "BLENDER_EEVEE", "CYCLES")
+    scene.render.engine = next((eng for eng in preferred_engines if eng in engines), "CYCLES")
     scene.render.resolution_x = 1024
     scene.render.resolution_y = 1024
 

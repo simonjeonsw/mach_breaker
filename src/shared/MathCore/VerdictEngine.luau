@@ -120,4 +120,20 @@ function VerdictEngine.IsPodiumBonusEligible(
 	return isQualified and modeId ~= "RANKED_TIMETRIAL" and totalParticipants >= 2
 end
 
+-- TASK-040B Fix #2: Official World Records (+3 Apex Medals & WR persistence) are strictly
+-- eligible in normalized RANKED_TIMETRIAL with an anti-macro-clean run (rankedValid == true).
+function VerdictEngine.CanClaimOfficialWorldRecord(modeId: string, rankedValid: boolean): boolean
+	return modeId == "RANKED_TIMETRIAL" and rankedValid == true
+end
+
+-- Pure strict comparator used to guard multi-WR updates in the same heat so a slower #2 WR
+-- never overwrites a faster #1 WR.
+function VerdictEngine.IsStrictlyBetterScore(
+	candidate: number,
+	currentBest: number,
+	direction: GameTypes.ScoreDirection
+): boolean
+	return isStrictlyBetter(candidate, currentBest, direction)
+end
+
 return VerdictEngine

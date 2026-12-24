@@ -47,8 +47,11 @@ local localLaneIndex = 1
 local localInHeat = false
 local currentPhase = "LOBBY"
 local activeEventId = "slice_01_turbo_sprint"
-local selectedEventId = "slice_01_turbo_sprint"
 local activeModeId = "CASUAL_HEAT"
+local localPreferredModeId = "CASUAL_HEAT"
+local localPreferredEventId = "slice_01_turbo_sprint"
+local hasInitialProfileModeSync = false
+local hasManualModeSelection = false
 local equippedArchetypeId = "archetype_allrounder"
 local lastRoundNumber = -1
 local phaseStartClock = os.clock()
@@ -171,11 +174,12 @@ end)
 
 retentionUI:Init({
 	onSelectMode = function(modeId: string)
-		activeModeId = modeId
+		localPreferredModeId = modeId
+		hasManualModeSelection = true
 		remotes.ModeSelect:FireServer({ modeId = modeId })
 	end,
 	onSelectEvent = function(eventId: string)
-		selectedEventId = eventId
+		localPreferredEventId = eventId
 		remotes.EventSelect:FireServer({ eventId = eventId })
 	end,
 	onClaimQuest = function(questId: string)
@@ -204,8 +208,8 @@ queuePartyUI:Init({
 	onQuickJoin = function()
 		remotes.QueueAction:FireServer({
 			action = "join",
-			modeId = activeModeId,
-			eventId = selectedEventId,
+			modeId = localPreferredModeId,
+			eventId = localPreferredEventId,
 		})
 	end,
 	onStartNow = function()
@@ -252,12 +256,10 @@ remotes.StateSync.OnClientEvent:Connect(function(state: any)
 		phaseStartClock = os.clock()
 	end
 
+	-- TASK-040B: StateSync updates activeModeId / activeEventId for the running heat ONLY,
+	-- and NEVER overwrites localPreferredModeId / localPreferredEventId while browsing the Lobby!
 	if type(state.modeId) == "string" then
 		activeModeId = state.modeId
-		if type(state.selectedEventId) == "string" then
-			selectedEventId = state.selectedEventId
-		end
-		retentionUI:SetActiveMode(state.modeId, state.selectedEventId)
 	end
 	retentionUI:SetQueuedSelection(state.queuedModeId, state.queuedEventId)
 
@@ -424,6 +426,15 @@ remotes.ProfileSync.OnClientEvent:Connect(function(profilePayload: any)
 	end
 	shopUI:UpdateProfile(profilePayload)
 	retentionUI:UpdateProfile(profilePayload)
+	if
+		not hasInitialProfileModeSync
+		and not hasManualModeSelection
+		and type(profilePayload.modePreference) == "string"
+	then
+		hasInitialProfileModeSync = true
+		localPreferredModeId = profilePayload.modePreference
+	end
+	retentionUI:SetActiveMode(localPreferredModeId, localPreferredEventId)
 	if type(profilePayload.equippedArchetype) == "string" then
 		equippedArchetypeId = profilePayload.equippedArchetype
 		predictor:SetRunContext(activeModeId, equippedArchetypeId)

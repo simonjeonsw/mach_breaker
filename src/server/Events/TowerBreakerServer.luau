@@ -38,6 +38,7 @@ export type TowerBreakerServerInstance = typeof(setmetatable(
 		DurationSec: number,
 		_janitor: any,
 		_arenaFolder: Folder?,
+		_activeModeId: GameTypes.GameModeId,
 		_lanes: { BreakerLaneState },
 		_baseCfg: TowerBreakerKinematics.TowerBreakerConfig,
 		_verdictRule: VerdictEngine.EventVerdictRule,
@@ -103,6 +104,7 @@ function TowerBreakerServer.new(): TowerBreakerServerInstance
 		DurationSec = ev02.durationSec,
 		_janitor = Janitor.new(),
 		_arenaFolder = nil :: Folder?,
+		_activeModeId = "CASUAL_HEAT" :: GameTypes.GameModeId,
 		_lanes = {} :: { BreakerLaneState },
 		_baseCfg = baseCfg,
 		_verdictRule = verdictRule,
@@ -154,6 +156,7 @@ function TowerBreakerServer.Prepare(
 	laneRoster: { GameTypes.LaneRosterEntry }
 )
 	self:Cleanup()
+	self._activeModeId = matchConfig.modeId
 	self._timeoutLocked = false
 	self._lanes = {}
 
@@ -421,15 +424,17 @@ function TowerBreakerServer.EvaluateVerdicts(
 		if lane then
 			local finishTime = lane.breaker.finishTimeSec or self._eventDurationSec
 			local roundedTime = math.floor(finishTime * 100 + 0.5) / 100
+			local canClaimWr =
+				VerdictEngine.CanClaimOfficialWorldRecord(self._activeModeId, lane.rankedValid)
 			local eval = VerdictEngine.Evaluate(
 				roundedTime,
 				self._verdictRule,
 				difficulty,
 				levelIndex,
 				self._worldRecord,
-				lane.rankedValid
+				canClaimWr
 			)
-			if eval.verdict == "NEW_WORLD_RECORD" and not lane.roster.isBot then
+			if eval.verdict == "NEW_WORLD_RECORD" and not lane.roster.isBot and canClaimWr then
 				self._worldRecord = roundedTime
 			end
 			table.insert(verdicts, {

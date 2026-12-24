@@ -1795,6 +1795,132 @@ table.insert(tests, {
 	end,
 })
 
+-- Test 16: Phase 3E Closure Guards (Start-Now Authority, Room Code Normalization, Ranked-Only WR & Multi-WR Comparator)
+table.insert(tests, {
+	name = "Test_16_Phase3E_Closure_Guards",
+	fn = function()
+		-- 1. QueueManager.CanTriggerInstantStart & JoinRoom whitespace/lowercase normalization
+		local qm = QueueManager.New(8)
+
+		local unqOk, unqReason = QueueManager.CanTriggerInstantStart(qm, 501, nil)
+		assert(not unqOk and unqReason == "NOT_QUEUED", "Unqueued user must fail instant start")
+
+		-- Solo queued user -> true, "OK_SOLO"
+		QueueManager.JoinQueue(qm, 501, "CASUAL_HEAT")
+		local soloOk, soloReason, soloMode =
+			QueueManager.CanTriggerInstantStart(qm, 501, "CASUAL_HEAT")
+		assert(
+			soloOk and soloReason == "OK_SOLO" and soloMode == "CASUAL_HEAT",
+			string.format(
+				"Solo user must be allowed OK_SOLO (got %s, %s)",
+				tostring(soloOk),
+				soloReason
+			)
+		)
+
+		-- Cross-mode countdown hijacking block: Solo player in RANKED_TIMETRIAL while activeCountdownModeId == "CASUAL_HEAT"
+		QueueManager.JoinQueue(qm, 502, "RANKED_TIMETRIAL")
+		local crossOk, crossReason = QueueManager.CanTriggerInstantStart(qm, 502, "CASUAL_HEAT")
+		assert(
+			not crossOk and crossReason == "OTHER_MODE_COUNTDOWN_ACTIVE",
+			string.format("Cross-mode instant start must be blocked (got %s)", crossReason)
+		)
+
+		-- 2 unrelated solo players in same queue -> false, "REQUIRES_SOLO_OR_SOLE_PARTY_LEADER"
+		QueueManager.JoinQueue(qm, 503, "CASUAL_HEAT")
+		local twoSoloOk, twoSoloReason = QueueManager.CanTriggerInstantStart(qm, 501, "CASUAL_HEAT")
+		assert(
+			not twoSoloOk and twoSoloReason == "REQUIRES_SOLO_OR_SOLE_PARTY_LEADER",
+			string.format("2 unrelated solos must not hijack countdown (got %s)", twoSoloReason)
+		)
+
+		-- Party Room create + JoinRoom(" apx-101 ") whitespace & lowercase normalization
+		local qmParty = QueueManager.New(8)
+		local created = QueueManager.CreateRoom(qmParty, 601)
+		assert(created.success and created.roomCode == "APX-101", "First room code must be APX-101")
+		local joinedNorm = QueueManager.JoinRoom(qmParty, 602, " apx-101 ")
+		assert(
+			joinedNorm.success and joinedNorm.roomCode == "APX-101",
+			string.format(
+				"Lowercase + padded ' apx-101 ' must join APX-101 (got %s)",
+				joinedNorm.reason
+			)
+		)
+
+		-- Party leader when entire queue belongs to their party -> true, "OK_PARTY_LEADER"
+		QueueManager.JoinQueue(qmParty, 601, "CASUAL_HEAT")
+		local leaderOk, leaderReason, leaderMode =
+			QueueManager.CanTriggerInstantStart(qmParty, 601, "CASUAL_HEAT")
+		assert(
+			leaderOk and leaderReason == "OK_PARTY_LEADER" and leaderMode == "CASUAL_HEAT",
+			string.format("Party leader must get OK_PARTY_LEADER (got %s)", leaderReason)
+		)
+
+		-- Non-leader party member -> false, "REQUIRES_SOLO_OR_SOLE_PARTY_LEADER"
+		local memberOk, memberReason =
+			QueueManager.CanTriggerInstantStart(qmParty, 602, "CASUAL_HEAT")
+		assert(
+			not memberOk and memberReason == "REQUIRES_SOLO_OR_SOLE_PARTY_LEADER",
+			string.format("Non-leader party member must be rejected (got %s)", memberReason)
+		)
+
+		-- 2. VerdictEngine.CanClaimOfficialWorldRecord + Evaluate (Ranked-Only Official WR)
+		local rule: VerdictEngine.EventVerdictRule = {
+			scoreDirection = ev00.scoreDirection :: GameTypes.ScoreDirection,
+			defaultWorldRecord = ev00.defaultWorldRecord,
+			qualifyingByDifficulty = ev00.qualifyingByDifficulty,
+			qualifyingMediumByLevel = ev00.qualifyingMediumByLevel,
+		}
+
+		local canRankedClean = VerdictEngine.CanClaimOfficialWorldRecord("RANKED_TIMETRIAL", true)
+		local evalRankedClean =
+			VerdictEngine.Evaluate(8.90, rule, "MEDIUM", 1, 9.20, canRankedClean)
+		assert(
+			canRankedClean and evalRankedClean.verdict == "NEW_WORLD_RECORD",
+			"RANKED_TIMETRIAL + rankedValid=true @ 8.90s must be NEW_WORLD_RECORD"
+		)
+
+		local canRankedFlagged =
+			VerdictEngine.CanClaimOfficialWorldRecord("RANKED_TIMETRIAL", false)
+		local evalRankedFlagged =
+			VerdictEngine.Evaluate(8.90, rule, "MEDIUM", 1, 9.20, canRankedFlagged)
+		assert(
+			not canRankedFlagged and evalRankedFlagged.verdict == "QUALIFIED",
+			"RANKED_TIMETRIAL + rankedValid=false @ 8.90s must drop to QUALIFIED"
+		)
+
+		local canCasual = VerdictEngine.CanClaimOfficialWorldRecord("CASUAL_HEAT", true)
+		local evalCasual = VerdictEngine.Evaluate(8.50, rule, "MEDIUM", 1, 9.20, canCasual)
+		assert(
+			not canCasual and evalCasual.verdict == "QUALIFIED",
+			"CASUAL_HEAT @ 8.50s must be QUALIFIED and NEVER claim official NEW_WORLD_RECORD"
+		)
+
+		local canKnockout = VerdictEngine.CanClaimOfficialWorldRecord("KNOCKOUT_TOURNAMENT", true)
+		local evalKnockout = VerdictEngine.Evaluate(8.50, rule, "MEDIUM", 1, 9.20, canKnockout)
+		assert(
+			not canKnockout and evalKnockout.verdict == "QUALIFIED",
+			"KNOCKOUT_TOURNAMENT must NEVER claim official NEW_WORLD_RECORD"
+		)
+
+		-- 3. VerdictEngine.IsStrictlyBetterScore (multi-WR tie & ordering guard)
+		assert(
+			VerdictEngine.IsStrictlyBetterScore(8.85, 8.95, "lower_is_better")
+				and not VerdictEngine.IsStrictlyBetterScore(8.95, 8.95, "lower_is_better")
+				and not VerdictEngine.IsStrictlyBetterScore(9.05, 8.95, "lower_is_better"),
+			"IsStrictlyBetterScore lower_is_better failed"
+		)
+		assert(
+			VerdictEngine.IsStrictlyBetterScore(620.0, 610.0, "higher_is_better")
+				and not VerdictEngine.IsStrictlyBetterScore(610.0, 610.0, "higher_is_better")
+				and not VerdictEngine.IsStrictlyBetterScore(600.0, 610.0, "higher_is_better"),
+			"IsStrictlyBetterScore higher_is_better failed"
+		)
+
+		return "StartNowGuard(5/5)=PASS | RoomNorm(' apx-101 ')=APX-101 | RankedOnlyWR(4/4)=PASS | StrictBetter=PASS"
+	end,
+})
+
 -- Execute all test suites in deterministic order
 local passed = 0
 local failed = 0

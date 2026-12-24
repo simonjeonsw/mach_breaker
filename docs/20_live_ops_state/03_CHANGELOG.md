@@ -3,6 +3,23 @@
 
 ---
 
+## [v0.5.0-phase3-complete] — 2026-12-24
+### Added & Fixed (`TASK-040B` — Phase 3E Final 8-Point White-Box Closure)
+- **Ranked-Only Official World Record Isolation & Multi-WR Tie Guard**:
+  - Added `VerdictEngine.CanClaimOfficialWorldRecord(modeId, rankedValid)` and `VerdictEngine.IsStrictlyBetterScore(candidate, currentBest, direction)` across `MatchService`, `TurboSprintServer`, `AeroGliderServer`, and `TowerBreakerServer` so Casual/Knockout runs (with archetype boosts & lag-assist) never claim official World Records or `+3 Apex Medals`, and a slower 2nd-place WR in the same heat never overwrites a faster 1st-place WR.
+- **Instant-Start Authority & Cross-Mode Hijack Guard**:
+  - Added `QueueManager.CanTriggerInstantStart(state, userId, activeCountdownModeId)` and wired `canStartNowByUser` in `LobbyQueueService` + `QueueAndPartyUI` (`"START NOW!"` vs `"WAITING..."`).
+- **Party Room Join UI & 1-Tap Open Room Pill**:
+  - Upgraded `QueueAndPartyUI.luau` (`282x184`, `DisplayOrder=20`) with `RoomCodeInput` (`TextBox`), `JoinPartyButton`, and mobile-friendly 1-tap `QuickJoinRoomButton` for open party rooms.
+- **Initial Spawn Safety, Race Deck Movement Lock & Warmup Token Guard**:
+  - Updated `EnvironmentService.luau` to enforce `_ensureCharacterInHub` within `85` studs of `HeliosLobbyHub`, lock parked racers on `StadiumViewingDeck` (`WalkSpeed=0, JumpPower=0, JumpHeight=0`), restore Lobby movement (`WalkSpeed=16, JumpPower=50, JumpHeight=7.2`), and guard `LobbyWarmupPad` timers with `_warmupTokenByUser` + `_parkedUserIds`.
+- **`RETRY_HEAT` Participant Guard, Consensus Auto-Requeue & Client Feedback**:
+  - Guarded `RETRY_HEAT` strictly to heat participants (`_playerLanes[userId] ~= nil`), triggered consensus instant `RESET` + `EnqueuePlayerForRetry`, and added `"QUEUED FOR RETRY ✓"` repeat-click lock in `PodiumAndVerdictUI.luau`.
+- **Per-Player Lobby Mode/Event Isolation**:
+  - Isolated per-player Lobby mode/event selection in `MatchService`, `LobbyQueueService` (`_playerSelectedEvent`), and `Bootstrap.client.luau` (`localPreferredModeId` / `localPreferredEventId`) so `StateSync` never hijacks another browsing player's Lobby UI.
+- **Blender 4.x/5.x EEVEE Compatibility & Lune Test 16**:
+  - Updated `tools/blender_normalize_roblox.py` engine priority to `("BLENDER_EEVEE_NEXT", "BLENDER_EEVEE", "CYCLES")` and expanded `tests/lune/runner.luau` to **16/16 PASS** (`Test_16_Phase3E_Closure_Guards`).
+
 ## [v0.5.0-phase3e-lobby-audit-seal] — 2026-12-24
 ### Added
 - **Phase 3E 3D Helios Orbital Lobby Hub & Walk-In Queue/Party System (`TASK-040`)**:

@@ -81,6 +81,9 @@ export type MatchServiceInstance = typeof(setmetatable(
 		_activeMode: GameTypes.GameModeId,
 		_queuedModeId: GameTypes.GameModeId?,
 		_queuedEventId: string?,
+		_pendingRetryUsers: { [number]: { modeId: GameTypes.GameModeId, eventId: string } },
+		_playerPreferredMode: { [number]: GameTypes.GameModeId },
+		_playerPreferredEvent: { [number]: string },
 		_roster: { GameTypes.LaneRosterEntry },
 		_sessionWorldRecordByEvent: { [string]: number },
 		_sessionWorldRecordHolderByEvent: { [string]: string },
@@ -151,6 +154,9 @@ function MatchService.new(): MatchServiceInstance
 		_activeMode = "CASUAL_HEAT" :: GameTypes.GameModeId,
 		_queuedModeId = nil :: GameTypes.GameModeId?,
 		_queuedEventId = nil :: string?,
+		_pendingRetryUsers = {} :: { [number]: { modeId: GameTypes.GameModeId, eventId: string } },
+		_playerPreferredMode = {} :: { [number]: GameTypes.GameModeId },
+		_playerPreferredEvent = {} :: { [number]: string },
 		_roster = {} :: { GameTypes.LaneRosterEntry },
 		_sessionWorldRecordByEvent = sessionWr,
 		_sessionWorldRecordHolderByEvent = sessionHolder,
@@ -493,7 +499,26 @@ function MatchService._transition(
 		self._roster = {}
 		self._activeHeatUserIds = {}
 		self:_broadcastState(ActiveProfile.session.lobbyWaitSec)
+
+		local isMidKnockout = (
+			self._activeMode == "KNOCKOUT_TOURNAMENT"
+			and self._tournamentService ~= nil
+			and self._tournamentService:IsActive()
+		)
+		if not isMidKnockout and self._lobbyQueueService then
+			local retries = table.clone(self._pendingRetryUsers)
+			table.clear(self._pendingRetryUsers)
+			for uid, info in pairs(retries) do
+				local p = Players:GetPlayerByUserId(uid)
+				if p then
+					self._lobbyQueueService:EnqueuePlayerForRetry(p, info.modeId, info.eventId)
+				end
+			end
+		else
+			table.clear(self._pendingRetryUsers)
+		end
 	elseif nextPhase == "COUNTDOWN" then
+		table.clear(self._pendingRetryUsers)
 		if self._lobbyQueueService then
 			self._lobbyQueueService:SetMatchBusy(true)
 		end
@@ -625,12 +650,25 @@ function MatchService._transition(
 						rewards.qualifyBonusCoins
 					)
 				end
-				if v.verdict == "NEW_WORLD_RECORD" then
+				if
+					v.verdict == "NEW_WORLD_RECORD"
+					and VerdictEngine.CanClaimOfficialWorldRecord(self._activeMode, v.rankedValid)
+				then
 					local wrPlayer = Players:GetPlayerByUserId(v.userId)
 					local wrName = if wrPlayer then wrPlayer.Name else tostring(v.userId)
-					-- Persist new session WR cleanly across event switches
-					self._sessionWorldRecordByEvent[self._event.EventId] = v.scoreValue
-					self._sessionWorldRecordHolderByEvent[self._event.EventId] = wrName
+					-- Persist new session WR cleanly across event switches; guard multi-WR ties in same heat
+					local prevBest = self._sessionWorldRecordByEvent[self._event.EventId]
+					if
+						prevBest == nil
+						or VerdictEngine.IsStrictlyBetterScore(
+							v.scoreValue,
+							prevBest,
+							self._event.ScoreDirection
+						)
+					then
+						self._sessionWorldRecordByEvent[self._event.EventId] = v.scoreValue
+						self._sessionWorldRecordHolderByEvent[self._event.EventId] = wrName
+					end
 
 					if self._economyService then
 						local grantedMedals = self._economyService:GrantCurrencyByUserId(
@@ -835,8 +873,27 @@ function MatchService.Init(
 				return
 			end
 
-			if payload.actionId == "RETRY_HEAT" and self._phase == "JUDGING" then
-				if self._phaseElapsedSec >= 2.0 then
+			if
+				payload.actionId == "RETRY_HEAT"
+				and self._phase == "JUDGING"
+				and self._phaseElapsedSec >= 2.0
+				and self._playerLanes[player.UserId] ~= nil
+			then
+				self._pendingRetryUsers[player.UserId] = {
+					modeId = self._activeMode,
+					eventId = self._event.EventId,
+				}
+				local connectedParticipants = 0
+				local allReadyForRetry = true
+				for _, uid in ipairs(self._activeHeatUserIds) do
+					if Players:GetPlayerByUserId(uid) ~= nil then
+						connectedParticipants += 1
+						if self._pendingRetryUsers[uid] == nil then
+							allReadyForRetry = false
+						end
+					end
+				end
+				if connectedParticipants > 0 and allReadyForRetry then
 					self:_transition("RESET")
 				end
 			end
@@ -861,12 +918,25 @@ function MatchService.Init(
 				requestedMode = "KNOCKOUT_TOURNAMENT"
 			end
 			if requestedMode then
+				self._playerPreferredMode[player.UserId] = requestedMode
 				if self._dataService then
 					local prof = self._dataService:GetProfileData(player)
 					if prof then
 						prof.modePreference = requestedMode
 						self._dataService:SyncPlayer(player)
 					end
+				end
+
+				-- TASK-040B Fix #5: Per-player Lobby mode isolation when opt-in LobbyQueueService is active
+				if self._lobbyQueueService ~= nil then
+					print(
+						string.format(
+							"[MatchService] %s updated personal mode preference -> %s",
+							player.Name,
+							requestedMode
+						)
+					)
+					return
 				end
 
 				if self._phase == "LOBBY" then
@@ -914,11 +984,18 @@ function MatchService.Init(
 				return
 			end
 			if EventRegistry.IsSupported(payload.eventId) then
-				if self._lobbyQueueService then
-					self._lobbyQueueService:SetSelectedEventForMode(
-						self._activeMode,
-						payload.eventId
+				self._playerPreferredEvent[player.UserId] = payload.eventId
+				-- TASK-040B Fix #5: Per-player Lobby event isolation when opt-in LobbyQueueService is active
+				if self._lobbyQueueService ~= nil then
+					self._lobbyQueueService:SetPlayerSelectedEvent(player.UserId, payload.eventId)
+					print(
+						string.format(
+							"[MatchService] %s updated personal event preference -> %s",
+							player.Name,
+							payload.eventId
+						)
 					)
+					return
 				end
 				if self._phase == "LOBBY" then
 					self._selectedEventId = payload.eventId
@@ -948,10 +1025,14 @@ function MatchService.Init(
 	)
 
 	self._janitor:Add(Players.PlayerRemoving:Connect(function(player: Player)
-		self._sanity:ClearPlayer(player.UserId)
-		self._antiMacro:ClearPlayer(player.UserId)
-		self._playerLanes[player.UserId] = nil
-		self._playerRaceCount[player.UserId] = nil
+		local uid = player.UserId
+		self._sanity:ClearPlayer(uid)
+		self._antiMacro:ClearPlayer(uid)
+		self._playerLanes[uid] = nil
+		self._playerRaceCount[uid] = nil
+		self._pendingRetryUsers[uid] = nil
+		self._playerPreferredMode[uid] = nil
+		self._playerPreferredEvent[uid] = nil
 	end))
 end
 

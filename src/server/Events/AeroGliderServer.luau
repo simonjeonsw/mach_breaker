@@ -38,6 +38,7 @@ export type AeroGliderServerInstance = typeof(setmetatable(
 		DurationSec: number,
 		_janitor: any,
 		_arenaFolder: Folder?,
+		_activeModeId: GameTypes.GameModeId,
 		_lanes: { GliderLaneState },
 		_baseCfg: AeroGliderKinematics.AeroGliderConfig,
 		_verdictRule: VerdictEngine.EventVerdictRule,
@@ -116,6 +117,7 @@ function AeroGliderServer.new(): AeroGliderServerInstance
 		DurationSec = ev01.durationSec,
 		_janitor = Janitor.new(),
 		_arenaFolder = nil :: Folder?,
+		_activeModeId = "CASUAL_HEAT" :: GameTypes.GameModeId,
 		_lanes = {} :: { GliderLaneState },
 		_baseCfg = baseCfg,
 		_verdictRule = verdictRule,
@@ -210,6 +212,7 @@ function AeroGliderServer.Prepare(
 	laneRoster: { GameTypes.LaneRosterEntry }
 )
 	self:Cleanup()
+	self._activeModeId = matchConfig.modeId
 	self._timeoutLocked = false
 	self._lanes = {}
 
@@ -505,15 +508,17 @@ function AeroGliderServer.EvaluateVerdicts(
 			local distM = if lane.glider.finished
 				then math.floor(lane.glider.targetDistanceMeters * 10 + 0.5) / 10
 				else math.floor(lane.glider.currentDistanceMeters * 10 + 0.5) / 10
+			local canClaimWr =
+				VerdictEngine.CanClaimOfficialWorldRecord(self._activeModeId, lane.rankedValid)
 			local eval = VerdictEngine.Evaluate(
 				distM,
 				self._verdictRule,
 				difficulty,
 				levelIndex,
 				self._worldRecord,
-				lane.rankedValid
+				canClaimWr
 			)
-			if eval.verdict == "NEW_WORLD_RECORD" and not lane.roster.isBot then
+			if eval.verdict == "NEW_WORLD_RECORD" and not lane.roster.isBot and canClaimWr then
 				self._worldRecord = distM
 			end
 			table.insert(verdicts, {
