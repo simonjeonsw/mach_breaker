@@ -1,4 +1,4 @@
-# QA Verification Ledger — Mach Breakers
+# QA Verification Ledger — Hyper Stride: Apex Games
 **Document Tier**: Tier 3 (Append-Only Verbatim Proof Log)
 
 ---
@@ -578,3 +578,45 @@ Client Live Inspection Checks:
 - Knockout Final Spectator Check: SpectatorPanelVisible=true | CheerButtons=ApexBot_Aero
 - Ranked Ghost Check (Round 6): ActiveArena=true | GhostRunner_ServerBest=true | GhostZ=357.14
 ```
+
+
+---
+
+## Entry 011 — TASK-039 White-Box Audit Remediation (14 Bugs), Visual Cadence Guide, Hyperloop Arena & Audio/Haptics (`2026-12-23 22:35 KST`)
+**Active MCPs**: `["Roblox_Studio"]` (`blender` and `rea-analyzer` OFF)  
+**Verdict**: `PASS` — All 14 white-box audit bugs fixed, Visual Rhythm/Cadence Guide + Hyperloop Speed-Feel Arena + `AudioHapticsManager.luau` implemented, Part D docs synced, `[G-STATIC]` / `[G-UNIT]` (**13/13**) / `[G-BUILD]` all `0` (`ALL_EXITS=0,0,0,0,0,0,0,0`), and live Studio MCP `[G-PLAYTEST]` verified across `Ev00`, `Ev01`, and `Ev02` with 0 Lua errors and 0 Infinite Yield warnings.
+
+### Verbatim Static, Unit (13/13) & Build Evidence
+```text
+[OK] Compiled configs/profiles/hyper_stride_v1.json -> src/shared/Profiles/ActiveProfile.luau
+Results:
+0 errors
+0 warnings
+0 parse errors
+Created sourcemap at sourcemap.json
+[PASS] Test_1_Reference_Parity_And_MathCore       -> 12Hz=9.585s (ref 9.58s, Δ=0.005s) | 14Hz=8.898s (ref 8.90s, Δ=0.002s) | strides=842
+[PASS] Test_2_DeltaTime_Framerate_Invariance      -> 30fps=9.5844s | 60fps=9.5852s | 144fps=9.5854s | spread=0.00096s (< 0.05s)
+[PASS] Test_3_AntiMacro_30Hz_45Hz_Robotic_Fuzz    -> 30Hz=11.68s(FLAG) | 45Hz=16.65s(FLAG) | 15.5Hz_0ms=15.69s(FLAG) | Human14Hz(stdDev=8.1ms): Ranked=8.90s Casual=8.41s(CLEAN)
+[PASS] Test_4_Network_Buffer_32Byte_Roundtrip     -> RaceSnapshot=32 bytes | MashPulse=6 bytes | maxQuantErr=0.001765 (< 0.005)
+[PASS] Test_5_Security_And_Economy_Fuzz           -> Rejected 8/8 malicious fuzz payloads | Valid grant & rate-limit PASS
+[PASS] Test_6_Economy_Shop_And_Receipt_Idempotency -> Unlock/Insufficient/Dup/Unwhitelisted PASS | ProcessReceipt idempotent (+1000 once, dup=0)
+[PASS] Test_7_PolicyGuard_And_Schema_Migration    -> Migration v0->v2 PASS (coins=320, idempotent) | PolicyGuard filtered 1/1 paid RNG offer
+[PASS] Test_8_GhostCodec_500B_And_300B_Compat     -> bytes=500(hex=1000) | legacy300B=OK | maxErr=0.000008 | interp(18.25s)=0.91250
+[PASS] Test_9_TournamentBracket_And_CheerPick     -> 8->4->2->Champion(u:1) tiebreak PASS | Cheer: winner=+40, miss=0 (zero-risk)
+[PASS] Test_10_MigrationV2_DailyRetention_PB      -> Migration v1->v2 PASS | Streak(100->150->reset) | Quest(+125) | DQ PB blocked & Qualified PB(+75) PASS
+[PASS] Test_11_Ev01_AeroGlider_Parabolic_Macro    -> 12Hz@42deg=595.3m | 14Hz@42deg=620.5m | 12Hz@15deg=386.3m | 45HzMacro=452.8m (<600m WR)
+[PASS] Test_12_Ev02_TowerBreaker_And_DNF_Guard    -> 12Hz=12.42s | 14Hz=10.63s | 45Hz=DNF(25.0s) | 15.5Hz_0ms=DNF(25.0s) | DNF_Lock=PASS
+[PASS] Test_13_All_7_Passives_Ev01OD_CenterExempt -> 7/7 Passives=DISTINCT | Ranked=1.00x | Ev01_OD>=0.70 | ACTION_CENTER_Exempt=PASS
+
+Lune Test Summary: 13 passed, 0 failed.
+Building project 'hyper-stride'
+Built project to build.rbxl
+[OK] Updated docs/20_live_ops_state/04_SOURCE_MAP_INDEX.json
+ALL_EXITS=0,0,0,0,0,0,0,0
+```
+
+### Live Studio MCP Playtest Verification Highlights (`[G-PLAYTEST]`)
+- **Ev00 Turbo Sprint**: Hyperloop speed arches (cobalt → gold at 70% OD), white lane stripes, 25m/50m/75m distance pylons, hollow Finish Gate Arch + translucent finish tape, 3-car Maglev Express on parallel cobalt rail deck; keyboard `A/D` triggered Gold Border pad switching, Live Cadence Meter (`9.9 Hz`–`10.0 Hz`), `ALTERNATE STREAK x12`, `FINISH @ 12.54s` (`QUALIFIED`), and `500B` PB Ghost save.
+- **Ev01 Aero Glider**: `EV01_CLIENT_RUNWAY_CHECK: minY=31.00 maxY=31.00 camY=43.00` (zero underground `Y=3.1` clipping!), soared visibly above canyon markers (`EV01_FLIGHT: phase=GLIDING`) with peripheral Overdrive speed lines.
+- **Ev02 Tower Breaker**: `EV02_CLIENT_CHECK: runnerZ=[0.00,0.00,0.00,0.00,0.00,0.00] towerInitH=36.0`; shattered monolith (`OVERDRIVE_50PCT_SLABS`, `SLABS LEFT: 23/24` dropping cleanly) while runner stayed anchored at `Z=0`.
+- **UI Collision & Cleanup Audit**: `TopBar [x=482..1022, y=6..72]` clear of top-left Chat hint; `LobbyEventBar [y=114..146]` clear of `ServerBroadcastBanner [y=178..234]`; `ShopToggleButton` & `DailyQuestsToggle` at bottom-left (`x=14..166, y=446..526`); `ActiveArenaPresent=false` across every round reset; 0 Lua errors, 0 Infinite Yield warnings.

@@ -8,6 +8,7 @@ export type RhythmComboConfig = {
 	comboTimeoutSec: number?, -- defaults to 0.35s
 	comboBuildMult: number?, -- Casual passive modifier (default 1.0)
 	dragReliefEfficiencyMult: number?, -- Casual passive modifier (default 1.0)
+	dragReliefMinStacks: number?, -- Minimum stacks required before efficiency mult applies (default 0)
 	hardResetOnMistime: boolean?, -- Casual passive tradeoff (default false)
 }
 
@@ -81,7 +82,10 @@ function RhythmCombo.GetDragReliefFraction(
 		return 0
 	end
 	local ratio = math.clamp(state.stacks / maxStacks, 0, 1)
-	local effMult = config.dragReliefEfficiencyMult or 1.0
+	local minStacks = config.dragReliefMinStacks or 0
+	local effMult = if state.stacks >= minStacks
+		then (config.dragReliefEfficiencyMult or 1.0)
+		else 1.0
 	local maxRelief = (config.maxDragReliefPct / 100) * effMult
 	return math.clamp(ratio * maxRelief, 0, 0.25)
 end

@@ -39,11 +39,14 @@ tournamentService:Init(
 	remoteHandles,
 	dataService,
 	economyService,
-	function(championName: string, finishTimeSec: number)
+	function(championName: string, bestScore: number, scoreUnit: string)
+		local formatted = if scoreUnit == "m"
+			then string.format("%.1fm", bestScore)
+			else string.format("%.2fs", bestScore)
 		retentionService:BroadcastBanner(
 			"KNOCKOUT_CHAMPION",
 			string.format("KNOCKOUT CHAMPION: %s!", championName),
-			string.format("Crowned 1v1 Final Champion in %.2fs!", finishTimeSec)
+			string.format("Crowned 1v1 Final Champion (%s)!", formatted)
 		)
 	end
 )
@@ -68,4 +71,4 @@ ghostService:Start()
 tournamentService:Start()
 matchService:Start()
 
-print("[ServerBootstrap] Hyper Stride: Apex Games Server Online (Phase 3C Multi-Event MVP)")
+print("[ServerBootstrap] Hyper Stride: Apex Games Server Online (Phase 3D White-Box Polish)")

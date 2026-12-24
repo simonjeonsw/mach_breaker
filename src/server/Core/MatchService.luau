@@ -71,6 +71,8 @@ export type MatchServiceInstance = typeof(setmetatable(
 		_playerCoins: { [number]: number },
 		_playerRaceCount: { [number]: number },
 		_activeMode: GameTypes.GameModeId,
+		_queuedModeId: GameTypes.GameModeId?,
+		_queuedEventId: string?,
 		_roster: { GameTypes.LaneRosterEntry },
 		_dataService: DataService.DataServiceInstance?,
 		_economyService: EconomyService.EconomyServiceInstance?,
@@ -125,6 +127,8 @@ function MatchService.new(): MatchServiceInstance
 		_playerCoins = {} :: { [number]: number },
 		_playerRaceCount = {} :: { [number]: number },
 		_activeMode = "CASUAL_HEAT" :: GameTypes.GameModeId,
+		_queuedModeId = nil :: GameTypes.GameModeId?,
+		_queuedEventId = nil :: string?,
 		_roster = {} :: { GameTypes.LaneRosterEntry },
 		_dataService = nil :: DataService.DataServiceInstance?,
 		_economyService = nil :: EconomyService.EconomyServiceInstance?,
@@ -144,6 +148,8 @@ function MatchService._broadcastState(self: MatchServiceInstance, durationSec: n
 		phase = self._phase,
 		roundNumber = self._roundNumber,
 		modeId = self._activeMode,
+		queuedModeId = self._queuedModeId,
+		queuedEventId = self._queuedEventId,
 		eventId = self._event.EventId,
 		eventDisplayName = self._event.DisplayName,
 		scoreUnit = self._event.ScoreUnit,
@@ -301,6 +307,9 @@ function MatchService._grantSafeCoins(
 		history = {}
 		self._playerCoinHistory[userId] = history
 	end
+	while #history > 0 and (nowSec - history[1].timestampSec) > 60 do
+		table.remove(history, 1)
+	end
 	local balance = self._playerCoins[userId] or 0
 	local check = self._sanity:ValidateCurrencyGrant(
 		sourceId,
@@ -332,8 +341,42 @@ function MatchService._transition(self: MatchServiceInstance, nextPhase: GameTyp
 	print(string.format("[MatchService] Round %d -> Phase %s", self._roundNumber, nextPhase))
 
 	if nextPhase == "LOBBY" then
+		-- Fix #6: Apply any mode/event queued during the previous active heat cleanly on LOBBY entry
+		if self._queuedModeId then
+			local prevMode = self._activeMode
+			self._activeMode = self._queuedModeId
+			self._queuedModeId = nil
+			if
+				prevMode == "KNOCKOUT_TOURNAMENT"
+				and self._activeMode ~= "KNOCKOUT_TOURNAMENT"
+				and self._tournamentService
+			then
+				self._tournamentService:Reset()
+			end
+		end
+		if self._queuedEventId then
+			self._selectedEventId = self._queuedEventId
+			self._queuedEventId = nil
+		end
 		self:_broadcastState(ActiveProfile.session.lobbyWaitSec)
 	elseif nextPhase == "COUNTDOWN" then
+		-- Fix #6: Apply any last-millisecond queued mode/event cleanly before building the heat roster
+		if self._queuedModeId then
+			local prevMode = self._activeMode
+			self._activeMode = self._queuedModeId
+			self._queuedModeId = nil
+			if
+				prevMode == "KNOCKOUT_TOURNAMENT"
+				and self._activeMode ~= "KNOCKOUT_TOURNAMENT"
+				and self._tournamentService
+			then
+				self._tournamentService:Reset()
+			end
+		end
+		if self._queuedEventId then
+			self._selectedEventId = self._queuedEventId
+			self._queuedEventId = nil
+		end
 		self._roundNumber += 1
 		self._roster = self:_buildRoster()
 		local targetEventId = if self._activeMode == "KNOCKOUT_TOURNAMENT"
@@ -381,7 +424,8 @@ function MatchService._transition(self: MatchServiceInstance, nextPhase: GameTyp
 		self:_broadcastState(ActiveProfile.session.goLaunchBurstSec)
 	elseif nextPhase == "ACTIVE" then
 		self._snapshotAccumSec = 0
-		self:_broadcastState(25)
+		-- Fix #8: Use active event's actual DurationSec instead of hardcoded 25
+		self:_broadcastState(self._event.DurationSec)
 	elseif nextPhase == "BRAKE_COAST" then
 		-- Brain Audit Fix #1: Immediately lock all unfinished lanes as DNF before BRAKE_COAST
 		self._event:LockUnfinishedOnTimeout()
@@ -389,6 +433,7 @@ function MatchService._transition(self: MatchServiceInstance, nextPhase: GameTyp
 	elseif nextPhase == "JUDGING" then
 		local verdicts = self._event:EvaluateVerdicts("MEDIUM", math.clamp(self._roundNumber, 1, 8))
 		local rewardMap: { [number]: number } = {}
+		local medalsMap: { [number]: number } = {}
 		local pbMap: { [number]: boolean } = {}
 		local rewards = ActiveProfile.economy.matchRewards
 		local unitSuffix = self._event.ScoreUnit
@@ -413,7 +458,12 @@ function MatchService._transition(self: MatchServiceInstance, nextPhase: GameTyp
 					self._funnelService:RecordStepByUserId(v.userId, 4)
 				end
 				if self._retentionService then
-					self._retentionService:OnHeatFinished(v.userId, v.scoreValue)
+					self._retentionService:OnHeatFinished(
+						v.userId,
+						v.scoreValue,
+						self._event.EventId,
+						unitSuffix
+					)
 				end
 
 				local isQualified = (v.verdict == "QUALIFIED" or v.verdict == "NEW_WORLD_RECORD")
@@ -428,12 +478,15 @@ function MatchService._transition(self: MatchServiceInstance, nextPhase: GameTyp
 				end
 				if v.verdict == "NEW_WORLD_RECORD" then
 					if self._economyService then
-						self._economyService:GrantCurrencyByUserId(
+						local grantedMedals = self._economyService:GrantCurrencyByUserId(
 							v.userId,
 							"prestige_token",
 							"world_record_bonus",
 							rewards.serverRecordBonusMedals
 						)
+						if grantedMedals > 0 then
+							medalsMap[v.laneIndex] = grantedMedals
+						end
 					end
 					if self._retentionService then
 						local wrPlayer = Players:GetPlayerByUserId(v.userId)
@@ -500,7 +553,9 @@ function MatchService._transition(self: MatchServiceInstance, nextPhase: GameTyp
 						v.scoreValue,
 						isPersonalBest,
 						self._event.ScoreDirection,
-						isQualified
+						isQualified,
+						self._activeMode,
+						v.rankedValid
 					)
 				end
 
@@ -509,7 +564,11 @@ function MatchService._transition(self: MatchServiceInstance, nextPhase: GameTyp
 		end
 
 		if self._activeMode == "KNOCKOUT_TOURNAMENT" and self._tournamentService then
-			self._tournamentService:ResolveRoundVerdicts(verdicts, self._event.ScoreDirection)
+			self._tournamentService:ResolveRoundVerdicts(
+				verdicts,
+				self._event.ScoreDirection,
+				unitSuffix
+			)
 		end
 
 		if self._remotes then
@@ -521,6 +580,7 @@ function MatchService._transition(self: MatchServiceInstance, nextPhase: GameTyp
 				scoreUnit = unitSuffix,
 				verdicts = verdicts,
 				coinsAwardedByLane = rewardMap,
+				medalsAwardedByLane = medalsMap,
 				personalBestByLane = pbMap,
 			})
 		end
@@ -584,7 +644,8 @@ function MatchService.Init(
 			return
 		end
 
-		local antiMacroVerdict = self._antiMacro:EvaluatePulse(player.UserId, nowSec)
+		local antiMacroVerdict =
+			self._antiMacro:EvaluatePulse(player.UserId, nowSec, packet.actionMask)
 		self._event:OnInputPulse({
 			laneIndex = laneIdx,
 			actionMask = packet.actionMask,
@@ -612,12 +673,21 @@ function MatchService.Init(
 					end
 				end
 			elseif payload.actionId == "SELECT_MODE" and type(payload.modeId) == "string" then
-				if
-					payload.modeId == "CASUAL_HEAT"
-					or payload.modeId == "RANKED_TIMETRIAL"
-					or payload.modeId == "KNOCKOUT_TOURNAMENT"
-				then
-					self._activeMode = payload.modeId :: GameTypes.GameModeId
+				local nextMode: GameTypes.GameModeId? = nil
+				if payload.modeId == "CASUAL_HEAT" then
+					nextMode = "CASUAL_HEAT"
+				elseif payload.modeId == "RANKED_TIMETRIAL" then
+					nextMode = "RANKED_TIMETRIAL"
+				elseif payload.modeId == "KNOCKOUT_TOURNAMENT" then
+					nextMode = "KNOCKOUT_TOURNAMENT"
+				end
+				if nextMode then
+					if self._phase == "LOBBY" then
+						self._activeMode = nextMode
+						self._queuedModeId = nil
+					else
+						self._queuedModeId = nextMode
+					end
 				end
 			elseif payload.actionId == "RETRY_HEAT" and self._phase == "JUDGING" then
 				-- Allow rapid requeue once verdict screen has displayed >= 2.0s
@@ -637,31 +707,54 @@ function MatchService.Init(
 			if type(payload) ~= "table" or type(payload.modeId) ~= "string" then
 				return
 			end
-			if
-				payload.modeId == "CASUAL_HEAT"
-				or payload.modeId == "RANKED_TIMETRIAL"
-				or payload.modeId == "KNOCKOUT_TOURNAMENT"
-			then
-				self._activeMode = payload.modeId :: GameTypes.GameModeId
-				if self._activeMode ~= "KNOCKOUT_TOURNAMENT" and self._tournamentService then
-					self._tournamentService:Reset()
-				end
+			local requestedMode: GameTypes.GameModeId? = nil
+			if payload.modeId == "CASUAL_HEAT" then
+				requestedMode = "CASUAL_HEAT"
+			elseif payload.modeId == "RANKED_TIMETRIAL" then
+				requestedMode = "RANKED_TIMETRIAL"
+			elseif payload.modeId == "KNOCKOUT_TOURNAMENT" then
+				requestedMode = "KNOCKOUT_TOURNAMENT"
+			end
+			if requestedMode then
 				if self._dataService then
 					local prof = self._dataService:GetProfileData(player)
 					if prof then
-						prof.modePreference = self._activeMode
+						prof.modePreference = requestedMode
 						self._dataService:SyncPlayer(player)
 					end
 				end
-				print(
-					string.format(
-						"[MatchService] %s selected mode -> %s",
-						player.Name,
-						self._activeMode
-					)
-				)
+
+				-- Fix #6: Never reset active tournament or mutate mode mid-race; queue safely for next LOBBY/COUNTDOWN!
 				if self._phase == "LOBBY" then
+					local prevMode = self._activeMode
+					self._activeMode = requestedMode
+					self._queuedModeId = nil
+					if
+						prevMode == "KNOCKOUT_TOURNAMENT"
+						and self._activeMode ~= "KNOCKOUT_TOURNAMENT"
+						and self._tournamentService
+					then
+						self._tournamentService:Reset()
+					end
+					print(
+						string.format(
+							"[MatchService] %s selected mode -> %s",
+							player.Name,
+							self._activeMode
+						)
+					)
 					self:_broadcastState(ActiveProfile.session.lobbyWaitSec)
+				else
+					self._queuedModeId = requestedMode
+					print(
+						string.format(
+							"[MatchService] %s queued NEXT HEAT mode -> %s (active phase=%s)",
+							player.Name,
+							requestedMode,
+							self._phase
+						)
+					)
+					self:_broadcastState(0)
 				end
 			end
 		end)
@@ -677,16 +770,28 @@ function MatchService.Init(
 				return
 			end
 			if EventRegistry.IsSupported(payload.eventId) then
-				self._selectedEventId = payload.eventId
-				print(
-					string.format(
-						"[MatchService] %s selected event -> %s",
-						player.Name,
-						self._selectedEventId
-					)
-				)
 				if self._phase == "LOBBY" then
+					self._selectedEventId = payload.eventId
+					self._queuedEventId = nil
+					print(
+						string.format(
+							"[MatchService] %s selected event -> %s",
+							player.Name,
+							self._selectedEventId
+						)
+					)
 					self:_broadcastState(ActiveProfile.session.lobbyWaitSec)
+				else
+					self._queuedEventId = payload.eventId
+					print(
+						string.format(
+							"[MatchService] %s queued NEXT HEAT event -> %s (active phase=%s)",
+							player.Name,
+							payload.eventId,
+							self._phase
+						)
+					)
+					self:_broadcastState(0)
 				end
 			end
 		end)

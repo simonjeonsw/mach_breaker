@@ -1,8 +1,11 @@
 --!strict
 -- Client VFX Manager with 4-Level Quality Toggle (High | Medium | Low | Off)
--- Handles 70% Overdrive sonic cone shockwave, Kinetic Core color shifts, and afterimage trails.
+-- Deliverable 10: Smooth TweenService scale-out & fade-out for Overdrive shockwaves, finish bursts,
+-- and afterimages + VFX-quality-aware peripheral Overdrive speed-line GUI bars.
 
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
 
 local AssetRegistry = require(ReplicatedStorage.Shared.AssetRegistry)
 
@@ -25,37 +28,123 @@ export type VfxManagerInstance = typeof(setmetatable(
 		_auraPrimaryColor: Color3,
 		_auraSecondaryColor: Color3,
 		_finishVfxColor: Color3,
+		_speedLinesGui: ScreenGui?,
+		_speedLinesBars: { Frame },
+		_speedLinesPhase: number,
 	},
 	VfxManager
 ))
 
 local function parseHexColor(hex: string, fallback: Color3): Color3
 	local clean = string.gsub(hex, "#", "")
-	if #clean ~= 6 then
-		return fallback
-	end
-	local r = tonumber(string.sub(clean, 1, 2), 16)
-	local g = tonumber(string.sub(clean, 3, 4), 16)
-	local b = tonumber(string.sub(clean, 5, 6), 16)
-	if r and g and b then
-		return Color3.fromRGB(r, g, b)
+	if #clean == 6 then
+		local r = tonumber(string.sub(clean, 1, 2), 16)
+		local g = tonumber(string.sub(clean, 3, 4), 16)
+		local b = tonumber(string.sub(clean, 5, 6), 16)
+		if r and g and b then
+			return Color3.fromRGB(r, g, b)
+		end
 	end
 	return fallback
 end
 
 function VfxManager.new(): VfxManagerInstance
-	return setmetatable({
+	local self = setmetatable({
 		_quality = "High" :: VfxQualityLevel,
 		_afterimageAccumSec = 0,
 		_overdriveTriggered = false,
 		_auraPrimaryColor = COLOR_GOLD,
 		_auraSecondaryColor = COLOR_CRIMSON,
 		_finishVfxColor = COLOR_GOLD,
+		_speedLinesGui = nil :: ScreenGui?,
+		_speedLinesBars = {} :: { Frame },
+		_speedLinesPhase = 0,
 	}, VfxManager)
+	self:_ensureSpeedLinesGui()
+	return self
+end
+
+function VfxManager._ensureSpeedLinesGui(self: VfxManagerInstance)
+	if self._speedLinesGui and self._speedLinesGui.Parent then
+		return
+	end
+	local localPlayer = Players.LocalPlayer
+	if not localPlayer then
+		return
+	end
+	local playerGui = localPlayer:FindFirstChildOfClass("PlayerGui")
+	if not playerGui then
+		return
+	end
+
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "HyperStrideSpeedLines"
+	gui.ResetOnSpawn = false
+	gui.IgnoreGuiInset = true
+	gui.DisplayOrder = 1
+	gui.Enabled = false
+	gui.Parent = playerGui
+	self._speedLinesGui = gui
+	self._speedLinesBars = {}
+
+	-- Left & Right peripheral speed-line bars (unobtrusive, purely along outer edges)
+	local yAnchors = { 0.18, 0.32, 0.48, 0.64, 0.80 }
+	for idx, yFrac in ipairs(yAnchors) do
+		for _, isRight in ipairs({ false, true }) do
+			local bar = Instance.new("Frame")
+			bar.Name = string.format("SpeedLine_%s_%d", if isRight then "R" else "L", idx)
+			bar.AnchorPoint = Vector2.new(if isRight then 1 else 0, 0.5)
+			bar.Position = UDim2.new(if isRight then 1 else 0, 0, yFrac, 0)
+			bar.Size = UDim2.new(0, 72 + (idx % 2) * 34, 0, 4)
+			bar.BackgroundColor3 = self._auraPrimaryColor
+			bar.BackgroundTransparency = 0.55
+			bar.BorderSizePixel = 0
+			bar.Parent = gui
+
+			local grad = Instance.new("UIGradient")
+			grad.Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, if isRight then 1 else 0.1),
+				NumberSequenceKeypoint.new(1, if isRight then 0.1 else 1),
+			})
+			grad.Parent = bar
+
+			table.insert(self._speedLinesBars, bar)
+		end
+	end
+end
+
+function VfxManager._setSpeedLinesVisible(self: VfxManagerInstance, visible: boolean, dt: number)
+	self:_ensureSpeedLinesGui()
+	local gui = self._speedLinesGui
+	if not gui then
+		return
+	end
+
+	local allowed = (self._quality == "High" or self._quality == "Medium")
+	if not visible or not allowed then
+		gui.Enabled = false
+		return
+	end
+
+	gui.Enabled = true
+	self._speedLinesPhase += dt * 16
+	local baseTrans = if self._quality == "High" then 0.35 else 0.62
+	for idx, bar in ipairs(self._speedLinesBars) do
+		local pulse = 0.5 + 0.5 * math.sin(self._speedLinesPhase + idx * 1.3)
+		bar.BackgroundColor3 = if idx % 2 == 0
+			then self._auraPrimaryColor
+			else self._auraSecondaryColor
+		bar.BackgroundTransparency = math.clamp(baseTrans + (1 - pulse) * 0.42, 0.2, 0.95)
+		local len = 64 + pulse * 68
+		bar.Size = UDim2.fromOffset(len, 4)
+	end
 end
 
 function VfxManager.SetQuality(self: VfxManagerInstance, quality: VfxQualityLevel)
 	self._quality = quality
+	if quality == "Low" or quality == "Off" then
+		self:_setSpeedLinesVisible(false, 0)
+	end
 end
 
 function VfxManager.SetAuraColors(
@@ -72,6 +161,7 @@ function VfxManager.SetFinishVfxColor(self: VfxManagerInstance, primaryHex: stri
 end
 
 function VfxManager.TriggerFinishExplosion(self: VfxManagerInstance, localLaneIndex: number)
+	self:_setSpeedLinesVisible(false, 0)
 	if self._quality == "Off" then
 		return
 	end
@@ -91,16 +181,25 @@ function VfxManager.TriggerFinishExplosion(self: VfxManagerInstance, localLaneIn
 	burst.CanCollide = false
 	burst.Material = Enum.Material.Neon
 	burst.Color = self._finishVfxColor
-	burst.Transparency = 0.3
-	burst.Size = Vector3.new(10, 10, 10)
+	burst.Transparency = 0.15
+	burst.Size = Vector3.new(3, 3, 3)
 	burst.CFrame = runnerPart.CFrame
 	burst.Parent = arena
 
-	task.delay(0.55, function()
+	local tw = TweenService:Create(
+		burst,
+		TweenInfo.new(0.55, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+		{
+			Size = Vector3.new(18, 18, 18),
+			Transparency = 1,
+		}
+	)
+	tw.Completed:Connect(function()
 		if burst.Parent then
 			burst:Destroy()
 		end
 	end)
+	tw:Play()
 end
 
 function VfxManager.GetQuality(self: VfxManagerInstance): VfxQualityLevel
@@ -111,12 +210,16 @@ function VfxManager.CycleQuality(self: VfxManagerInstance): VfxQualityLevel
 	local idx = table.find(QUALITY_CYCLE, self._quality) or 1
 	local nextIdx = (idx % #QUALITY_CYCLE) + 1
 	self._quality = QUALITY_CYCLE[nextIdx]
+	if self._quality == "Low" or self._quality == "Off" then
+		self:_setSpeedLinesVisible(false, 0)
+	end
 	return self._quality
 end
 
 function VfxManager.ResetHeat(self: VfxManagerInstance)
 	self._overdriveTriggered = false
 	self._afterimageAccumSec = 0
+	self:_setSpeedLinesVisible(false, 0)
 end
 
 function VfxManager.TriggerOverdriveShockwave(self: VfxManagerInstance, worldPos: Vector3)
@@ -138,16 +241,25 @@ function VfxManager.TriggerOverdriveShockwave(self: VfxManagerInstance, worldPos
 	ring.CanCollide = false
 	ring.Material = Enum.Material.Neon
 	ring.Color = self._auraPrimaryColor
-	ring.Transparency = 0.25
-	ring.Size = Vector3.new(1.2, spec.sizeStuds.x, spec.sizeStuds.y)
+	ring.Transparency = 0.15
+	ring.Size = Vector3.new(0.8, 3.0, 3.0)
 	ring.CFrame = CFrame.new(worldPos) * CFrame.Angles(0, math.rad(90), 0)
 	ring.Parent = arena
 
-	task.delay(0.45, function()
+	local tw = TweenService:Create(
+		ring,
+		TweenInfo.new(0.45, Enum.EasingStyle.Quart, Enum.EasingDirection.Out),
+		{
+			Size = Vector3.new(1.8, spec.sizeStuds.x * 2.2, spec.sizeStuds.y * 2.2),
+			Transparency = 1,
+		}
+	)
+	tw.Completed:Connect(function()
 		if ring.Parent then
 			ring:Destroy()
 		end
 	end)
+	tw:Play()
 end
 
 function VfxManager.Step(
@@ -157,6 +269,8 @@ function VfxManager.Step(
 	speedNorm: number,
 	inOverdrive: boolean
 )
+	self:_setSpeedLinesVisible(inOverdrive, dt)
+
 	local arena = workspace:FindFirstChild("ActiveArena")
 	if not arena then
 		return
@@ -177,7 +291,7 @@ function VfxManager.Step(
 		runnerPart.Color = COLOR_COBALT
 	end
 
-	-- Afterimage trail clones (High: 0.08s interval, Medium: 0.16s interval, Low/Off: disabled)
+	-- Smooth TweenService fading Afterimage trail clones (High: 0.08s, Medium: 0.16s, Low/Off: off)
 	if not inOverdrive or self._quality == "Low" or self._quality == "Off" then
 		return
 	end
@@ -191,16 +305,25 @@ function VfxManager.Step(
 		ghost.CanCollide = false
 		ghost.Material = Enum.Material.Neon
 		ghost.Color = self._auraPrimaryColor
-		ghost.Transparency = 0.65
+		ghost.Transparency = 0.55
 		ghost.Size = runnerPart.Size
 		ghost.CFrame = runnerPart.CFrame
 		ghost.Parent = arena
 
-		task.delay(0.25, function()
+		local tw = TweenService:Create(
+			ghost,
+			TweenInfo.new(0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+			{
+				Transparency = 1,
+				Size = runnerPart.Size * 1.12,
+			}
+		)
+		tw.Completed:Connect(function()
 			if ghost.Parent then
 				ghost:Destroy()
 			end
 		end)
+		tw:Play()
 	end
 end
 

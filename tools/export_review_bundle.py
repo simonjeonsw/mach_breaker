@@ -2,7 +2,8 @@
 """
 Universal Parameterized Audit Bundler (Standard Library Only)
 Packages authored source code, configs, tests, and SSOT blueprints into Brain-readable
-review bundles with line numbers, Table of Contents, and strict clean-room/secret firewall.
+review bundles with line numbers, Table of Contents, optional role-based grouping,
+size-capped multi-part splitting, and strict clean-room/secret firewall.
 """
 
 from __future__ import annotations
@@ -80,6 +81,8 @@ DOCS_RECURSIVE_DIRS = [
     "docs/20_live_ops_state",
 ]
 
+VALID_GROUPS = ("all", "client", "server", "shared", "tests_tools_cfg")
+
 # Built dynamically so this bundler never false-positives on its own source file
 SECRET_PATTERNS: List[Tuple[str, re.Pattern[str]]] = [
     ("OPENAI_OR_SECRET_KEY", re.compile(r"\b" + "sk" + r"-[A-Za-z0-9]{16,}\b")),
@@ -88,6 +91,8 @@ SECRET_PATTERNS: List[Tuple[str, re.Pattern[str]]] = [
     ("PRIVATE_KEY_BLOCK", re.compile("-----BEGIN " + r"(?:RSA |EC |OPENSSH )?PRIVATE KEY-----")),
     ("GITHUB_PAT", re.compile(r"\b" + "ghp" + r"_[A-Za-z0-9]{20,}\b")),
 ]
+
+IncludedItem = Tuple[str, str, int, int]  # (rel_posix, content, line_count, raw_size)
 
 
 def parse_bool(value: str) -> bool:
@@ -122,6 +127,17 @@ def is_excluded(rel_path: Path, include_templates: bool) -> bool:
     if not include_templates and is_template_file(rel_path.as_posix()):
         return True
     return False
+
+
+def classify_code_group(rel_posix: str) -> str:
+    """Universal disjoint partition for Roblox project source layout."""
+    if rel_posix.startswith("src/client/"):
+        return "client"
+    if rel_posix.startswith("src/server/"):
+        return "server"
+    if rel_posix.startswith("src/shared/"):
+        return "shared"
+    return "tests_tools_cfg"
 
 
 def collect_code_files(root: Path, include_templates: bool) -> List[Path]:
@@ -233,19 +249,137 @@ def format_with_line_numbers(content: str, enabled: bool) -> str:
     return "\n".join(f"{idx:0{width}d} | {line}" for idx, line in enumerate(lines, start=1))
 
 
+def render_bundle_document(
+    *,
+    display_name: str,
+    slug: str,
+    now_iso: str,
+    head_hash: str,
+    branch: str,
+    is_dirty: bool,
+    mode: str,
+    group: str,
+    max_file_kb: int,
+    line_numbers: bool,
+    items: Sequence[IncludedItem],
+    skipped_oversized: Sequence[Tuple[str, int]],
+    part_index: Optional[int] = None,
+    total_parts: Optional[int] = None,
+) -> Tuple[str, int, int]:
+    total_files = len(items)
+    total_lines = sum(item[2] for item in items)
+    total_raw_bytes = sum(item[3] for item in items)
+
+    toc_header = (
+        f"[TABLE OF CONTENTS — PART {part_index}/{total_parts}]"
+        if part_index is not None and total_parts is not None
+        else "[TABLE OF CONTENTS]"
+    )
+    toc_lines: List[str] = [toc_header]
+    for idx, (rel_posix, _content, line_count, raw_size) in enumerate(items, start=1):
+        toc_lines.append(
+            f"{idx:02d}. {rel_posix} (lines={line_count}, bytes={raw_size}, {raw_size / 1024.0:.2f} KB)"
+        )
+    if skipped_oversized and (part_index is None or part_index == 1):
+        toc_lines.append("")
+        toc_lines.append(f"[SKIPPED OVERSIZED FILES (> {max_file_kb} KB)]")
+        for rel_posix, raw_size in skipped_oversized:
+            toc_lines.append(f"  - {rel_posix} ({raw_size / 1024.0:.2f} KB)")
+
+    sections: List[str] = []
+    for idx, (rel_posix, content, line_count, raw_size) in enumerate(items, start=1):
+        banner = f"==== FILE {idx:02d}: {rel_posix} (lines={line_count}, bytes={raw_size}) ===="
+        formatted = format_with_line_numbers(content, line_numbers)
+        sections.append(f"{banner}\n{formatted}\n")
+
+    header_lines = [
+        "================================================================================",
+        f"AUDIT REVIEW BUNDLE — {display_name} ({slug})",
+        "================================================================================",
+        f"GeneratedAt     : {now_iso}",
+        f"ProjectSlug     : {slug}",
+        f"DisplayName     : {display_name}",
+        f"GitHead         : {head_hash} (branch={branch}, dirty={str(is_dirty).lower()})",
+        f"Mode            : {mode}",
+        f"Group           : {group}",
+    ]
+    if part_index is not None and total_parts is not None:
+        header_lines.append(f"Part            : {part_index}/{total_parts}")
+    header_lines.extend(
+        [
+            f"TotalFiles      : {total_files}",
+            f"SkippedOversized: {len(skipped_oversized)} (limit={max_file_kb} KB)",
+            f"TotalLines      : {total_lines}",
+            f"SourceBytes     : {total_raw_bytes} ({total_raw_bytes / 1024.0:.2f} KB)",
+            f"LineNumbers     : {str(line_numbers).lower()}",
+            "SecretScan      : CLEAN",
+            "================================================================================",
+            "",
+        ]
+    )
+
+    full_output = (
+        "\n".join(header_lines)
+        + "\n".join(toc_lines)
+        + "\n\n"
+        + "\n".join(sections)
+    )
+    return full_output, total_files, total_lines
+
+
+def partition_items_by_kb(
+    items: Sequence[IncludedItem],
+    max_part_kb: int,
+    line_numbers: bool,
+) -> List[List[IncludedItem]]:
+    if not items:
+        return [[]]
+    max_part_bytes = max(1, max_part_kb) * 1024
+    # Reserve small overhead budget for per-part header & TOC
+    header_overhead_bytes = 2048
+    parts: List[List[IncludedItem]] = []
+    current: List[IncludedItem] = []
+    current_bytes = header_overhead_bytes
+
+    for item in items:
+        rel_posix, content, line_count, raw_size = item
+        formatted = format_with_line_numbers(content, line_numbers)
+        banner = f"==== FILE 00: {rel_posix} (lines={line_count}, bytes={raw_size}) ====\n"
+        toc_est = len(rel_posix.encode("utf-8")) + 48
+        section_bytes = len((banner + formatted + "\n").encode("utf-8")) + toc_est
+
+        if current and (current_bytes + section_bytes) > max_part_bytes:
+            parts.append(current)
+            current = [item]
+            current_bytes = header_overhead_bytes + section_bytes
+        else:
+            current.append(item)
+            current_bytes += section_bytes
+
+    if current:
+        parts.append(current)
+    return parts
+
+
 def build_diff_bundle(
     root: Path,
     base_ref: str,
     include_templates: bool,
     line_numbers: bool,
+    group: str,
 ) -> Tuple[str, int, int, List[str]]:
+    code_files = collect_code_files(root, include_templates)
+    if group != "all":
+        code_files = [
+            p for p in code_files if classify_code_group(p.relative_to(root).as_posix()) == group
+        ]
+        authored_set = set(code_files)
+    else:
+        authored_set = set(code_files) | set(collect_docs_files(root, include_templates))
+
     authored_paths = [
         p.relative_to(root).as_posix()
-        for p in sorted(
-            set(collect_code_files(root, include_templates))
-            | set(collect_docs_files(root, include_templates)),
-            key=lambda x: x.as_posix(),
-        )
+        for p in sorted(authored_set, key=lambda x: x.as_posix())
     ]
     if not authored_paths:
         return "(no authored files found)", 0, 0, []
@@ -277,6 +411,12 @@ def main() -> int:
         help="Bundle scope mode (default: code)",
     )
     parser.add_argument(
+        "--group",
+        choices=list(VALID_GROUPS),
+        default="all",
+        help="Role-based code subset filter (default: all)",
+    )
+    parser.add_argument(
         "--base-ref",
         default="HEAD~1",
         help="Git base ref when --mode diff (default: HEAD~1)",
@@ -299,11 +439,20 @@ def main() -> int:
         help="Skip files larger than this size in KB with manifest note (default: 256)",
     )
     parser.add_argument(
+        "--max-part-kb",
+        type=int,
+        default=None,
+        help="Optional split threshold in KB; emits <stem>_part1.txt, <stem>_part2.txt, ...",
+    )
+    parser.add_argument(
         "--include-templates",
         action="store_true",
         help="Include *.template.* files (default: excluded)",
     )
     args = parser.parse_args()
+
+    if args.max_part_kb is not None and args.max_part_kb <= 0:
+        parser.error("--max-part-kb must be a positive integer")
 
     root = Path(args.root).resolve()
     out_path = Path(args.out)
@@ -316,7 +465,7 @@ def main() -> int:
 
     if args.mode == "diff":
         diff_body, scoped_count, diff_lines, secret_hits = build_diff_bundle(
-            root, args.base_ref, args.include_templates, args.line_numbers
+            root, args.base_ref, args.include_templates, args.line_numbers, args.group
         )
         if secret_hits:
             print("SECRET_SCAN=FAILED", file=sys.stderr)
@@ -333,6 +482,7 @@ def main() -> int:
                 f"ProjectSlug     : {slug}",
                 f"GitHead         : {head_hash} (branch={branch}, dirty={str(is_dirty).lower()})",
                 f"Mode            : diff (base={args.base_ref})",
+                f"Group           : {args.group}",
                 f"ScopedFiles     : {scoped_count}",
                 f"DiffLines       : {diff_lines}",
                 "SecretScan      : CLEAN",
@@ -345,7 +495,8 @@ def main() -> int:
         out_path.write_text(full_text, encoding="utf-8", newline="\n")
         total_kb = out_path.stat().st_size / 1024.0
         print(
-            f"[OK] Wrote {out_path} | mode=diff | scoped={scoped_count} | lines={diff_lines} | size={total_kb:.2f} KB | SECRET_SCAN=CLEAN"
+            f"[OK] Wrote {out_path} | mode=diff | group={args.group} | scoped={scoped_count} | "
+            f"lines={diff_lines} | size={total_kb:.2f} KB | SECRET_SCAN=CLEAN"
         )
         return 0
 
@@ -361,8 +512,15 @@ def main() -> int:
             combined[p.relative_to(root).as_posix()] = p
         target_files = [combined[k] for k in sorted(combined.keys())]
 
+    if args.group != "all" and args.mode in {"code", "full"}:
+        target_files = [
+            p
+            for p in target_files
+            if classify_code_group(p.relative_to(root).as_posix()) == args.group
+        ]
+
     max_bytes = args.max_file_kb * 1024
-    included: List[Tuple[str, str, int, int]] = []
+    included: List[IncludedItem] = []
     skipped_oversized: List[Tuple[str, int]] = []
     all_secret_hits: List[str] = []
 
@@ -390,59 +548,58 @@ def main() -> int:
             print(f"  [SECRET] {hit}", file=sys.stderr)
         return 2
 
-    total_files = len(included)
-    total_lines = sum(item[2] for item in included)
-    total_raw_bytes = sum(item[3] for item in included)
-
-    toc_lines: List[str] = ["[TABLE OF CONTENTS]"]
-    for idx, (rel_posix, _content, line_count, raw_size) in enumerate(included, start=1):
-        toc_lines.append(
-            f"{idx:02d}. {rel_posix} (lines={line_count}, bytes={raw_size}, {raw_size / 1024.0:.2f} KB)"
-        )
-    if skipped_oversized:
-        toc_lines.append("")
-        toc_lines.append(f"[SKIPPED OVERSIZED FILES (> {args.max_file_kb} KB)]")
-        for rel_posix, raw_size in skipped_oversized:
-            toc_lines.append(f"  - {rel_posix} ({raw_size / 1024.0:.2f} KB)")
-
-    sections: List[str] = []
-    for idx, (rel_posix, content, line_count, raw_size) in enumerate(included, start=1):
-        banner = f"==== FILE {idx:02d}: {rel_posix} (lines={line_count}, bytes={raw_size}) ===="
-        formatted = format_with_line_numbers(content, args.line_numbers)
-        sections.append(f"{banner}\n{formatted}\n")
-
-    header_lines = [
-        "================================================================================",
-        f"AUDIT REVIEW BUNDLE — {display_name} ({slug})",
-        "================================================================================",
-        f"GeneratedAt     : {now_iso}",
-        f"ProjectSlug     : {slug}",
-        f"DisplayName     : {display_name}",
-        f"GitHead         : {head_hash} (branch={branch}, dirty={str(is_dirty).lower()})",
-        f"Mode            : {args.mode}",
-        f"TotalFiles      : {total_files}",
-        f"SkippedOversized: {len(skipped_oversized)} (limit={args.max_file_kb} KB)",
-        f"TotalLines      : {total_lines}",
-        f"SourceBytes     : {total_raw_bytes} ({total_raw_bytes / 1024.0:.2f} KB)",
-        f"LineNumbers     : {str(args.line_numbers).lower()}",
-        "SecretScan      : CLEAN",
-        "================================================================================",
-        "",
-    ]
-
-    full_output = (
-        "\n".join(header_lines)
-        + "\n".join(toc_lines)
-        + "\n\n"
-        + "\n".join(sections)
-    )
-
     out_path.parent.mkdir(parents=True, exist_ok=True)
+
+    if args.max_part_kb is not None:
+        parts = partition_items_by_kb(included, args.max_part_kb, args.line_numbers)
+        total_parts = len(parts)
+        suffix = out_path.suffix or ".txt"
+        for idx, part_items in enumerate(parts, start=1):
+            part_path = out_path.with_name(f"{out_path.stem}_part{idx}{suffix}")
+            part_text, part_files, part_lines = render_bundle_document(
+                display_name=display_name,
+                slug=slug,
+                now_iso=now_iso,
+                head_hash=head_hash,
+                branch=branch,
+                is_dirty=is_dirty,
+                mode=args.mode,
+                group=args.group,
+                max_file_kb=args.max_file_kb,
+                line_numbers=args.line_numbers,
+                items=part_items,
+                skipped_oversized=skipped_oversized,
+                part_index=idx,
+                total_parts=total_parts,
+            )
+            part_path.write_text(part_text, encoding="utf-8", newline="\n")
+            written_kb = part_path.stat().st_size / 1024.0
+            print(
+                f"[OK] Wrote {part_path} | mode={args.mode} | group={args.group} | "
+                f"part={idx}/{total_parts} | files={part_files} | skipped={len(skipped_oversized)} | "
+                f"lines={part_lines} | size={written_kb:.2f} KB | SECRET_SCAN=CLEAN"
+            )
+        return 0
+
+    full_output, total_files, total_lines = render_bundle_document(
+        display_name=display_name,
+        slug=slug,
+        now_iso=now_iso,
+        head_hash=head_hash,
+        branch=branch,
+        is_dirty=is_dirty,
+        mode=args.mode,
+        group=args.group,
+        max_file_kb=args.max_file_kb,
+        line_numbers=args.line_numbers,
+        items=included,
+        skipped_oversized=skipped_oversized,
+    )
     out_path.write_text(full_output, encoding="utf-8", newline="\n")
     written_kb = out_path.stat().st_size / 1024.0
 
     print(
-        f"[OK] Wrote {out_path} | mode={args.mode} | files={total_files} | "
+        f"[OK] Wrote {out_path} | mode={args.mode} | group={args.group} | files={total_files} | "
         f"skipped={len(skipped_oversized)} | lines={total_lines} | "
         f"size={written_kb:.2f} KB | SECRET_SCAN=CLEAN"
     )

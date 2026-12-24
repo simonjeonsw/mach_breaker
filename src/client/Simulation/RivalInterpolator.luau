@@ -1,6 +1,9 @@
 --!strict
--- Smooth 60 FPS CFrame Interpolator for 8 Lane Runners & Parallel Maglev Express
--- Consumes 20Hz 32-byte Rem_RaceSnapshot packets for stutter-free visuals.
+-- Smooth 60 FPS CFrame Interpolator for 8 Lane Runners & Parallel 3-Car Maglev Express
+-- Event-aware:
+--   - slice_01_turbo_sprint: interpolates 8 LaneRunners + 3-car Maglev along +Z from 20Hz snapshot.
+--   - ev01_aero_glider & ev02_tower_breaker: preserves authoritative server-driven 3D positions
+--     (never flattens Y to 3.1 during glider runway/flight, and never drives LaneRunner down Z in Tower Breaker).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -8,13 +11,16 @@ local ActiveProfile = require(ReplicatedStorage.Shared.Profiles.ActiveProfile)
 local GameTypes = require(ReplicatedStorage.Shared.Types.GameTypes)
 
 local LANE_SPACING_STUDS = 6.5
+local TOWER_LANE_SPACING_STUDS = 7.5
 local MAGLEV_X_OFFSET = -34.0
+local MAGLEV_CAR_SPACING_STUDS = 66.0
 
 local RivalInterpolator = {}
 RivalInterpolator.__index = RivalInterpolator
 
 export type RivalInterpolatorInstance = typeof(setmetatable(
 	{} :: {
+		_activeEventId: string,
 		_trackLengthStuds: number,
 		_targetLanePos: { number },
 		_displayLanePos: { number },
@@ -42,6 +48,7 @@ function RivalInterpolator.new(): RivalInterpolatorInstance
 	local overdrive = table.create(GameTypes.MAX_LANES, false)
 
 	return setmetatable({
+		_activeEventId = "slice_01_turbo_sprint",
 		_trackLengthStuds = getTrackLengthStuds(),
 		_targetLanePos = zeros,
 		_displayLanePos = display,
@@ -50,6 +57,10 @@ function RivalInterpolator.new(): RivalInterpolatorInstance
 		_targetMaglevPos = 0,
 		_displayMaglevPos = 0,
 	}, RivalInterpolator)
+end
+
+function RivalInterpolator.SetEventId(self: RivalInterpolatorInstance, eventId: string)
+	self._activeEventId = eventId
 end
 
 function RivalInterpolator.Reset(self: RivalInterpolatorInstance)
@@ -84,25 +95,42 @@ function RivalInterpolator.Step(
 	localLaneIndex: number?,
 	localPredictedPosNorm: number?
 )
+	local alpha = 1 - math.exp(-dt * 18)
+	self._displayMaglevPos += (self._targetMaglevPos - self._displayMaglevPos) * alpha
+
+	-- Multi-Event Sync Fix #1:
+	-- Only overwrite LaneRunner & Maglev CFrames during slice_01_turbo_sprint.
+	-- For ev01_aero_glider and ev02_tower_breaker, let authoritative server-replicated CFrames drive world positions!
+	if self._activeEventId ~= "slice_01_turbo_sprint" then
+		for i = 1, GameTypes.MAX_LANES do
+			self._displayLanePos[i] += (self._targetLanePos[i] - self._displayLanePos[i]) * alpha
+		end
+		return
+	end
+
 	local arena = workspace:FindFirstChild("ActiveArena")
 	if not arena then
 		return
 	end
 
-	local alpha = 1 - math.exp(-dt * 18)
-
-	-- Smooth Maglev Express Bullet Train
-	self._displayMaglevPos += (self._targetMaglevPos - self._displayMaglevPos) * alpha
+	-- Smooth 3-Car Maglev Express Bullet Train
+	local maglevZ = self._displayMaglevPos * self._trackLengthStuds
 	local maglev = arena:FindFirstChild("MaglevExpressHead")
 	if maglev and maglev:IsA("BasePart") then
-		maglev.CFrame = CFrame.new(
-			MAGLEV_X_OFFSET,
-			maglev.Size.Y * 0.5,
-			self._displayMaglevPos * self._trackLengthStuds
-		)
+		maglev.CFrame = CFrame.new(MAGLEV_X_OFFSET, maglev.Size.Y * 0.5, maglevZ)
+	end
+	for carIdx = 1, 2 do
+		local car = arena:FindFirstChild(string.format("MaglevExpressCar_%d", carIdx))
+		if car and car:IsA("BasePart") then
+			car.CFrame = CFrame.new(
+				MAGLEV_X_OFFSET,
+				car.Size.Y * 0.5,
+				maglevZ - carIdx * MAGLEV_CAR_SPACING_STUDS
+			)
+		end
 	end
 
-	-- Smooth all 8 lanes (preferring client-predicted position for local lane)
+	-- Smooth all 8 sprint lanes (preferring client-predicted position for local lane)
 	for i = 1, GameTypes.MAX_LANES do
 		local target = if (localLaneIndex == i and localPredictedPosNorm ~= nil)
 			then localPredictedPosNorm
@@ -122,9 +150,58 @@ function RivalInterpolator.GetLaneWorldPosition(
 	self: RivalInterpolatorInstance,
 	laneIndex: number
 ): Vector3
+	-- For Ev01 Aero Glider & Ev02 Tower Breaker, always read the authoritative server-driven Part position!
+	if self._activeEventId ~= "slice_01_turbo_sprint" then
+		local arena = workspace:FindFirstChild("ActiveArena")
+		if arena then
+			local part = arena:FindFirstChild(string.format("LaneRunner_%d", laneIndex))
+			if part and part:IsA("BasePart") then
+				return part.Position
+			end
+		end
+		local spacing = if self._activeEventId == "ev02_tower_breaker"
+			then TOWER_LANE_SPACING_STUDS
+			else LANE_SPACING_STUDS
+		local lx = (laneIndex - 4.5) * spacing
+		local fallbackY = if self._activeEventId == "ev01_aero_glider" then 31.0 else 3.1
+		return Vector3.new(lx, fallbackY, 0)
+	end
+
 	local lx = (laneIndex - 4.5) * LANE_SPACING_STUDS
 	local z = (self._displayLanePos[laneIndex] or 0) * self._trackLengthStuds
 	return Vector3.new(lx, 3.1, z)
+end
+
+function RivalInterpolator.GetLaneSnapshot(
+	self: RivalInterpolatorInstance,
+	laneIndex: number
+): (number, number, boolean)
+	return self._displayLanePos[laneIndex] or 0,
+		self._laneSpeeds[laneIndex] or 0,
+		self._laneOverdrive[laneIndex] == true
+end
+
+function RivalInterpolator.GetLocalGliderAngleNorm(
+	self: RivalInterpolatorInstance,
+	laneIndex: number,
+	angleMinDeg: number,
+	angleMaxDeg: number
+): number
+	local arena = workspace:FindFirstChild("ActiveArena")
+	if arena then
+		local part = arena:FindFirstChild(string.format("LaneRunner_%d", laneIndex))
+		if part then
+			local attr = part:GetAttribute("LaunchAngleDeg")
+			if type(attr) == "number" then
+				return math.clamp(
+					(attr - angleMinDeg) / math.max(1, angleMaxDeg - angleMinDeg),
+					0,
+					1
+				)
+			end
+		end
+	end
+	return self._displayMaglevPos
 end
 
 function RivalInterpolator.GetMaglevPosNorm(self: RivalInterpolatorInstance): number

@@ -41,7 +41,7 @@
     "targetClientMemoryMbMax": 850
   },
   "governance": {
-    "currentPhase": "Phase_2_Greybox",
+    "currentPhase": "Phase_3D_WhiteBox_Polish",
     "activeStageProfile": "stage_2_roblox_greybox_and_qa",
     "requireBrainAuditBeforePhaseAdvance": true,
     "requireHumanApprovalGates": [

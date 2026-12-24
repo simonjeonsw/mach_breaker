@@ -493,7 +493,7 @@
     "serverAuthoritativeBoundaries": [
       "Match FSM & Phase Timers (LOBBY -> COUNTDOWN -> ACTIVE -> BRAKE_COAST -> JUDGING -> RESULT -> RESET)",
       "AntiMacroDetector Validation (33.33ms min separation + [0.5s, 1.0s] <=16 Hz sliding windows + 12-sample std-dev >=4.0ms entropy guard)",
-      "Track Distance Integration, Finish Time Lock, Qualifying Verdict, 292-byte Ghost Replay Capture, and Leaderboard Persistence",
+      "Track Distance Integration, Finish Time Lock, Qualifying Verdict, 500-byte (25s @ 10Hz) Ghost Replay Capture, and Leaderboard Persistence",
       "Currency Grants & Anti-Cheat Sanity Checks (SanityValidator.luau)"
     ],
     "clientPredictedVisuals": [

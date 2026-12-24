@@ -48,6 +48,7 @@ export type ModeAndRetentionUIInstance = typeof(setmetatable(
 		_eventBar: Frame?,
 		_eventButtons: { [string]: TextButton },
 		_cupLabel: TextLabel?,
+		_queuedBadge: TextLabel?,
 		_dailyToggleBtn: TextButton?,
 		_dailyDrawer: Frame?,
 		_streakLabel: TextLabel?,
@@ -79,6 +80,7 @@ function ModeAndRetentionUI.new(): ModeAndRetentionUIInstance
 		_eventBar = nil :: Frame?,
 		_eventButtons = {} :: { [string]: TextButton },
 		_cupLabel = nil :: TextLabel?,
+		_queuedBadge = nil :: TextLabel?,
 		_dailyToggleBtn = nil :: TextButton?,
 		_dailyDrawer = nil :: Frame?,
 		_streakLabel = nil :: TextLabel?,
@@ -236,12 +238,12 @@ function ModeAndRetentionUI.Init(
 	self._janitor:Add(gui, "Destroy")
 	self._gui = gui
 
-	-- 1. Lobby Mode Switcher Bar (under TopBar)
+	-- 1. Lobby Mode Switcher Bar (cleanly below 66px TopBar)
 	local modeBar = Instance.new("Frame")
 	modeBar.Name = "LobbyModeBar"
 	modeBar.AnchorPoint = Vector2.new(0.5, 0)
-	modeBar.Position = UDim2.new(0.5, 0, 0, 72)
-	modeBar.Size = UDim2.fromOffset(396, 36)
+	modeBar.Position = UDim2.new(0.5, 0, 0, 76)
+	modeBar.Size = UDim2.fromOffset(396, 34)
 	modeBar.BackgroundColor3 = COLOR_DARK
 	modeBar.BackgroundTransparency = 0.2
 	modeBar.Parent = gui
@@ -283,7 +285,7 @@ function ModeAndRetentionUI.Init(
 	local eventBar = Instance.new("Frame")
 	eventBar.Name = "LobbyEventBar"
 	eventBar.AnchorPoint = Vector2.new(0.5, 0)
-	eventBar.Position = UDim2.new(0.5, 0, 0, 112)
+	eventBar.Position = UDim2.new(0.5, 0, 0, 114)
 	eventBar.Size = UDim2.fromOffset(396, 32)
 	eventBar.BackgroundColor3 = COLOR_DARK
 	eventBar.BackgroundTransparency = 0.25
@@ -334,11 +336,31 @@ function ModeAndRetentionUI.Init(
 	cupLabel.Parent = eventBar
 	self._cupLabel = cupLabel
 
-	-- 2. Daily Quests & Streak Toggle Button (Left, below Loadout button)
+	-- Fix #6: Queued Mode / Event Badge ("NEXT HEAT: <mode>")
+	local queuedBadge = Instance.new("TextLabel")
+	queuedBadge.Name = "QueuedNextHeatBadge"
+	queuedBadge.AnchorPoint = Vector2.new(0.5, 0)
+	queuedBadge.Position = UDim2.new(0.5, 0, 0, 150)
+	queuedBadge.Size = UDim2.fromOffset(320, 22)
+	queuedBadge.BackgroundColor3 = COLOR_DARK
+	queuedBadge.BackgroundTransparency = 0.15
+	queuedBadge.Font = Enum.Font.GothamBlack
+	queuedBadge.TextSize = 11
+	queuedBadge.TextColor3 = COLOR_GOLD
+	queuedBadge.Text = ""
+	queuedBadge.Visible = false
+	queuedBadge.Parent = gui
+	local qbCorner = Instance.new("UICorner")
+	qbCorner.CornerRadius = UDim.new(0, 6)
+	qbCorner.Parent = queuedBadge
+	self._queuedBadge = queuedBadge
+
+	-- 2. Daily Quests & Streak Toggle Button (Bottom-Left Safe Area, 100% clear of top-left CoreGui/Chat!)
 	local dailyBtn = Instance.new("TextButton")
 	dailyBtn.Name = "DailyQuestsToggle"
-	dailyBtn.Position = UDim2.fromOffset(12, 56)
-	dailyBtn.Size = UDim2.fromOffset(148, 34)
+	dailyBtn.AnchorPoint = Vector2.new(0, 1)
+	dailyBtn.Position = UDim2.new(0, 14, 1, -18)
+	dailyBtn.Size = UDim2.fromOffset(152, 34)
 	dailyBtn.BackgroundColor3 = COLOR_GOLD
 	dailyBtn.Font = Enum.Font.GothamBlack
 	dailyBtn.TextSize = 12
@@ -488,11 +510,11 @@ function ModeAndRetentionUI.Init(
 		callbacks.onCycleSpectator(1)
 	end))
 
-	-- 4. Server-Wide Broadcast Banner (World Record / Knockout Champion)
+	-- 4. Server-Wide Broadcast Banner (Fix #3: positioned cleanly below LobbyEventBar & QueuedBadge!)
 	local banner = Instance.new("Frame")
 	banner.Name = "ServerBroadcastBanner"
 	banner.AnchorPoint = Vector2.new(0.5, 0)
-	banner.Position = UDim2.new(0.5, 0, 0, 114)
+	banner.Position = UDim2.new(0.5, 0, 0, 178)
 	banner.Size = UDim2.fromOffset(460, 56)
 	banner.BackgroundColor3 = COLOR_DARK
 	banner.BackgroundTransparency = 0.08
@@ -564,6 +586,40 @@ function ModeAndRetentionUI.SetActiveMode(
 		self._selectedEventId = selectedEventId
 	end
 	self:_renderModeButtons()
+end
+
+function ModeAndRetentionUI.SetQueuedSelection(
+	self: ModeAndRetentionUIInstance,
+	queuedModeId: string?,
+	queuedEventId: string?
+)
+	local badge = self._queuedBadge
+	if not badge then
+		return
+	end
+	local labels: { string } = {}
+	if type(queuedModeId) == "string" then
+		for _, m in ipairs(MODE_SPECS) do
+			if m.id == queuedModeId then
+				table.insert(labels, m.label)
+				break
+			end
+		end
+	end
+	if type(queuedEventId) == "string" then
+		for _, e in ipairs(EVENT_SPECS) do
+			if e.id == queuedEventId then
+				table.insert(labels, e.label)
+				break
+			end
+		end
+	end
+	if #labels > 0 then
+		badge.Text = "NEXT HEAT: " .. table.concat(labels, " / ")
+		badge.Visible = true
+	else
+		badge.Visible = false
+	end
 end
 
 function ModeAndRetentionUI.UpdateProfile(self: ModeAndRetentionUIInstance, payload: any)

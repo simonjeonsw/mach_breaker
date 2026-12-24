@@ -1,8 +1,8 @@
 --!strict
--- Server-Authoritative 300-Byte Ghost Replay Recorder & Playback Streamer
--- Samples active player progressNorm at 10 Hz, saves PB ghosts in DataService (SchemaVersion 2),
--- caches Server #1 Ghost (with safe MemoryStoreService bypass in local Studio Mock mode),
--- and streams ghosts to clients in RANKED_TIMETRIAL via Rem_GhostSync.
+-- Server-Authoritative 500-Byte (1000-char hex) Ghost Replay Recorder & Playback Streamer
+-- Samples active player progressNorm at 10 Hz for up to 25s, saves PB ghosts in DataService (SchemaVersion 2),
+-- maintains strict Ranked vs Casual Server #1 separation (Fix #4), seeds synthetic pace ghosts for all 3 events,
+-- and streams Ranked ghosts to clients in RANKED_TIMETRIAL via Rem_GhostSync.
 
 local MemoryStoreService = game:GetService("MemoryStoreService")
 local Players = game:GetService("Players")
@@ -15,7 +15,7 @@ local DataService = require(script.Parent.Parent.Persistence.DataService)
 
 export type ServerBestRecord = {
 	holderName: string,
-	timeSec: number,
+	scoreValue: number,
 	buf: buffer,
 }
 
@@ -28,46 +28,123 @@ export type GhostReplayServiceInstance = typeof(setmetatable(
 		_dataService: DataService.DataServiceInstance?,
 		_sampleAccumSec: number,
 		_activeSamplesByUser: { [number]: { number } },
-		_serverBestByEvent: { [string]: ServerBestRecord },
+		_rankedServerBestByEvent: { [string]: ServerBestRecord },
+		_casualServerBestByEvent: { [string]: ServerBestRecord },
 	},
 	GhostReplayService
 ))
 
-local function buildSyntheticPaceGhost(targetFinishSec: number): buffer
+local function buildSyntheticSprintGhost(targetFinishSec: number): buffer
 	local samples: { number } = table.create(GhostCodec.MAX_SAMPLES)
 	for i = 1, GhostCodec.MAX_SAMPLES do
 		local t = (i - 1) * GhostCodec.SAMPLE_DT_SEC
 		local norm = math.clamp(t / math.max(1, targetFinishSec), 0, 1)
-		-- Smooth ease-in-out acceleration curve approximating a clean 100m sprint
 		local curved = math.clamp(norm * (0.85 + 0.15 * norm), 0, 1)
 		samples[i] = curved
 	end
 	return GhostCodec.Encode(samples)
 end
 
+local function buildSyntheticGliderGhost(
+	targetMeters: number,
+	canyonMaxMeters: number,
+	runwaySec: number,
+	glideSec: number
+): buffer
+	local samples: { number } = table.create(GhostCodec.MAX_SAMPLES)
+	local launchTime = runwaySec * 0.85
+	local targetNorm = math.clamp(targetMeters / math.max(1, canyonMaxMeters), 0, 1)
+	for i = 1, GhostCodec.MAX_SAMPLES do
+		local t = (i - 1) * GhostCodec.SAMPLE_DT_SEC
+		if t <= launchTime then
+			samples[i] = 0.25 * math.clamp(t / math.max(0.5, launchTime), 0, 1)
+		else
+			local gNorm = math.clamp((t - launchTime) / math.max(0.5, glideSec), 0, 1)
+			local horizEase = 1 - (1 - gNorm) * (1 - gNorm)
+			samples[i] = 0.25 + 0.75 * targetNorm * horizEase
+		end
+	end
+	return GhostCodec.Encode(samples)
+end
+
+local function buildSyntheticBreakerGhost(targetFinishSec: number): buffer
+	local samples: { number } = table.create(GhostCodec.MAX_SAMPLES)
+	for i = 1, GhostCodec.MAX_SAMPLES do
+		local t = (i - 1) * GhostCodec.SAMPLE_DT_SEC
+		samples[i] = math.clamp(t / math.max(1, targetFinishSec), 0, 1)
+	end
+	return GhostCodec.Encode(samples)
+end
+
+local function getEventScoreUnit(eventId: string): string
+	for _, ev in ipairs(ActiveProfile.stagesOrEvents) do
+		if ev.id == eventId then
+			return ev.scoreUnit
+		end
+	end
+	return "sec"
+end
+
 function GhostReplayService.new(): GhostReplayServiceInstance
-	local defaultRecordSec = 9.2
+	local sprintRecord = 9.2
+	local gliderRecord = 600.0
+	local gliderCanyonMax = 680.0
+	local gliderRunwaySec = 7.0
+	local gliderGlideSec = 6.5
+	local breakerRecord = 12.0
+
 	for _, ev in ipairs(ActiveProfile.stagesOrEvents) do
 		if ev.id == "slice_01_turbo_sprint" then
-			defaultRecordSec = ev.defaultWorldRecord
-			break
+			sprintRecord = ev.defaultWorldRecord
+		elseif ev.id == "ev01_aero_glider" then
+			gliderRecord = ev.defaultWorldRecord
+			gliderCanyonMax = (ev.parameters.canyonMaxMeters :: number?) or 680.0
+			gliderRunwaySec = (ev.parameters.runwayDurationSec :: number?) or 7.0
+			gliderGlideSec = (ev.parameters.glideDurationSec :: number?) or 6.5
+		elseif ev.id == "ev02_tower_breaker" then
+			breakerRecord = ev.defaultWorldRecord
 		end
 	end
 
-	local initialBest: { [string]: ServerBestRecord } = {
+	local initialRankedBest: { [string]: ServerBestRecord } = {
 		slice_01_turbo_sprint = {
 			holderName = "ApexPace_WR",
-			timeSec = defaultRecordSec,
-			buf = buildSyntheticPaceGhost(defaultRecordSec),
+			scoreValue = sprintRecord,
+			buf = buildSyntheticSprintGhost(sprintRecord),
+		},
+		ev01_aero_glider = {
+			holderName = "ApexPace_WR",
+			scoreValue = gliderRecord,
+			buf = buildSyntheticGliderGhost(
+				gliderRecord,
+				gliderCanyonMax,
+				gliderRunwaySec,
+				gliderGlideSec
+			),
+		},
+		ev02_tower_breaker = {
+			holderName = "ApexPace_WR",
+			scoreValue = breakerRecord,
+			buf = buildSyntheticBreakerGhost(breakerRecord),
 		},
 	}
+
+	local initialCasualBest: { [string]: ServerBestRecord } = {}
+	for k, v in pairs(initialRankedBest) do
+		initialCasualBest[k] = {
+			holderName = v.holderName,
+			scoreValue = v.scoreValue,
+			buf = v.buf,
+		}
+	end
 
 	return setmetatable({
 		_remotes = nil :: Remotes.RemoteHandles?,
 		_dataService = nil :: DataService.DataServiceInstance?,
 		_sampleAccumSec = 0,
 		_activeSamplesByUser = {} :: { [number]: { number } },
-		_serverBestByEvent = initialBest,
+		_rankedServerBestByEvent = initialRankedBest,
+		_casualServerBestByEvent = initialCasualBest,
 	}, GhostReplayService)
 end
 
@@ -115,7 +192,9 @@ function GhostReplayService.FinalizeLaneGhost(
 	scoreValue: number,
 	isPersonalBest: boolean,
 	scoreDirection: string?,
-	isQualified: boolean?
+	isQualified: boolean?,
+	modeId: string?,
+	rankedValid: boolean?
 ): buffer?
 	local samples = self._activeSamplesByUser[userId]
 	if not samples or #samples == 0 then
@@ -143,39 +222,44 @@ function GhostReplayService.FinalizeLaneGhost(
 		)
 	end
 
-	local currentBest = self._serverBestByEvent[eventId]
 	local isHigherBetter = (scoreDirection == "higher_is_better")
-	local beatsServerBest = qualified
+	local isPureRanked = (modeId == "RANKED_TIMETRIAL" and rankedValid == true)
+	local targetTable = if isPureRanked
+		then self._rankedServerBestByEvent
+		else self._casualServerBestByEvent
+	local currentBest = targetTable[eventId]
+	local beatsBest = qualified
 		and (
 			currentBest == nil
-			or (isHigherBetter and scoreValue > currentBest.timeSec)
-			or (not isHigherBetter and scoreValue < currentBest.timeSec)
+			or (isHigherBetter and scoreValue > currentBest.scoreValue)
+			or (not isHigherBetter and scoreValue < currentBest.scoreValue)
 		)
 
-	if beatsServerBest then
-		self._serverBestByEvent[eventId] = {
+	if beatsBest then
+		targetTable[eventId] = {
 			holderName = displayName,
-			timeSec = scoreValue,
+			scoreValue = scoreValue,
 			buf = buf,
 		}
 		print(
 			string.format(
-				"[GhostReplayService] New Server #1 Ghost for %s: %s (%.2f)",
+				"[GhostReplayService] New %s Server #1 Ghost for %s: %s (%.2f)",
+				if isPureRanked then "RANKED" else "CASUAL",
 				eventId,
 				displayName,
 				scoreValue
 			)
 		)
 
-		-- Safe MemoryStoreService publish (cleanly skipped in Local Studio Mock mode)
-		if self._dataService and not self._dataService:IsUsingMock() then
+		-- Safe MemoryStoreService publish ONLY for pure RANKED_TIMETRIAL valid runs
+		if isPureRanked and self._dataService and not self._dataService:IsUsingMock() then
 			task.spawn(function()
 				pcall(function()
 					local map =
-						MemoryStoreService:GetSortedMap("HyperStride_ServerBest_" .. eventId)
+						MemoryStoreService:GetSortedMap("HyperStride_RankedBest_" .. eventId)
 					map:SetAsync("server_best", {
 						holderName = displayName,
-						timeSec = scoreValue,
+						scoreValue = scoreValue,
 						hex = hex,
 					}, 3600)
 				end)
@@ -196,7 +280,9 @@ function GhostReplayService.StreamGhostsForRanked(
 		return
 	end
 
-	local serverBest = self._serverBestByEvent[eventId]
+	local serverBest = self._rankedServerBestByEvent[eventId]
+	local scoreUnit = getEventScoreUnit(eventId)
+
 	for _, player in ipairs(playersList) do
 		local pbBuf: buffer? = nil
 		local pbTimeSec: number? = nil
@@ -213,12 +299,13 @@ function GhostReplayService.StreamGhostsForRanked(
 
 		remotes.GhostSync:FireClient(player, {
 			eventId = eventId,
+			scoreUnit = scoreUnit,
 			enabled = true,
 			pbGhostBuf = pbBuf,
 			pbTimeSec = pbTimeSec,
 			serverBestBuf = if serverBest then serverBest.buf else nil,
 			serverBestHolder = if serverBest then serverBest.holderName else nil,
-			serverBestTimeSec = if serverBest then serverBest.timeSec else nil,
+			serverBestTimeSec = if serverBest then serverBest.scoreValue else nil,
 		})
 	end
 end

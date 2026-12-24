@@ -124,6 +124,6 @@ Extracted from `0x0B69A6`, `0x0BBB80`, `0x008A52`, and `0x0F827A–0x0F88FA`:
 
 ## 6. Clean-Room 3D Model & Animation Contract Cross-References
 Namco NB-2 contains **zero 3D meshes** (`32.0 MB` of 2D sprites/tilemaps/ROZ bitmaps). All Roblox 3D models, R15 retargeting specs (`5.85–6.80 studs`, `r15_auto_scale`, Blender `-Y` forward), and Event Marker animations are specified cleanly in:
-- [03_STYLE_BIBLE_AND_ASSET_CONTRACT.md](file:///c:/antigravity-ide/roblox-game-factory/Mach_Breakers/docs/10_project_blueprints/03_STYLE_BIBLE_AND_ASSET_CONTRACT.md)
-- [06_ASSET_HANDOFF.json](file:///c:/antigravity-ide/roblox-game-factory/Mach_Breakers/docs/10_project_blueprints/06_ASSET_HANDOFF.json)
-- [07_WORLDVIEW_AND_CHARACTER_BIBLE.md](file:///c:/antigravity-ide/roblox-game-factory/Mach_Breakers/docs/10_project_blueprints/07_WORLDVIEW_AND_CHARACTER_BIBLE.md)
+- [03_STYLE_BIBLE_AND_ASSET_CONTRACT.md](03_STYLE_BIBLE_AND_ASSET_CONTRACT.md)
+- [06_ASSET_HANDOFF.json](06_ASSET_HANDOFF.json)
+- [07_WORLDVIEW_AND_CHARACTER_BIBLE.md](07_WORLDVIEW_AND_CHARACTER_BIBLE.md)

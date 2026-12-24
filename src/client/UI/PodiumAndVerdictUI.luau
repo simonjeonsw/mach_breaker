@@ -58,8 +58,8 @@ function PodiumAndVerdictUI.Init(self: PodiumAndVerdictUIInstance, onRetryHeat: 
 	local card = Instance.new("Frame")
 	card.Name = "VerdictCard"
 	card.AnchorPoint = Vector2.new(0.5, 0.5)
-	card.Position = UDim2.new(0.5, 0, 0.5, 0)
-	card.Size = UDim2.fromOffset(440, 300)
+	card.Position = UDim2.new(0.5, 0, 0.57, 0)
+	card.Size = UDim2.fromOffset(476, 286)
 	card.BackgroundColor3 = Color3.fromRGB(18, 24, 38)
 	card.BackgroundTransparency = 0.08
 	card.Parent = gui
@@ -88,11 +88,12 @@ function PodiumAndVerdictUI.Init(self: PodiumAndVerdictUIInstance, onRetryHeat: 
 
 	local nearMiss = Instance.new("TextLabel")
 	nearMiss.Name = "NearMissHint"
-	nearMiss.Position = UDim2.new(0, 16, 0, 56)
-	nearMiss.Size = UDim2.new(1, -32, 0, 26)
+	nearMiss.Position = UDim2.new(0, 16, 0, 54)
+	nearMiss.Size = UDim2.new(1, -32, 0, 30)
 	nearMiss.BackgroundTransparency = 1
 	nearMiss.Font = Enum.Font.GothamBold
-	nearMiss.TextSize = 15
+	nearMiss.TextSize = 13
+	nearMiss.TextWrapped = true
 	nearMiss.TextColor3 = Color3.fromRGB(255, 208, 0)
 	nearMiss.Text = ""
 	nearMiss.Parent = card
@@ -151,7 +152,8 @@ function PodiumAndVerdictUI.ShowVerdicts(
 	verdicts: { GameTypes.LaneVerdict },
 	coinsByLane: { [number]: number },
 	personalBestByLane: { [number]: boolean }?,
-	scoreUnit: string?
+	scoreUnit: string?,
+	medalsByLane: { [number]: number }?
 )
 	if not self._gui then
 		return
@@ -220,11 +222,17 @@ function PodiumAndVerdictUI.ShowVerdicts(
 		end
 
 		local coins = coinsByLane[localVerdict.laneIndex] or 0
+		local medals = if medalsByLane then (medalsByLane[localVerdict.laneIndex] or 0) else 0
 		local isPb = personalBestByLane ~= nil
 			and personalBestByLane[localVerdict.laneIndex] == true
-		self._rewardLabel.Text = if isPb
-			then string.format("+%d Apex Coins Earned  |  NEW PERSONAL BEST!", coins)
-			else string.format("+%d Apex Coins Earned", coins)
+		local parts: { string } = { string.format("+%d Apex Coins Earned", coins) }
+		if medals > 0 then
+			table.insert(parts, string.format("+%d Apex Medals!", medals))
+		end
+		if isPb then
+			table.insert(parts, "NEW PERSONAL BEST!")
+		end
+		self._rewardLabel.Text = table.concat(parts, "  |  ")
 	end
 
 	self._gui.Enabled = true

@@ -219,7 +219,7 @@ function ShopAndLoadoutUI._renderItems(self: ShopAndLoadoutUIInstance)
 			elseif isOwned then
 				btn.Text = "EQUIP"
 				btn.BackgroundColor3 = COLOR_COBALT
-				btn.MouseButton1Click:Connect(function()
+				btn.Activated:Connect(function()
 					if self._onPurchaseAction then
 						self._onPurchaseAction("equip", "archetype", arch.id)
 					end
@@ -230,7 +230,7 @@ function ShopAndLoadoutUI._renderItems(self: ShopAndLoadoutUIInstance)
 					then COLOR_GOLD
 					else COLOR_MUTED
 				btn.TextColor3 = Color3.fromRGB(16, 22, 34)
-				btn.MouseButton1Click:Connect(function()
+				btn.Activated:Connect(function()
 					if self._onPurchaseAction then
 						self._onPurchaseAction("unlock", "archetype", arch.id)
 					end
@@ -314,7 +314,7 @@ function ShopAndLoadoutUI._renderItems(self: ShopAndLoadoutUIInstance)
 			elseif isOwned then
 				btn.Text = "EQUIP"
 				btn.BackgroundColor3 = COLOR_COBALT
-				btn.MouseButton1Click:Connect(function()
+				btn.Activated:Connect(function()
 					if self._onPurchaseAction then
 						self._onPurchaseAction("equip", category, id)
 					end
@@ -325,7 +325,7 @@ function ShopAndLoadoutUI._renderItems(self: ShopAndLoadoutUIInstance)
 					then COLOR_GOLD
 					else COLOR_MUTED
 				btn.TextColor3 = Color3.fromRGB(16, 22, 34)
-				btn.MouseButton1Click:Connect(function()
+				btn.Activated:Connect(function()
 					if self._onPurchaseAction then
 						self._onPurchaseAction("unlock", category, id)
 					end
@@ -380,11 +380,12 @@ function ShopAndLoadoutUI.Init(self: ShopAndLoadoutUIInstance, onPurchaseAction:
 	self._janitor:Add(gui, "Destroy")
 	self._gui = gui
 
-	-- Compact Lobby Toggle Button (Top-Left Safe Area)
+	-- Compact Lobby Toggle Button (Bottom-Left Safe Area, 100% clear of top-left CoreGui/Chat!)
 	local toggleBtn = Instance.new("TextButton")
 	toggleBtn.Name = "ShopToggleButton"
-	toggleBtn.Position = UDim2.fromOffset(12, 12)
-	toggleBtn.Size = UDim2.fromOffset(148, 38)
+	toggleBtn.AnchorPoint = Vector2.new(0, 1)
+	toggleBtn.Position = UDim2.new(0, 14, 1, -60)
+	toggleBtn.Size = UDim2.fromOffset(152, 38)
 	toggleBtn.BackgroundColor3 = COLOR_COBALT
 	toggleBtn.Font = Enum.Font.GothamBlack
 	toggleBtn.TextSize = 13
@@ -504,7 +505,7 @@ function ShopAndLoadoutUI.Init(self: ShopAndLoadoutUIInstance, onPurchaseAction:
 	listLayout.SortOrder = Enum.SortOrder.LayoutOrder
 	listLayout.Parent = scroll
 
-	self._janitor:Add(toggleBtn.MouseButton1Click:Connect(function()
+	self._janitor:Add(toggleBtn.Activated:Connect(function()
 		if not self._lobbyAllowed then
 			return
 		end
@@ -515,12 +516,12 @@ function ShopAndLoadoutUI.Init(self: ShopAndLoadoutUIInstance, onPurchaseAction:
 		end
 	end))
 
-	self._janitor:Add(tabArch.MouseButton1Click:Connect(function()
+	self._janitor:Add(tabArch.Activated:Connect(function()
 		self._activeTab = "archetypes"
 		self:_renderItems()
 	end))
 
-	self._janitor:Add(tabCosm.MouseButton1Click:Connect(function()
+	self._janitor:Add(tabCosm.Activated:Connect(function()
 		self._activeTab = "cosmetics"
 		self:_renderItems()
 	end))

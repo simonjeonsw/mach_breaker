@@ -26,7 +26,7 @@ export type ProfileData = {
 	vfxQuality: string,
 	-- SchemaVersion 2 additions (Phase 3B)
 	racesCompleted: number,
-	pbGhosts: { [string]: string }, -- eventId -> 600-char ASCII hex of 300B GhostCodec buffer
+	pbGhosts: { [string]: string }, -- eventId -> 1000-char ASCII hex of 500B GhostCodec buffer (legacy 600-char / 300B supported)
 	lastLoginUtcDay: number,
 	dailyQuestUtcDay: number,
 	dailyQuests: { [string]: DailyQuestState },

@@ -35,6 +35,7 @@ export type AeroGliderServerInstance = typeof(setmetatable(
 		DisplayName: string,
 		ScoreUnit: string,
 		ScoreDirection: GameTypes.ScoreDirection,
+		DurationSec: number,
 		_janitor: any,
 		_arenaFolder: Folder?,
 		_lanes: { GliderLaneState },
@@ -103,6 +104,7 @@ function AeroGliderServer.new(): AeroGliderServerInstance
 		DisplayName = ev01.displayName,
 		ScoreUnit = ev01.scoreUnit,
 		ScoreDirection = ev01.scoreDirection :: GameTypes.ScoreDirection,
+		DurationSec = ev01.durationSec,
 		_janitor = Janitor.new(),
 		_arenaFolder = nil :: Folder?,
 		_lanes = {} :: { GliderLaneState },
@@ -247,6 +249,8 @@ function AeroGliderServer.Prepare(
 		rig:SetAttribute("LaneIndex", entry.laneIndex)
 		rig:SetAttribute("IsBot", entry.isBot)
 		rig:SetAttribute("DisplayName", entry.displayName)
+		rig:SetAttribute("LaunchAngleDeg", laneCfg.optimalAngleDeg)
+		rig:SetAttribute("GliderPhase", "RUNWAY")
 		rig.Parent = arena
 
 		local wing = Instance.new("Part")
@@ -290,6 +294,13 @@ function AeroGliderServer.OnInputPulse(self: AeroGliderServerInstance, pulse: Ga
 		pulse.effectiveMult
 	)
 	if outcome.launched then
+		if lane.rigPart then
+			lane.rigPart:SetAttribute(
+				"LaunchAngleDeg",
+				lane.glider.lockedAngleDeg or lane.glider.currentAngleDeg
+			)
+			lane.rigPart:SetAttribute("GliderPhase", lane.glider.phase)
+		end
 		print(
 			string.format(
 				"[AeroGlider] Lane %d (%s) LIFTOFF angle=%.1fdeg -> target=%.1fm",
@@ -385,6 +396,11 @@ function AeroGliderServer.Step(
 				yPos = math.max(3.0, yPos)
 			end
 			lane.rigPart.CFrame = CFrame.new(lx, yPos, zPos)
+			lane.rigPart:SetAttribute(
+				"LaunchAngleDeg",
+				lane.glider.lockedAngleDeg or lane.glider.currentAngleDeg
+			)
+			lane.rigPart:SetAttribute("GliderPhase", lane.glider.phase)
 			if lane.wingPart then
 				lane.wingPart.CFrame = CFrame.new(lx, yPos + 3.4, zPos)
 			end
@@ -413,18 +429,18 @@ function AeroGliderServer.GetSnapshot(
 	elapsedSec: number
 ): GameTypes.RaceSnapshot
 	local lanesOut: { GameTypes.LaneSnapshot } = table.create(GameTypes.MAX_LANES)
-	local angleNorm = 0.5
+	-- Fix #7: Global runway oscillating sweep norm in maglevPosNorm (never overwritten by another human);
+	-- per-lane personal locked/live LaunchAngleDeg replicates via LaneRunner_<lane> attribute.
+	local angleSpan = math.max(1, self._baseCfg.angleMaxDeg - self._baseCfg.angleMinDeg)
+	local midDeg = (self._baseCfg.angleMinDeg + self._baseCfg.angleMaxDeg) * 0.5
+	local ampDeg = angleSpan * 0.5
+	local globalAngleDeg = midDeg
+		+ ampDeg * math.sin(elapsedSec * math.pi * 2 * self._baseCfg.angleSweepFreqHz)
+	local angleNorm = math.clamp((globalAngleDeg - self._baseCfg.angleMinDeg) / angleSpan, 0, 1)
+
 	for i = 1, GameTypes.MAX_LANES do
 		local lane = self._lanes[i]
 		if lane then
-			if not lane.roster.isBot then
-				angleNorm = math.clamp(
-					(lane.glider.currentAngleDeg - self._baseCfg.angleMinDeg)
-						/ math.max(1, self._baseCfg.angleMaxDeg - self._baseCfg.angleMinDeg),
-					0,
-					1
-				)
-			end
 			lanesOut[i] = {
 				laneIndex = i,
 				posNorm = math.clamp(lane.glider.progressNorm, 0, 1),

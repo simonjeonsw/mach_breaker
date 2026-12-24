@@ -8,7 +8,7 @@
 ## 1. High-Concept Pitch & Differentiation
 - **One-Sentence Hook**: Outrun a supersonic orbital Maglev Express and shatter impossible superhuman athletic world records in an explosive 8-player Neo-Arcade stadium party game!
 - **Genre & Reference DNA**: Arcade Superhuman Athletics / Party Sports (Clean-room mathematical mechanics abstracted from reference slug `machbrkr` — see `02_REFERENCE_GAME_DNA.json`; 100% original IP, world, characters, and assets).
-- **Unique Roblox Viral Twist**: Expands classic arcade athletics into an **8-lane live Roblox orbital stadium** with AI Bot Backfill, diegetic **Kinetic Core Overdrive (70% sonic-boom cone + dynamic FOV warp)**, dual avatar support (**Apex Roster R15** OR **My Avatar Exosuit Overlay**), ergonomic mobile `L ↔ R` thumb pads, and **292-byte holographic Ghost Replays** on global/server `0.01s` leaderboards.
+- **Unique Roblox Viral Twist**: Expands classic arcade athletics into an **8-lane live Roblox orbital stadium** with AI Bot Backfill, diegetic **Kinetic Core Overdrive (70% sonic-boom cone + dynamic FOV warp)**, dual avatar support (**Apex Roster R15** OR **My Avatar Exosuit Overlay**), ergonomic mobile `L ↔ R` thumb pads, and **500-byte (25s @ 10Hz) holographic Ghost Replays** on global/server `0.01s` leaderboards.
 - **Target Session Length**: `2–5` minutes per heat | **Server Capacity**: `8` players (AI Bot Backfill: `true`).
 
 ---
@@ -35,7 +35,7 @@ Synced 1:1 with `configs/profiles/hyper_stride_v1.json -> archetypeBalanceRules`
     7. **Ironclad** (*Iron Finish*): +7% homestretch boost (last 20%) & +10% timing generosity / -4% mid-track cruise.
 
 ### 2.3 Meta Loop (Day 1 – Day 30 Retention)
-- **Short-Term (10–30 min)**: Unlock all 7 clean-room archetypes using free `Apex Coins`, beat Medium/Hard/Very Hard qualifying tiers (`15.80s → 12.80s → 9.20s WR`), and race your own 292-byte Personal Best Ghost.
+- **Short-Term (10–30 min)**: Unlock all 7 clean-room archetypes using free `Apex Coins`, beat Medium/Hard/Very Hard qualifying tiers (`15.80s → 12.80s → 9.20s WR`), and race your own 500-byte (25s) Personal Best Ghost.
 - **Mid-Term (1–7 days)**: Progress the 20-tier Apex Season Pass (cosmetics only), unlock Kinetic Core colorways, Overdrive sonic-cone skins, and podium victory emotes.
 - **Long-Term (Endgame / Seasonal)**: 5-Day Multi-Event Championship rotation (Phase 6 adds `Ev01–Ev12`), Ranked Time Trial seasonal ladders, and Server Hype events.
 
@@ -54,17 +54,20 @@ Synced 1:1 with `configs/profiles/hyper_stride_v1.json -> archetypeBalanceRules`
   $$\frac{du}{dt} = -\left(1.1276 \cdot (1 - R_{\text{combo}}) \cdot u^2 + 0.01465\right), \qquad R_{\text{combo}} \in [0,\; 0.12]$$
   Valid alternating input ($\Delta t \ge 33.33\text{ ms}$, rate $\le 16\text{ Hz}$, $\sigma(\Delta t) \ge 4.0\text{ ms}$): $u \leftarrow \min(1, u + 0.05275)$; Simultaneous or anti-macro penalty (`0.25×`): $+0.01758$ (or `0.25×` impulse); Single repeat: $+0.00879$.
 - **Track Integration (`100 m` / `357.14 studs`)**:
-  $$\frac{dx_{\text{norm}}}{dt} = 0.13823 \cdot \max(u, 0.25) \cdot M_{\text{lag}}(\text{gap}) \cdot M_{\text{archetype}}$$
+  $$\frac{dx_{\text{norm}}}{dt} = 0.141 \cdot \max(u, 0.25) \cdot M_{\text{lag}}(\text{gap}) \cdot M_{\text{archetype}}$$
 - **Difficulty Scaling Curve**: Monotonically non-increasing 8-level qualifying targets per difficulty tier (e.g., `MEDIUM`: `15.8s → 12.8s`; `HARD`: `15.5s → 11.8s` with Lv8 normalized from original ROM's `12.8s` anomaly to `11.8s`; Default WR `9.20s`).
 
 ---
 
-## 4. Vertical Slice #1 Scope Lock (Phase 2–5 Strict Boundary)
-- **Included in Vertical Slice #1**:
-  - 1 complete playable event: `slice_01_turbo_sprint` (**100m Turbo Sprint vs. Maglev Express**)
-  - 3 launch 3D archetype rigs (`Vanguard`, `Zephyr`, `Colossus`) + Dual Avatar Overlay toggle (all 7 stat/passive configs pre-staged in `hyper_stride_v1.json`)
-  - Full server-authoritative `LOBBY -> COUNTDOWN -> GO_LAUNCH -> ACTIVE (Sprint + Overdrive + Homestretch) -> BRAKE_COAST -> JUDGING -> NEAR_MISS_VERDICT -> SAVE -> RESET` loop
-  - PC + Mobile Dual Thumb Pads (SafeArea + jump suppression) + Console HUD + AI Bot Backfill + 292-byte Ghost Replay + 5-step `AnalyticsService` FTUE Funnel
+## 4. Vertical Slice & Phase 3C/3D Multi-Event MVP Scope
+- **Included in Playable White-Box MVP (`Phase_3D_WhiteBox_Polish`)**:
+  - 3 complete playable `IEventModule` events:
+    1. `slice_01_turbo_sprint` (**100m Turbo Sprint vs. Maglev Express**)
+    2. `ev01_aero_glider` (**Aero Glider Launch** — runway charge + oscillating launch angle + canyon glide)
+    3. `ev02_tower_breaker` (**Tower Breaker** — zero-drag cumulative mash + Power Smash)
+  - 3 launch 3D archetype rigs (`Vanguard`, `Zephyr`, `Colossus`) + all 7 functional Casual Passives (100% normalized `1.00×` in `RANKED_TIMETRIAL`)
+  - Full server-authoritative `LOBBY -> COUNTDOWN -> GO_LAUNCH -> ACTIVE -> BRAKE_COAST -> JUDGING -> RESET` loop + 3-Event Knockout Cup (`8 -> 4 -> 2 -> Champion`)
+  - PC + Mobile Dual Thumb Pads (SafeArea + jump suppression + live Cadence Sweet-Spot Guide) + Console HUD + AI Bot Backfill + 500-byte (25s @ 10Hz) Ghost Replay + 5-step `AnalyticsService` FTUE Funnel
 - **Explicitly Deferred to Phase 6 (Do NOT build early)**:
-  - Secondary events `ev01_aero_glider` through `ev12_exhibition_dash` (modular `IEventModule` plugin architecture ready)
+  - Secondary events `ev03_tunnel_blaster` through `ev12_exhibition_dash` (modular `IEventModule` plugin architecture ready)
   - Clans / Clubs / Trading systems

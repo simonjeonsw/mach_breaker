@@ -9,6 +9,8 @@ local process = require("@lune/process")
 -- selene: allow(incorrect_standard_library_use)
 local ActiveProfile = require("../../src/shared/Profiles/ActiveProfile")
 -- selene: allow(incorrect_standard_library_use)
+local ArchetypePassives = require("../../src/shared/MathCore/ArchetypePassives")
+-- selene: allow(incorrect_standard_library_use)
 local GameTypes = require("../../src/shared/Types/GameTypes")
 -- selene: allow(incorrect_standard_library_use)
 local NetworkSchema = require("../../src/shared/Types/NetworkSchema")
@@ -1294,6 +1296,267 @@ table.insert(tests, {
 			t45,
 			tBot
 		)
+	end,
+})
+
+-- Test 13: White-Box Audit Remediation (All 7 Casual Passives, Ev01 Overdrive >= 0.70, ACTION_CENTER Anti-Macro Exemption)
+table.insert(tests, {
+	name = "Test_13_All_7_Passives_Ev01OD_CenterExempt",
+	fn = function()
+		local baseRenda = buildEv00RendaConfig()
+		local baseSprint = buildEv00SprintConfig(true)
+		local baseCombo: RhythmCombo.RhythmComboConfig = {
+			maxDragReliefPct = ActiveProfile.controlsAndFeel.rhythmComboDragReliefMaxPct,
+		}
+
+		local origQuadDrag = baseRenda.quadDragRatePerSec
+		local origOverdrive = baseSprint.overdriveTriggerNorm
+		local origMaxRelief = baseCombo.maxDragReliefPct
+
+		-- 1. Verify ALL 7 Casual Passives apply distinct, accurate modifiers & Ranked normalizes 1.00x
+		local bVanguard = ArchetypePassives.BuildLaneBundle(
+			"archetype_allrounder",
+			false,
+			baseRenda,
+			baseSprint,
+			baseCombo
+		)
+		assert(bVanguard.comboCfg.comboBuildMult == 1.2, "Vanguard must set comboBuildMult=1.2")
+
+		local bZephyr = ArchetypePassives.BuildLaneBundle(
+			"archetype_agile_sprinter",
+			false,
+			baseRenda,
+			baseSprint,
+			baseCombo
+		)
+		assert(
+			bZephyr.runtime.initialLaunchNorm > baseSprint.launchBurstNorm,
+			"Zephyr must boost initial launch burst"
+		)
+		local zRenda = RendaPhysics.NewState(0.92)
+		zRenda.timeSinceLastPressSec = 0.20 -- cadence dropped above 85% speed
+		ArchetypePassives.PrepareStepModifiers(
+			bZephyr.runtime,
+			zRenda,
+			0.5,
+			1 / 60,
+			bZephyr.rendaCfg,
+			bZephyr.sprintCfg
+		)
+		assert(
+			bZephyr.rendaCfg.quadDragRatePerSec > origQuadDrag * 1.05,
+			"Zephyr must apply +6% high-speed quad drag penalty on cadence drop"
+		)
+
+		local bPulse = ArchetypePassives.BuildLaneBundle(
+			"archetype_power_hybrid",
+			false,
+			baseRenda,
+			baseSprint,
+			baseCombo
+		)
+		assert(
+			bPulse.runtime.initialLaunchNorm < baseSprint.launchBurstNorm,
+			"Pulse must apply -3% initial launch penalty"
+		)
+		ArchetypePassives.OnOverdriveTriggered(bPulse.runtime)
+		local pRenda = RendaPhysics.NewState(0.8)
+		ArchetypePassives.PrepareStepModifiers(
+			bPulse.runtime,
+			pRenda,
+			0.72,
+			1 / 60,
+			bPulse.rendaCfg,
+			bPulse.sprintCfg
+		)
+		assert(
+			(bPulse.sprintCfg.archetypeSpeedMult or 1.0)
+				> bPulse.runtime.baseArchetypeSpeedMult * 1.09,
+			"Pulse must apply +10% Overdrive surge speed boost for 2.0s"
+		)
+
+		local bAero = ArchetypePassives.BuildLaneBundle(
+			"archetype_precision_dash",
+			false,
+			baseRenda,
+			baseSprint,
+			baseCombo
+		)
+		assert(
+			bAero.comboCfg.dragReliefEfficiencyMult == 1.15
+				and bAero.comboCfg.hardResetOnMistime == true,
+			"Aero must set dragReliefEfficiencyMult=1.15 and hardResetOnMistime=true"
+		)
+		local aeroCombo = RhythmCombo.NewState()
+		for _ = 1, 8 do
+			RhythmCombo.RecordPulse(aeroCombo, true, true, bAero.comboCfg)
+		end
+		local aeroRelief = RhythmCombo.GetDragReliefFraction(aeroCombo, bAero.comboCfg)
+		local stdCombo = RhythmCombo.NewState()
+		for _ = 1, 8 do
+			RhythmCombo.RecordPulse(stdCombo, true, true, baseCombo)
+		end
+		local stdRelief = RhythmCombo.GetDragReliefFraction(stdCombo, baseCombo)
+		assert(
+			aeroRelief > stdRelief * 1.10,
+			"Aero must receive +15% drag relief efficiency at >= 8 stacks"
+		)
+		RhythmCombo.RecordPulse(aeroCombo, false, true, bAero.comboCfg)
+		assert(aeroCombo.stacks == 0, "Aero mistime must hard-reset combo stacks to 0")
+
+		local bColossus = ArchetypePassives.BuildLaneBundle(
+			"archetype_heavy_titan",
+			false,
+			baseRenda,
+			baseSprint,
+			baseCombo
+		)
+		assert(
+			bColossus.rendaCfg.quadDragRatePerSec < origQuadDrag * 0.87,
+			"Colossus must reduce quad drag by 14%"
+		)
+		local earlyMult = ArchetypePassives.ComputePulseMultiplier(bColossus.runtime, 0.25, 1.0)
+		local lateMult = ArchetypePassives.ComputePulseMultiplier(bColossus.runtime, 0.55, 1.0)
+		assert(
+			earlyMult < 0.93 and math.abs(lateMult - 1.0) < 1e-6,
+			"Colossus must apply -8% impulse penalty during 0-40% track only"
+		)
+
+		local bFlash = ArchetypePassives.BuildLaneBundle(
+			"archetype_ultra_speed",
+			false,
+			baseRenda,
+			baseSprint,
+			baseCombo
+		)
+		assert(
+			math.abs(bFlash.sprintCfg.overdriveTriggerNorm - 0.65) < 1e-4
+				and bFlash.rendaCfg.quadDragRatePerSec > origQuadDrag * 1.11,
+			"Flashpoint must trigger Overdrive at 0.65 and incur +12% quad drag"
+		)
+
+		local bIronclad = ArchetypePassives.BuildLaneBundle(
+			"archetype_martial_power",
+			false,
+			baseRenda,
+			baseSprint,
+			baseCombo
+		)
+		local iRenda = RendaPhysics.NewState(0.8)
+		ArchetypePassives.PrepareStepModifiers(
+			bIronclad.runtime,
+			iRenda,
+			0.50,
+			1 / 60,
+			bIronclad.rendaCfg,
+			bIronclad.sprintCfg
+		)
+		local midSpeed = bIronclad.sprintCfg.archetypeSpeedMult or 1.0
+		ArchetypePassives.PrepareStepModifiers(
+			bIronclad.runtime,
+			iRenda,
+			0.85,
+			1 / 60,
+			bIronclad.rendaCfg,
+			bIronclad.sprintCfg
+		)
+		local homeSpeed = bIronclad.sprintCfg.archetypeSpeedMult or 1.0
+		assert(
+			midSpeed < bIronclad.runtime.baseArchetypeSpeedMult * 0.97
+				and homeSpeed > bIronclad.runtime.baseArchetypeSpeedMult * 1.06,
+			"Ironclad must apply -4% mid-track penalty and +7% homestretch boost"
+		)
+
+		-- Verify shared base configs were NEVER mutated and Ranked normalizes all to 1.00x
+		assert(
+			baseRenda.quadDragRatePerSec == origQuadDrag
+				and baseSprint.overdriveTriggerNorm == origOverdrive
+				and baseCombo.maxDragReliefPct == origMaxRelief,
+			"Shared base configs must NEVER be mutated"
+		)
+		local bRanked = ArchetypePassives.BuildLaneBundle(
+			"archetype_ultra_speed",
+			true,
+			baseRenda,
+			baseSprint,
+			baseCombo
+		)
+		assert(
+			bRanked.sprintCfg.archetypeSpeedMult == 1.0
+				and bRanked.sprintCfg.lagAssistEnabled == false
+				and bRanked.comboCfg.maxDragReliefPct == 0,
+			"RANKED_TIMETRIAL must normalize all archetypes to 1.00x with lag-assist & relief OFF"
+		)
+
+		-- 2. Verify Ev01 AeroGlider Overdrive triggers >= 0.70 (NOT at 0.45..0.69)
+		local ev01Spec: ActiveProfile.EventStageSpec? = nil
+		for _, ev in ipairs(ActiveProfile.stagesOrEvents) do
+			if ev.id == "ev01_aero_glider" then
+				ev01Spec = ev
+				break
+			end
+		end
+		assert(ev01Spec ~= nil, "ev01_aero_glider missing")
+		local ep = (ev01Spec :: ActiveProfile.EventStageSpec).parameters
+		local gCfg: AeroGliderKinematics.AeroGliderConfig = {
+			runwayDurationSec = ep.runwayDurationSec :: number,
+			canyonMaxMeters = ep.canyonMaxMeters :: number,
+			quadDragRatePerSec = ep.quadDragRatePerSec :: number,
+			linearDragPerSec = ep.linearDragPerSec :: number,
+			impulseAlternating = ep.impulseAlternating :: number,
+			impulseSimultaneous = ep.impulseSimultaneous :: number,
+			impulseSingle = ep.impulseSingle :: number,
+			minAlternatingSeparationMs = ActiveProfile.controlsAndFeel.minAlternatingSeparationMs,
+			parabolicCurveK = ep.parabolicCurveK :: number,
+			angleMinDeg = ep.angleMinDeg :: number,
+			angleMaxDeg = ep.angleMaxDeg :: number,
+			optimalAngleDeg = ep.optimalAngleDeg :: number,
+			optimalToleranceDeg = ep.optimalToleranceDeg :: number,
+			playerHitboxGenerosityPct = ActiveProfile.controlsAndFeel.playerHitboxGenerosityPct,
+			angleSweepFreqHz = ep.angleSweepFreqHz :: number,
+			baseGlideMeters = ep.baseGlideMeters :: number,
+			glideSpanMeters = ep.glideSpanMeters :: number,
+			referenceCurvePeak = ep.referenceCurvePeak :: number,
+			glideDurationSec = ep.glideDurationSec :: number,
+			casualLiftMult = 1.0,
+		}
+		local gState = AeroGliderKinematics.NewState()
+		gState.renda.speedNorm = 0.65
+		local evMid = AeroGliderKinematics.Step(gState, 1 / 60, gCfg, 0)
+		assert(
+			not evMid.triggeredOverdrive and not gState.triggeredOverdrive,
+			"Ev01 Overdrive must NOT trigger below 0.70 speedNorm"
+		)
+		gState.renda.speedNorm = 0.78
+		local evHigh = AeroGliderKinematics.Step(gState, 1 / 60, gCfg, 0)
+		assert(
+			evHigh.triggeredOverdrive and gState.triggeredOverdrive,
+			"Ev01 Overdrive MUST trigger at >= 0.70 speedNorm"
+		)
+
+		-- 3. Verify ACTION_CENTER (Space) does NOT pollute AntiMacroDetector rate window or entropy
+		local det = AntiMacroDetector.new(buildAntiMacroConfig())
+		local tNow = 1.0
+		-- Send 15 clean L/R pulses with human jitter in 1.0s (right under 16/s cap) + 5 ACTION_CENTER presses
+		for i = 1, 15 do
+			local jitter = if i % 2 == 0 then 0.006 else -0.005
+			tNow += (1.0 / 15.0) + jitter
+			local vLr = det:EvaluatePulse(42, tNow, GameTypes.ACTION_LEFT)
+			assert(
+				not vLr.isFlagged and vLr.effectiveMult == 1.0,
+				string.format("Clean 15Hz L/R pulse %d should not be flagged", i)
+			)
+			if i % 3 == 0 then
+				local vCenter = det:EvaluatePulse(42, tNow + 0.002, GameTypes.ACTION_CENTER)
+				assert(
+					not vCenter.isFlagged and vCenter.effectiveMult == 1.0 and vCenter.rankedValid,
+					"ACTION_CENTER must NEVER trigger or pollute AntiMacroDetector!"
+				)
+			end
+		end
+
+		return "7/7 Passives=DISTINCT | Ranked=1.00x | Ev01_OD>=0.70 | ACTION_CENTER_Exempt=PASS"
 	end,
 })
 

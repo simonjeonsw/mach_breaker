@@ -106,6 +106,11 @@ function EconomyService.GrantCurrencyByUserId(
 		history = fresh
 	end
 
+	-- Fix #8: Prune currency history entries older than 60s before validation/insertion
+	while #history > 0 and (nowSec - history[1].timestampSec) > 60 do
+		table.remove(history, 1)
+	end
+
 	local currentBalance = if currencyId == "soft_coin" then profile.coins else profile.medals
 	local check = self._sanity:ValidateCurrencyGrant(
 		sourceId,

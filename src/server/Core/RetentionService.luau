@@ -96,7 +96,9 @@ end
 function RetentionService.OnHeatFinished(
 	self: RetentionServiceInstance,
 	userId: number,
-	finishTimeSec: number
+	scoreValue: number,
+	eventId: string?,
+	scoreUnit: string?
 )
 	local dataService = self._dataService
 	if not dataService then
@@ -108,7 +110,10 @@ function RetentionService.OnHeatFinished(
 	end
 	local utcDay = self:_currentUtcDay()
 	DailyRetention.IncrementQuestProgress(prof, "finish_heats_3", 1, utcDay)
-	if finishTimeSec < 13.0 then
+	-- Fix #8: Guard beat_13s_once strictly to slice_01_turbo_sprint (seconds) so Ev01/Ev02 never cross-credit it
+	local isTurboSprint = (eventId == "slice_01_turbo_sprint")
+		and (scoreUnit == nil or scoreUnit == "sec")
+	if isTurboSprint and scoreValue < 13.0 then
 		DailyRetention.IncrementQuestProgress(prof, "beat_13s_once", 1, utcDay)
 	end
 	local player = Players:GetPlayerByUserId(userId)

@@ -118,6 +118,9 @@ function CameraDirector.Step(
 	if not camera then
 		return
 	end
+	if camera.CameraType ~= Enum.CameraType.Scriptable then
+		camera.CameraType = Enum.CameraType.Scriptable
+	end
 
 	-- Dynamic FOV expansion coupled to normalized speed u and Overdrive state
 	local allowedSpan =
@@ -132,14 +135,20 @@ function CameraDirector.Step(
 	local camOffset: Vector3
 	local lookAhead: Vector3
 	if self._eventId == "ev01_aero_glider" then
-		camOffset = Vector3.new(16, 12, -24)
-		lookAhead = runnerWorldPos + Vector3.new(0, -2, 32)
+		camOffset = Vector3.new(14, 9, -22)
+		lookAhead = runnerWorldPos + Vector3.new(0, -1, 14)
 	elseif self._eventId == "ev02_tower_breaker" then
 		camOffset = Vector3.new(10, 6.5, -15)
 		lookAhead = runnerWorldPos + Vector3.new(0, 10, 6)
 	else
-		camOffset = Vector3.new(12, 8.5, -16)
-		lookAhead = runnerWorldPos + Vector3.new(-3.5, 1.5, 18)
+		-- Deliverable 10: Forward-diagonal Hyperloop chase framing keeping player runner,
+		-- overhead speed arches, AND parallel 3-car Maglev Express rail dramatically in view!
+		camOffset = Vector3.new(15, 9.5, -19)
+		lookAhead = Vector3.new(
+			runnerWorldPos.X * 0.55 - 8.5,
+			runnerWorldPos.Y + 2.2,
+			runnerWorldPos.Z + 28
+		)
 	end
 	local targetCf = CFrame.lookAt(runnerWorldPos + camOffset, lookAhead)
 	camera.CFrame = camera.CFrame:Lerp(targetCf, 1 - math.exp(-dt * 12))

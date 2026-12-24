@@ -10,6 +10,7 @@ export type IEventModule = {
 	DisplayName: string,
 	ScoreUnit: string,
 	ScoreDirection: GameTypes.ScoreDirection,
+	DurationSec: number,
 	SetTelemetryCallbacks: (
 		self: any,
 		onHumanOverdrive: ((userId: number) -> ())?,

@@ -1,18 +1,27 @@
 --!strict
 -- SafeArea HUD Controller (`CoreUISafeInsets`)
--- Renders 0.01s race timer, Kinetic Core speed gauge, Rhythm Combo badge, 100m + Maglev progress bar,
--- 4-level VFX Quality toggle pill, and Mobile 136x136pt Left/Right Thumb Pads with cadence glow.
+-- Fix #3: TopBar constrained safely clear of top-left CoreGui/Chat region; zero hardcoded event constants.
+-- Deliverable 9: Unmistakable Visual Rhythm/Cadence Guide for BOTH PC keyboard & mobile touch:
+--   - OnPadPulse() illuminates the NEXT target pad in bright Solar Gold (#FFD000)
+--   - Live Cadence Sweet-Spot Meter (0-9 Hz Cobalt | 10-15.5 Hz Gold OPTIMAL! | >16 Hz Red OVERHEAT/CAP)
+--   - "ALTERNATE STREAK xN (KEEP <0.35s)" label
+--   - ProgressTrack with clear YOU, MAGLEV, and 70% OD tick labels.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Janitor = require(ReplicatedStorage.Packages.Janitor)
+local ActiveProfile = require(ReplicatedStorage.Shared.Profiles.ActiveProfile)
 local GameTypes = require(ReplicatedStorage.Shared.Types.GameTypes)
 
 local COLOR_COBALT = Color3.fromRGB(0, 102, 255)
 local COLOR_GOLD = Color3.fromRGB(255, 208, 0)
 local COLOR_CRIMSON = Color3.fromRGB(255, 46, 76)
+local COLOR_GREEN = Color3.fromRGB(0, 230, 118)
 local COLOR_DARK_BG = Color3.fromRGB(16, 22, 34)
+local COLOR_WHITE = Color3.fromRGB(255, 255, 255)
+
+local MAX_CADENCE_HZ = 18.0
 
 local HudController = {}
 HudController.__index = HudController
@@ -24,37 +33,99 @@ export type HudControllerInstance = typeof(setmetatable(
 		_timerLabel: TextLabel?,
 		_phaseLabel: TextLabel?,
 		_comboLabel: TextLabel?,
+		_cadenceBg: Frame?,
+		_cadenceNeedle: Frame?,
+		_cadenceLabel: TextLabel?,
 		_gaugeFill: Frame?,
 		_playerDot: Frame?,
 		_maglevDot: Frame?,
+		_maglevTag: TextLabel?,
+		_overdriveTick: Frame?,
 		_vfxButton: TextButton?,
 		_leftPad: TextButton?,
 		_rightPad: TextButton?,
 		_centerPad: TextButton?,
 		_leftStroke: UIStroke?,
 		_rightStroke: UIStroke?,
+		_centerStroke: UIStroke?,
 		_activeEventId: string,
+		_ev00OverdriveNorm: number,
+		_ev01AngleMin: number,
+		_ev01AngleMax: number,
+		_ev01AngleOptimal: number,
+		_ev01AngleTol: number,
+		_ev02TotalSlabs: number,
+		_tapTimestamps: { number },
+		_displayHz: number,
+		_mistimeFlashUntil: number,
+		_leftFlashUntil: number,
+		_rightFlashUntil: number,
+		_centerFlashUntil: number,
+		_expectedNextMask: number,
 	},
 	HudController
 ))
 
+local function readProfileEventParams(): (number, number, number, number, number, number)
+	local odNorm = 0.6953
+	local angleMin = 15.0
+	local angleMax = 65.0
+	local angleOpt = 42.0
+	local angleTol = 8.5
+	local totalSlabs = 24
+
+	for _, ev in ipairs(ActiveProfile.stagesOrEvents) do
+		if ev.id == "slice_01_turbo_sprint" then
+			odNorm = (ev.parameters.overdriveTriggerNorm :: number?) or odNorm
+		elseif ev.id == "ev01_aero_glider" then
+			angleMin = (ev.parameters.angleMinDeg :: number?) or angleMin
+			angleMax = (ev.parameters.angleMaxDeg :: number?) or angleMax
+			angleOpt = (ev.parameters.optimalAngleDeg :: number?) or angleOpt
+			angleTol = (ev.parameters.optimalToleranceDeg :: number?) or angleTol
+		elseif ev.id == "ev02_tower_breaker" then
+			totalSlabs = (ev.parameters.totalSlabs :: number?) or totalSlabs
+		end
+	end
+	return odNorm, angleMin, angleMax, angleOpt, angleTol, totalSlabs
+end
+
 function HudController.new(): HudControllerInstance
+	local odNorm, angleMin, angleMax, angleOpt, angleTol, totalSlabs = readProfileEventParams()
 	return setmetatable({
 		_janitor = Janitor.new(),
 		_gui = nil :: ScreenGui?,
 		_timerLabel = nil :: TextLabel?,
 		_phaseLabel = nil :: TextLabel?,
 		_comboLabel = nil :: TextLabel?,
+		_cadenceBg = nil :: Frame?,
+		_cadenceNeedle = nil :: Frame?,
+		_cadenceLabel = nil :: TextLabel?,
 		_gaugeFill = nil :: Frame?,
 		_playerDot = nil :: Frame?,
 		_maglevDot = nil :: Frame?,
+		_maglevTag = nil :: TextLabel?,
+		_overdriveTick = nil :: Frame?,
 		_vfxButton = nil :: TextButton?,
 		_leftPad = nil :: TextButton?,
 		_rightPad = nil :: TextButton?,
 		_centerPad = nil :: TextButton?,
 		_leftStroke = nil :: UIStroke?,
 		_rightStroke = nil :: UIStroke?,
+		_centerStroke = nil :: UIStroke?,
 		_activeEventId = "slice_01_turbo_sprint",
+		_ev00OverdriveNorm = odNorm,
+		_ev01AngleMin = angleMin,
+		_ev01AngleMax = angleMax,
+		_ev01AngleOptimal = angleOpt,
+		_ev01AngleTol = angleTol,
+		_ev02TotalSlabs = totalSlabs,
+		_tapTimestamps = {} :: { number },
+		_displayHz = 0,
+		_mistimeFlashUntil = 0,
+		_leftFlashUntil = 0,
+		_rightFlashUntil = 0,
+		_centerFlashUntil = 0,
+		_expectedNextMask = GameTypes.ACTION_LEFT,
 	}, HudController)
 end
 
@@ -73,9 +144,9 @@ local function makeThumbPad(
 	btn.BackgroundColor3 = COLOR_DARK_BG
 	btn.BackgroundTransparency = 0.2
 	btn.Text = text
-	btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	btn.TextColor3 = COLOR_WHITE
 	btn.Font = Enum.Font.GothamBlack
-	btn.TextSize = 26
+	btn.TextSize = 24
 	btn.AutoButtonColor = true
 	btn.Parent = parent
 
@@ -84,6 +155,7 @@ local function makeThumbPad(
 	corner.Parent = btn
 
 	local stroke = Instance.new("UIStroke")
+	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	stroke.Thickness = 4
 	stroke.Color = COLOR_COBALT
 	stroke.Parent = btn
@@ -110,19 +182,26 @@ function HudController.Init(
 	gui.ResetOnSpawn = false
 	gui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
 	gui.IgnoreGuiInset = false
+	gui.DisplayOrder = 10
 	gui.Parent = playerGui
 	self._janitor:Add(gui, "Destroy")
 	self._gui = gui
 
-	-- Top Status Bar
+	-- Top Status Bar (constrained cleanly to center so Timer NEVER overlaps top-left CoreGui/Chat!)
 	local topBar = Instance.new("Frame")
 	topBar.Name = "TopBar"
 	topBar.AnchorPoint = Vector2.new(0.5, 0)
-	topBar.Position = UDim2.new(0.5, 0, 0, 8)
-	topBar.Size = UDim2.new(0.68, 0, 0, 56)
+	topBar.Position = UDim2.new(0.5, 0, 0, 6)
+	topBar.Size = UDim2.new(0.46, 0, 0, 66)
 	topBar.BackgroundColor3 = COLOR_DARK_BG
-	topBar.BackgroundTransparency = 0.25
+	topBar.BackgroundTransparency = 0.22
 	topBar.Parent = gui
+
+	local topConstraint = Instance.new("UISizeConstraint")
+	topConstraint.MinSize = Vector2.new(380, 66)
+	topConstraint.MaxSize = Vector2.new(540, 66)
+	topConstraint.Parent = topBar
+
 	local topCorner = Instance.new("UICorner")
 	topCorner.CornerRadius = UDim.new(0, 12)
 	topCorner.Parent = topBar
@@ -130,10 +209,10 @@ function HudController.Init(
 	local timerLabel = Instance.new("TextLabel")
 	timerLabel.Name = "TimerLabel"
 	timerLabel.Position = UDim2.new(0, 14, 0, 4)
-	timerLabel.Size = UDim2.new(0.32, 0, 0, 28)
+	timerLabel.Size = UDim2.new(0.30, 0, 0, 26)
 	timerLabel.BackgroundTransparency = 1
 	timerLabel.Font = Enum.Font.RobotoMono
-	timerLabel.TextSize = 24
+	timerLabel.TextSize = 22
 	timerLabel.TextColor3 = COLOR_GOLD
 	timerLabel.TextXAlignment = Enum.TextXAlignment.Left
 	timerLabel.Text = "00.00s"
@@ -144,11 +223,12 @@ function HudController.Init(
 	phaseLabel.Name = "PhaseLabel"
 	phaseLabel.AnchorPoint = Vector2.new(0.5, 0)
 	phaseLabel.Position = UDim2.new(0.5, 0, 0, 4)
-	phaseLabel.Size = UDim2.new(0.4, 0, 0, 28)
+	phaseLabel.Size = UDim2.new(0.44, 0, 0, 26)
 	phaseLabel.BackgroundTransparency = 1
 	phaseLabel.Font = Enum.Font.GothamBlack
-	phaseLabel.TextSize = 20
-	phaseLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+	phaseLabel.TextSize = 15
+	phaseLabel.TextTruncate = Enum.TextTruncate.AtEnd
+	phaseLabel.TextColor3 = COLOR_WHITE
 	phaseLabel.Text = "LOBBY"
 	phaseLabel.Parent = topBar
 	self._phaseLabel = phaseLabel
@@ -157,12 +237,12 @@ function HudController.Init(
 	local vfxBtn = Instance.new("TextButton")
 	vfxBtn.Name = "VfxQualityPill"
 	vfxBtn.AnchorPoint = Vector2.new(1, 0)
-	vfxBtn.Position = UDim2.new(1, -10, 0, 6)
-	vfxBtn.Size = UDim2.fromOffset(96, 26)
+	vfxBtn.Position = UDim2.new(1, -10, 0, 5)
+	vfxBtn.Size = UDim2.fromOffset(92, 24)
 	vfxBtn.BackgroundColor3 = COLOR_COBALT
 	vfxBtn.Font = Enum.Font.GothamBold
-	vfxBtn.TextSize = 13
-	vfxBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	vfxBtn.TextSize = 12
+	vfxBtn.TextColor3 = COLOR_WHITE
 	vfxBtn.Text = "VFX: High"
 	vfxBtn.Parent = topBar
 	local vfxCorner = Instance.new("UICorner")
@@ -175,44 +255,100 @@ function HudController.Init(
 		vfxBtn.Text = "VFX: " .. nextQuality
 	end))
 
-	-- 100m Mini Progress Bar + Maglev Marker
+	-- Upgraded 100m Mini Progress Bar + YOU / MAGLEV / 70% Overdrive Tick Labels
 	local progBg = Instance.new("Frame")
 	progBg.Name = "ProgressTrack"
 	progBg.AnchorPoint = Vector2.new(0.5, 1)
-	progBg.Position = UDim2.new(0.5, 0, 1, -8)
-	progBg.Size = UDim2.new(0.92, 0, 0, 8)
+	progBg.Position = UDim2.new(0.5, 0, 1, -14)
+	progBg.Size = UDim2.new(0.90, 0, 0, 8)
 	progBg.BackgroundColor3 = Color3.fromRGB(50, 60, 80)
 	progBg.Parent = topBar
 	local progCorner = Instance.new("UICorner")
 	progCorner.CornerRadius = UDim.new(1, 0)
 	progCorner.Parent = progBg
 
+	-- 70% Overdrive tick marker
+	local odTick = Instance.new("Frame")
+	odTick.Name = "OverdriveTick"
+	odTick.AnchorPoint = Vector2.new(0.5, 0.5)
+	odTick.Position = UDim2.new(self._ev00OverdriveNorm, 0, 0.5, 0)
+	odTick.Size = UDim2.fromOffset(3, 14)
+	odTick.BackgroundColor3 = COLOR_GOLD
+	odTick.BorderSizePixel = 0
+	odTick.Parent = progBg
+	self._overdriveTick = odTick
+
+	local odLbl = Instance.new("TextLabel")
+	odLbl.Name = "OverdriveTickLabel"
+	odLbl.AnchorPoint = Vector2.new(0.5, 0)
+	odLbl.Position = UDim2.new(0.5, 0, 1, 1)
+	odLbl.Size = UDim2.fromOffset(48, 12)
+	odLbl.BackgroundTransparency = 1
+	odLbl.Font = Enum.Font.GothamBlack
+	odLbl.TextSize = 9
+	odLbl.TextColor3 = COLOR_GOLD
+	odLbl.Text = "70% OD"
+	odLbl.Parent = odTick
+
 	local maglevDot = Instance.new("Frame")
 	maglevDot.Name = "MaglevMarker"
 	maglevDot.AnchorPoint = Vector2.new(0.5, 0.5)
 	maglevDot.Position = UDim2.new(0, 0, 0.5, 0)
-	maglevDot.Size = UDim2.fromOffset(12, 12)
-	maglevDot.BackgroundColor3 = Color3.fromRGB(235, 240, 248)
+	maglevDot.Size = UDim2.fromOffset(10, 10)
+	maglevDot.BackgroundColor3 = Color3.fromRGB(0, 212, 255)
 	maglevDot.Parent = progBg
+	local mCorner = Instance.new("UICorner")
+	mCorner.CornerRadius = UDim.new(1, 0)
+	mCorner.Parent = maglevDot
 	self._maglevDot = maglevDot
+
+	local maglevTag = Instance.new("TextLabel")
+	maglevTag.Name = "MaglevTag"
+	maglevTag.AnchorPoint = Vector2.new(0.5, 0)
+	maglevTag.Position = UDim2.new(0.5, 0, 1, 1)
+	maglevTag.Size = UDim2.fromOffset(46, 11)
+	maglevTag.BackgroundTransparency = 1
+	maglevTag.Font = Enum.Font.GothamBold
+	maglevTag.TextSize = 9
+	maglevTag.TextColor3 = Color3.fromRGB(0, 212, 255)
+	maglevTag.Text = "MAGLEV"
+	maglevTag.Parent = maglevDot
+	self._maglevTag = maglevTag
 
 	local playerDot = Instance.new("Frame")
 	playerDot.Name = "PlayerMarker"
 	playerDot.AnchorPoint = Vector2.new(0.5, 0.5)
 	playerDot.Position = UDim2.new(0, 0, 0.5, 0)
-	playerDot.Size = UDim2.fromOffset(14, 14)
+	playerDot.Size = UDim2.fromOffset(13, 13)
 	playerDot.BackgroundColor3 = COLOR_GOLD
+	playerDot.ZIndex = 3
 	playerDot.Parent = progBg
+	local pCorner = Instance.new("UICorner")
+	pCorner.CornerRadius = UDim.new(1, 0)
+	pCorner.Parent = playerDot
 	self._playerDot = playerDot
 
-	-- Bottom Center Kinetic Gauge + Rhythm Combo Label
+	local youTag = Instance.new("TextLabel")
+	youTag.Name = "YouTag"
+	youTag.AnchorPoint = Vector2.new(0.5, 1)
+	youTag.Position = UDim2.new(0.5, 0, 0, -1)
+	youTag.Size = UDim2.fromOffset(32, 11)
+	youTag.BackgroundTransparency = 1
+	youTag.Font = Enum.Font.GothamBlack
+	youTag.TextSize = 9
+	youTag.TextColor3 = COLOR_GOLD
+	youTag.Text = "YOU"
+	youTag.ZIndex = 3
+	youTag.Parent = playerDot
+
+	-- Bottom Center Kinetic Gauge
 	local gaugeBg = Instance.new("Frame")
 	gaugeBg.Name = "KineticGaugeBg"
 	gaugeBg.AnchorPoint = Vector2.new(0.5, 1)
-	gaugeBg.Position = UDim2.new(0.5, 0, 1, -24)
-	gaugeBg.Size = UDim2.new(0.36, 0, 0, 24)
+	gaugeBg.Position = UDim2.new(0.5, 0, 1, -20)
+	gaugeBg.Size = UDim2.new(0.36, 0, 0, 22)
 	gaugeBg.BackgroundColor3 = COLOR_DARK_BG
-	gaugeBg.BackgroundTransparency = 0.2
+	gaugeBg.BackgroundTransparency = 0.18
 	gaugeBg.Parent = gui
 	local gCorner = Instance.new("UICorner")
 	gCorner.CornerRadius = UDim.new(0, 8)
@@ -228,20 +364,92 @@ function HudController.Init(
 	gfCorner.Parent = gaugeFill
 	self._gaugeFill = gaugeFill
 
+	-- Deliverable 9: Compact Live Cadence Sweet-Spot Meter right above the Kinetic Gauge
+	local cadenceBg = Instance.new("Frame")
+	cadenceBg.Name = "CadenceSweetSpotMeter"
+	cadenceBg.AnchorPoint = Vector2.new(0.5, 1)
+	cadenceBg.Position = UDim2.new(0.5, 0, 1, -48)
+	cadenceBg.Size = UDim2.new(0.36, 0, 0, 16)
+	cadenceBg.BackgroundColor3 = COLOR_DARK_BG
+	cadenceBg.BackgroundTransparency = 0.15
+	cadenceBg.Parent = gui
+	local cCorner = Instance.new("UICorner")
+	cCorner.CornerRadius = UDim.new(0, 6)
+	cCorner.Parent = cadenceBg
+	self._cadenceBg = cadenceBg
+
+	-- Zone 1: 0 - 9 Hz Cobalt Ramp (0.00 .. 0.50)
+	local zRamp = Instance.new("Frame")
+	zRamp.Name = "ZoneRamp"
+	zRamp.Position = UDim2.fromScale(0, 0)
+	zRamp.Size = UDim2.fromScale(9 / MAX_CADENCE_HZ, 1)
+	zRamp.BackgroundColor3 = COLOR_COBALT
+	zRamp.BackgroundTransparency = 0.45
+	zRamp.BorderSizePixel = 0
+	zRamp.Parent = cadenceBg
+
+	-- Zone 2: 10 - 15.5 Hz Bright Gold OPTIMAL! (0.556 .. 0.861)
+	local zOpt = Instance.new("Frame")
+	zOpt.Name = "ZoneOptimal"
+	zOpt.Position = UDim2.fromScale(10 / MAX_CADENCE_HZ, 0)
+	zOpt.Size = UDim2.fromScale((15.5 - 10) / MAX_CADENCE_HZ, 1)
+	zOpt.BackgroundColor3 = COLOR_GOLD
+	zOpt.BackgroundTransparency = 0.2
+	zOpt.BorderSizePixel = 0
+	zOpt.Parent = cadenceBg
+
+	-- Zone 3: > 16 Hz Red OVERHEAT / CAP (0.889 .. 1.00)
+	local zCap = Instance.new("Frame")
+	zCap.Name = "ZoneOverheat"
+	zCap.Position = UDim2.fromScale(16 / MAX_CADENCE_HZ, 0)
+	zCap.Size = UDim2.fromScale((MAX_CADENCE_HZ - 16) / MAX_CADENCE_HZ, 1)
+	zCap.BackgroundColor3 = COLOR_CRIMSON
+	zCap.BackgroundTransparency = 0.22
+	zCap.BorderSizePixel = 0
+	zCap.Parent = cadenceBg
+
+	-- Moving cadence needle
+	local needle = Instance.new("Frame")
+	needle.Name = "CadenceNeedle"
+	needle.AnchorPoint = Vector2.new(0.5, 0.5)
+	needle.Position = UDim2.fromScale(0, 0.5)
+	needle.Size = UDim2.fromOffset(5, 20)
+	needle.BackgroundColor3 = COLOR_WHITE
+	needle.BorderSizePixel = 0
+	needle.ZIndex = 4
+	needle.Parent = cadenceBg
+	local nCorner = Instance.new("UICorner")
+	nCorner.CornerRadius = UDim.new(1, 0)
+	nCorner.Parent = needle
+	self._cadenceNeedle = needle
+
+	local cadenceLbl = Instance.new("TextLabel")
+	cadenceLbl.Name = "CadenceReadout"
+	cadenceLbl.Size = UDim2.fromScale(1, 1)
+	cadenceLbl.BackgroundTransparency = 1
+	cadenceLbl.Font = Enum.Font.GothamBlack
+	cadenceLbl.TextSize = 11
+	cadenceLbl.TextColor3 = COLOR_WHITE
+	cadenceLbl.TextStrokeTransparency = 0.3
+	cadenceLbl.Text = "CADENCE: 0.0 Hz  (TARGET 10-15.5 Hz)"
+	cadenceLbl.ZIndex = 5
+	cadenceLbl.Parent = cadenceBg
+	self._cadenceLabel = cadenceLbl
+
 	local comboLabel = Instance.new("TextLabel")
 	comboLabel.Name = "ComboLabel"
 	comboLabel.AnchorPoint = Vector2.new(0.5, 1)
-	comboLabel.Position = UDim2.new(0.5, 0, 1, -54)
-	comboLabel.Size = UDim2.new(0.36, 0, 0, 24)
+	comboLabel.Position = UDim2.new(0.5, 0, 1, -70)
+	comboLabel.Size = UDim2.new(0.46, 0, 0, 24)
 	comboLabel.BackgroundTransparency = 1
 	comboLabel.Font = Enum.Font.GothamBlack
-	comboLabel.TextSize = 18
+	comboLabel.TextSize = 17
 	comboLabel.TextColor3 = COLOR_GOLD
 	comboLabel.Text = "ALTERNATE [A / D] OR [L / R]"
 	comboLabel.Parent = gui
 	self._comboLabel = comboLabel
 
-	-- Mobile 136x136pt Left & Right Thumb Pads
+	-- Mobile 136x136pt Left & Right Thumb Pads (also echo PC keyboard A/D, J/L, Arrows!)
 	local leftPad, leftStroke =
 		makeThumbPad("LeftThumbPad", "LEFT\n[A]", Vector2.new(0, 1), UDim2.new(0, 16, 1, -16), gui)
 	local rightPad, rightStroke = makeThumbPad(
@@ -259,33 +467,131 @@ function HudController.Init(
 		gui
 	)
 	centerPad.Size = UDim2.fromOffset(136, 92)
-	centerPad.BackgroundColor3 = Color3.fromRGB(255, 208, 0)
+	centerPad.BackgroundColor3 = COLOR_GOLD
 	centerPad.TextColor3 = COLOR_DARK_BG
 	centerPad.Visible = false
-	centerStroke.Color = Color3.fromRGB(255, 255, 255)
+	centerStroke.Color = COLOR_WHITE
 
 	self._leftPad = leftPad
 	self._rightPad = rightPad
 	self._centerPad = centerPad
 	self._leftStroke = leftStroke
 	self._rightStroke = rightStroke
+	self._centerStroke = centerStroke
 
 	self._janitor:Add(leftPad.MouseButton1Down:Connect(function()
-		-- Cadence Echo: pressing Left illuminates Right target pad in Solar Gold
-		leftStroke.Color = COLOR_COBALT
-		rightStroke.Color = COLOR_GOLD
 		onThumbPulse(GameTypes.ACTION_LEFT)
 	end))
 
 	self._janitor:Add(rightPad.MouseButton1Down:Connect(function()
-		rightStroke.Color = COLOR_COBALT
-		leftStroke.Color = COLOR_GOLD
 		onThumbPulse(GameTypes.ACTION_RIGHT)
 	end))
 
 	self._janitor:Add(centerPad.MouseButton1Down:Connect(function()
 		onThumbPulse(GameTypes.ACTION_CENTER)
 	end))
+end
+
+function HudController.ResetCadence(self: HudControllerInstance)
+	table.clear(self._tapTimestamps)
+	self._displayHz = 0
+	self._mistimeFlashUntil = 0
+	self._leftFlashUntil = 0
+	self._rightFlashUntil = 0
+	self._centerFlashUntil = 0
+	self._expectedNextMask = GameTypes.ACTION_LEFT
+	self:_applyPadHighlights(os.clock())
+end
+
+-- Deliverable 9: Called on EVERY PC keyboard AND mobile touch pulse so next target pad pulses Solar Gold!
+function HudController.OnPadPulse(
+	self: HudControllerInstance,
+	actionMask: number,
+	isCleanAlt: boolean
+)
+	local now = os.clock()
+
+	if actionMask == GameTypes.ACTION_CENTER then
+		self._centerFlashUntil = now + 0.14
+		self:_applyPadHighlights(now)
+		return
+	end
+
+	-- Record tap timestamp in rolling 1.0s cadence window
+	table.insert(self._tapTimestamps, now)
+	while #self._tapTimestamps > 0 and (now - self._tapTimestamps[1]) > 1.0 do
+		table.remove(self._tapTimestamps, 1)
+	end
+
+	if actionMask == GameTypes.ACTION_LEFT then
+		self._leftFlashUntil = now + 0.09
+		self._expectedNextMask = GameTypes.ACTION_RIGHT
+	elseif actionMask == GameTypes.ACTION_RIGHT then
+		self._rightFlashUntil = now + 0.09
+		self._expectedNextMask = GameTypes.ACTION_LEFT
+	else
+		self._mistimeFlashUntil = now + 0.22
+	end
+
+	if not isCleanAlt then
+		self._mistimeFlashUntil = now + 0.20
+	end
+
+	self:_applyPadHighlights(now)
+end
+
+function HudController._applyPadHighlights(self: HudControllerInstance, now: number)
+	local leftPad = self._leftPad
+	local rightPad = self._rightPad
+	local centerPad = self._centerPad
+	local leftStroke = self._leftStroke
+	local rightStroke = self._rightStroke
+	local centerStroke = self._centerStroke
+
+	if leftPad and leftStroke and rightPad and rightStroke then
+		local isMistime = now < self._mistimeFlashUntil
+		local leftIsTarget = (self._expectedNextMask == GameTypes.ACTION_LEFT)
+		local rightIsTarget = (self._expectedNextMask == GameTypes.ACTION_RIGHT)
+
+		-- Active press flash vs NEXT target Solar Gold glow!
+		if now < self._leftFlashUntil then
+			leftPad.BackgroundColor3 = Color3.fromRGB(40, 145, 255)
+		elseif leftIsTarget then
+			leftPad.BackgroundColor3 = Color3.fromRGB(48, 44, 20)
+		else
+			leftPad.BackgroundColor3 = COLOR_DARK_BG
+		end
+
+		if now < self._rightFlashUntil then
+			rightPad.BackgroundColor3 = Color3.fromRGB(40, 145, 255)
+		elseif rightIsTarget then
+			rightPad.BackgroundColor3 = Color3.fromRGB(48, 44, 20)
+		else
+			rightPad.BackgroundColor3 = COLOR_DARK_BG
+		end
+
+		if isMistime then
+			leftStroke.Color = COLOR_CRIMSON
+			rightStroke.Color = COLOR_CRIMSON
+			leftStroke.Thickness = 5
+			rightStroke.Thickness = 5
+		else
+			leftStroke.Color = if leftIsTarget then COLOR_GOLD else COLOR_COBALT
+			rightStroke.Color = if rightIsTarget then COLOR_GOLD else COLOR_COBALT
+			leftStroke.Thickness = if leftIsTarget then 6 else 3
+			rightStroke.Thickness = if rightIsTarget then 6 else 3
+		end
+	end
+
+	if centerPad and centerStroke then
+		if now < self._centerFlashUntil then
+			centerPad.BackgroundColor3 = COLOR_WHITE
+			centerStroke.Color = COLOR_GOLD
+		else
+			centerPad.BackgroundColor3 = COLOR_GOLD
+			centerStroke.Color = COLOR_WHITE
+		end
+	end
 end
 
 function HudController.SetEventId(self: HudControllerInstance, eventId: string)
@@ -295,6 +601,21 @@ function HudController.SetEventId(self: HudControllerInstance, eventId: string)
 			self._centerPad.Text = "LIFTOFF!\n[SPACE]"
 		elseif eventId == "ev02_tower_breaker" then
 			self._centerPad.Text = "SMASH!\n[SPACE]"
+		end
+	end
+	if self._overdriveTick then
+		self._overdriveTick.Visible = (eventId == "slice_01_turbo_sprint")
+	end
+	if self._maglevTag then
+		if eventId == "slice_01_turbo_sprint" then
+			self._maglevTag.Text = "MAGLEV"
+			self._maglevTag.Visible = true
+		elseif eventId == "ev01_aero_glider" then
+			self._maglevTag.Text = "ANGLE"
+			self._maglevTag.Visible = true
+		else
+			self._maglevTag.Text = "SMASH"
+			self._maglevTag.Visible = true
 		end
 	end
 end
@@ -316,6 +637,12 @@ function HudController.SetPhaseBanner(self: HudControllerInstance, text: string,
 		)
 		self._centerPad.Visible = showPads and needsCenter
 	end
+	if self._cadenceBg then
+		self._cadenceBg.Visible = showPads
+	end
+	if showPads then
+		self:_applyPadHighlights(os.clock())
+	end
 end
 
 function HudController.UpdateTelemetry(
@@ -327,6 +654,32 @@ function HudController.UpdateTelemetry(
 	comboStacks: number,
 	inOverdrive: boolean
 )
+	local now = os.clock()
+	self:_applyPadHighlights(now)
+
+	-- Update live cadence Hz meter (prune > 1.0s)
+	while #self._tapTimestamps > 0 and (now - self._tapTimestamps[1]) > 1.0 do
+		table.remove(self._tapTimestamps, 1)
+	end
+	local rawHz = #self._tapTimestamps
+	self._displayHz += (rawHz - self._displayHz) * 0.25
+
+	if self._cadenceNeedle and self._cadenceLabel then
+		local frac = math.clamp(self._displayHz / MAX_CADENCE_HZ, 0, 1)
+		self._cadenceNeedle.Position = UDim2.fromScale(frac, 0.5)
+		if self._displayHz > 16.0 then
+			self._cadenceLabel.Text = string.format("%.1f Hz  OVERHEAT / CAP!", self._displayHz)
+			self._cadenceLabel.TextColor3 = COLOR_CRIMSON
+		elseif self._displayHz >= 10.0 then
+			self._cadenceLabel.Text = string.format("%.1f Hz  OPTIMAL!", self._displayHz)
+			self._cadenceLabel.TextColor3 = COLOR_GOLD
+		else
+			self._cadenceLabel.Text =
+				string.format("CADENCE: %.1f Hz  (AIM 10-15.5 Hz)", self._displayHz)
+			self._cadenceLabel.TextColor3 = COLOR_WHITE
+		end
+	end
+
 	if self._timerLabel then
 		self._timerLabel.Text = string.format("%05.2fs", elapsedSec)
 	end
@@ -345,24 +698,37 @@ function HudController.UpdateTelemetry(
 	end
 	if self._comboLabel then
 		if self._activeEventId == "ev01_aero_glider" then
-			local angleDeg = 15 + math.clamp(maglevNorm, 0, 1) * 50
-			local sweet = if math.abs(angleDeg - 42) <= 6 then " [SWEET SPOT!]" else ""
+			local angleSpan = self._ev01AngleMax - self._ev01AngleMin
+			local angleDeg = self._ev01AngleMin + math.clamp(maglevNorm, 0, 1) * angleSpan
+			local sweet = if math.abs(angleDeg - self._ev01AngleOptimal) <= self._ev01AngleTol
+				then " [SWEET SPOT!]"
+				else ""
+			self._comboLabel.TextColor3 = if sweet ~= "" then COLOR_GREEN else COLOR_GOLD
 			self._comboLabel.Text = string.format(
 				"LAUNCH ANGLE: %d°%s — [SPACE] TO GLIDE!",
 				math.floor(angleDeg + 0.5),
 				sweet
 			)
 		elseif self._activeEventId == "ev02_tower_breaker" then
-			local slabsLeft = math.max(0, math.floor((1 - math.clamp(posNorm, 0, 1)) * 24 + 0.5))
-			local smashTxt = if maglevNorm >= 0.99 then " | POWER SMASH READY [SPACE]!" else ""
-			self._comboLabel.Text = string.format("SLABS LEFT: %d / 24%s", slabsLeft, smashTxt)
-		elseif inOverdrive then
+			local totalSlabs = self._ev02TotalSlabs
+			local slabsLeft =
+				math.max(0, math.floor((1 - math.clamp(posNorm, 0, 1)) * totalSlabs + 0.5))
+			local smashReady = (inOverdrive or speedNorm >= 0.99)
+			local smashTxt = if smashReady then " | POWER SMASH READY [SPACE]!" else ""
+			self._comboLabel.TextColor3 = if smashReady then COLOR_GREEN else COLOR_GOLD
 			self._comboLabel.Text =
-				string.format("OVERDRIVE!!  RHYTHM x%d", math.floor(comboStacks))
+				string.format("SLABS LEFT: %d / %d%s", slabsLeft, totalSlabs, smashTxt)
+		elseif inOverdrive then
+			self._comboLabel.TextColor3 = COLOR_CRIMSON
+			self._comboLabel.Text =
+				string.format("OVERDRIVE!!  ALTERNATE STREAK x%d", math.floor(comboStacks))
 		elseif comboStacks >= 2 then
-			self._comboLabel.Text = string.format("RHYTHM COMBO x%d", math.floor(comboStacks))
+			self._comboLabel.TextColor3 = COLOR_GOLD
+			self._comboLabel.Text =
+				string.format("ALTERNATE STREAK x%d (KEEP <0.35s)", math.floor(comboStacks))
 		else
-			self._comboLabel.Text = "ALTERNATE [A / D] OR [L / R]"
+			self._comboLabel.TextColor3 = COLOR_GOLD
+			self._comboLabel.Text = "ALTERNATE [A / D] OR [L / R] — FOLLOW GOLD PAD!"
 		end
 	end
 end

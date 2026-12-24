@@ -1,7 +1,9 @@
 --!strict
 -- Authoritative Event 00 Implementation: 100m Turbo Sprint vs. Maglev Express
--- Implements IEventModule; spawns stud-snapped Greybox arena via AssetRegistry & cleans up via Janitor.
+-- Implements IEventModule; spawns Hyperloop speed-feel Greybox arena & cleans up deterministically via Janitor.
+-- Implements ALL 7 advertised Casual Passives per-lane via ArchetypePassives (never mutates shared configs).
 
+local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Janitor = require(ReplicatedStorage.Packages.Janitor)
@@ -9,6 +11,7 @@ local ActiveProfile = require(ReplicatedStorage.Shared.Profiles.ActiveProfile)
 local AssetRegistry = require(ReplicatedStorage.Shared.AssetRegistry)
 local GameTypes = require(ReplicatedStorage.Shared.Types.GameTypes)
 local NetworkSchema = require(ReplicatedStorage.Shared.Types.NetworkSchema)
+local ArchetypePassives = require(ReplicatedStorage.Shared.MathCore.ArchetypePassives)
 local RendaPhysics = require(ReplicatedStorage.Shared.MathCore.RendaPhysics)
 local RhythmCombo = require(ReplicatedStorage.Shared.MathCore.RhythmCombo)
 local SprintKinematics = require(ReplicatedStorage.Shared.MathCore.SprintKinematics)
@@ -20,8 +23,10 @@ export type LaneSimState = {
 	renda: RendaPhysics.RendaState,
 	rendaCfg: RendaPhysics.RendaConfig,
 	combo: RhythmCombo.RhythmComboState,
+	comboCfg: RhythmCombo.RhythmComboConfig,
 	runner: SprintKinematics.SprintRunnerState,
 	sprintCfg: SprintKinematics.SprintConfig,
+	passiveRuntime: ArchetypePassives.LanePassiveRuntime,
 	bot: BotController.BotState?,
 	botConfig: BotController.BotConfig?,
 	rankedValid: boolean,
@@ -31,6 +36,7 @@ export type LaneSimState = {
 local LANE_SPACING_STUDS = 6.5
 local LANE_START_Z = 0.0
 local MAGLEV_X_OFFSET = -34.0
+local MAGLEV_CAR_SPACING_STUDS = 66.0
 local MAGLEV_TARGET_FINISH_SEC = 9.40 -- Exciting rival pace right near the 9.20s World Record!
 
 local TurboSprintServer = {}
@@ -42,15 +48,17 @@ export type TurboSprintServerInstance = typeof(setmetatable(
 		DisplayName: string,
 		ScoreUnit: string,
 		ScoreDirection: GameTypes.ScoreDirection,
+		DurationSec: number,
 		_janitor: any,
 		_arenaFolder: Folder?,
 		_maglevPart: BasePart?,
+		_maglevCars: { BasePart },
 		_maglevPosNorm: number,
 		_matchConfig: GameTypes.MatchConfig?,
 		_lanes: { LaneSimState },
-		_rendaCfg: RendaPhysics.RendaConfig,
-		_sprintCfg: SprintKinematics.SprintConfig,
-		_comboCfg: RhythmCombo.RhythmComboConfig,
+		_baseRendaCfg: RendaPhysics.RendaConfig,
+		_baseSprintCfg: SprintKinematics.SprintConfig,
+		_baseComboCfg: RhythmCombo.RhythmComboConfig,
 		_verdictRule: VerdictEngine.EventVerdictRule,
 		_eventDurationSec: number,
 		_worldRecord: number,
@@ -71,6 +79,30 @@ local function findEv00Spec()
 	error("[TurboSprintServer] Missing slice_01_turbo_sprint in ActiveProfile")
 end
 
+local function makePart(
+	name: string,
+	size: Vector3,
+	cframe: CFrame,
+	color: Color3,
+	material: Enum.Material,
+	parent: Instance,
+	transparency: number?
+): Part
+	local p = Instance.new("Part")
+	p.Name = name
+	p.Anchored = true
+	p.CanCollide = false
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	p.Material = material
+	p.Size = size
+	p.Color = color
+	p.Transparency = transparency or 0
+	p.CFrame = cframe
+	p.Parent = parent
+	return p
+end
+
 local function makeGreyboxPart(
 	name: string,
 	specKey: string,
@@ -79,18 +111,15 @@ local function makeGreyboxPart(
 	colorOverride: Color3?
 ): Part
 	local spec = AssetRegistry.GetModelSpec(specKey)
-	local p = Instance.new("Part")
-	p.Name = name
-	p.Anchored = true
-	p.CanCollide = false
-	p.TopSurface = Enum.SurfaceType.Smooth
-	p.BottomSurface = Enum.SurfaceType.Smooth
-	p.Material = Enum.Material.SmoothPlastic
-	p.Size = Vector3.new(spec.sizeStuds.x, spec.sizeStuds.y, spec.sizeStuds.z)
-	p.Color = colorOverride or Color3.fromRGB(spec.colorRgb[1], spec.colorRgb[2], spec.colorRgb[3])
-	p.CFrame = cframe
-	p.Parent = parent
-	return p
+	return makePart(
+		name,
+		Vector3.new(spec.sizeStuds.x, spec.sizeStuds.y, spec.sizeStuds.z),
+		cframe,
+		colorOverride or Color3.fromRGB(spec.colorRgb[1], spec.colorRgb[2], spec.colorRgb[3]),
+		Enum.Material.SmoothPlastic,
+		parent,
+		0
+	)
 end
 
 function TurboSprintServer.LaneX(laneIndex: number): number
@@ -102,7 +131,7 @@ function TurboSprintServer.new(): TurboSprintServerInstance
 	local ev00 = findEv00Spec()
 	local params = ev00.parameters
 
-	local rendaCfg: RendaPhysics.RendaConfig = {
+	local baseRendaCfg: RendaPhysics.RendaConfig = {
 		quadDragRatePerSec = params.quadDragRatePerSec :: number,
 		linearDragPerSec = params.linearDragPerSec :: number,
 		impulseAlternating = params.impulseAlternating :: number,
@@ -112,7 +141,7 @@ function TurboSprintServer.new(): TurboSprintServerInstance
 		uncappedZeroDragMode = false,
 	}
 
-	local sprintCfg: SprintKinematics.SprintConfig = {
+	local baseSprintCfg: SprintKinematics.SprintConfig = {
 		trackLengthMeters = params.trackLengthMeters :: number,
 		trackLengthStuds = params.trackLengthStuds :: number,
 		overdriveTriggerNorm = params.overdriveTriggerNorm :: number,
@@ -126,7 +155,7 @@ function TurboSprintServer.new(): TurboSprintServerInstance
 		archetypeSpeedMult = 1.0,
 	}
 
-	local comboCfg: RhythmCombo.RhythmComboConfig = {
+	local baseComboCfg: RhythmCombo.RhythmComboConfig = {
 		maxDragReliefPct = ActiveProfile.controlsAndFeel.rhythmComboDragReliefMaxPct,
 	}
 
@@ -142,19 +171,21 @@ function TurboSprintServer.new(): TurboSprintServerInstance
 		DisplayName = ev00.displayName,
 		ScoreUnit = ev00.scoreUnit,
 		ScoreDirection = ev00.scoreDirection :: GameTypes.ScoreDirection,
+		DurationSec = ev00.durationSec,
 		_janitor = Janitor.new(),
 		_arenaFolder = nil :: Folder?,
 		_maglevPart = nil :: BasePart?,
+		_maglevCars = {} :: { BasePart },
 		_maglevPosNorm = 0,
 		_matchConfig = nil :: GameTypes.MatchConfig?,
 		_lanes = {} :: { LaneSimState },
-		_rendaCfg = rendaCfg,
-		_sprintCfg = sprintCfg,
-		_comboCfg = comboCfg,
+		_baseRendaCfg = baseRendaCfg,
+		_baseSprintCfg = baseSprintCfg,
+		_baseComboCfg = baseComboCfg,
 		_verdictRule = verdictRule,
 		_eventDurationSec = ev00.durationSec,
 		_worldRecord = ev00.defaultWorldRecord,
-		_trackLengthStuds = sprintCfg.trackLengthStuds,
+		_trackLengthStuds = baseSprintCfg.trackLengthStuds,
 		_timeoutLocked = false,
 		_onHumanOverdrive = nil :: ((userId: number) -> ())?,
 		_onHumanFinish = nil :: ((userId: number, finishTimeSec: number) -> ())?,
@@ -190,25 +221,55 @@ local function colorFromHex(hex: string, fallback: Color3): Color3
 	return fallback
 end
 
-local function findArchetypeSpec(archetypeId: string): ActiveProfile.ArchetypeSpec?
-	for _, spec in ipairs(ActiveProfile.archetypes) do
-		if spec.id == archetypeId then
-			return spec
-		end
+function TurboSprintServer._applyNeoArcadeLighting(self: TurboSprintServerInstance)
+	Lighting.ClockTime = 10.5
+	Lighting.Brightness = 2.4
+	Lighting.Ambient = Color3.fromRGB(115, 132, 160)
+	Lighting.OutdoorAmbient = Color3.fromRGB(145, 165, 195)
+	Lighting.GlobalShadows = true
+
+	local prevAtmo = Lighting:FindFirstChild("HyperStrideAtmosphere")
+	if prevAtmo then
+		prevAtmo:Destroy()
 	end
-	return nil
+	local atmo = Instance.new("Atmosphere")
+	atmo.Name = "HyperStrideAtmosphere"
+	atmo.Density = 0.22
+	atmo.Offset = 0.1
+	atmo.Color = Color3.fromRGB(190, 220, 255)
+	atmo.Decay = Color3.fromRGB(92, 128, 192)
+	atmo.Glare = 0.15
+	atmo.Haze = 1.1
+	atmo.Parent = Lighting
+	self._janitor:Add(atmo, "Destroy")
+
+	local prevBloom = Lighting:FindFirstChild("HyperStrideBloom")
+	if prevBloom then
+		prevBloom:Destroy()
+	end
+	local bloom = Instance.new("BloomEffect")
+	bloom.Name = "HyperStrideBloom"
+	bloom.Intensity = 0.32
+	bloom.Size = 18
+	bloom.Threshold = 1.15
+	bloom.Parent = Lighting
+	self._janitor:Add(bloom, "Destroy")
 end
 
 function TurboSprintServer._spawnGreyboxArena(self: TurboSprintServerInstance)
+	self:_applyNeoArcadeLighting()
+
 	local arena = Instance.new("Folder")
 	arena.Name = "ActiveArena"
 	arena.Parent = workspace
 	self._janitor:Add(arena, "Destroy")
 	self._arenaFolder = arena
 
-	-- 6 stud-snapped 64x2x64 track modules covering -32 .. +416 studs along +Z
+	-- 7 stud-snapped 64x2x64 track modules covering -32 .. +416 studs along +Z
 	local segSpec = AssetRegistry.GetModelSpec("arena_sprint_track_segment")
 	local segLen = segSpec.sizeStuds.z
+	local totalDeckLen = segLen * 7
+	local totalDeckCenterZ = segLen * 3
 	for i = 0, 6 do
 		local zCenter = i * segLen
 		local seg = makeGreyboxPart(
@@ -221,18 +282,186 @@ function TurboSprintServer._spawnGreyboxArena(self: TurboSprintServerInstance)
 		seg.CanCollide = true
 	end
 
-	-- Parallel Maglev Express rail deck
-	local railDeck = Instance.new("Part")
-	railDeck.Name = "MaglevRailDeck"
-	railDeck.Anchored = true
-	railDeck.CanCollide = false
-	railDeck.Material = Enum.Material.Metal
-	railDeck.Color = Color3.fromRGB(70, 80, 96)
-	railDeck.Size = Vector3.new(14, 1.5, segLen * 7)
-	railDeck.CFrame = CFrame.new(MAGLEV_X_OFFSET, -0.75, segLen * 3)
-	railDeck.Parent = arena
+	-- Crisp white lane divider stripes (9 boundaries framing all 8 lanes)
+	for divIdx = 0, GameTypes.MAX_LANES do
+		local xDiv = (divIdx - 4) * LANE_SPACING_STUDS
+		makePart(
+			string.format("LaneStripe_%d", divIdx),
+			Vector3.new(0.28, 0.08, self._trackLengthStuds + 36),
+			CFrame.new(xDiv, 0.05, self._trackLengthStuds * 0.5 + 8),
+			Color3.fromRGB(245, 248, 255),
+			Enum.Material.SmoothPlastic,
+			arena,
+			0
+		)
+	end
 
-	-- 8 lane divider lines + starting blocks
+	-- Start line white stripe
+	makePart(
+		"StartLineBar",
+		Vector3.new(54, 0.1, 1.0),
+		CFrame.new(0, 0.06, LANE_START_Z),
+		Color3.fromRGB(255, 255, 255),
+		Enum.Material.Neon,
+		arena,
+		0
+	)
+
+	-- 25m / 50m / 75m transverse distance bars + illuminated side distance pylons
+	for _, distM in ipairs({ 25, 50, 75 }) do
+		local zDist = self._trackLengthStuds * (distM / 100)
+		makePart(
+			string.format("DistanceBar_%dm", distM),
+			Vector3.new(54, 0.12, 0.75),
+			CFrame.new(0, 0.07, zDist),
+			Color3.fromRGB(220, 238, 255),
+			Enum.Material.Neon,
+			arena,
+			0.15
+		)
+		local pylon = makePart(
+			string.format("DistancePylon_%dm", distM),
+			Vector3.new(1.4, 7.5, 1.4),
+			CFrame.new(29.8, 3.75, zDist),
+			Color3.fromRGB(24, 34, 52),
+			Enum.Material.Metal,
+			arena,
+			0
+		)
+		local bill = Instance.new("BillboardGui")
+		bill.Size = UDim2.fromScale(5.5, 2.2)
+		bill.StudsOffset = Vector3.new(0, 4.8, 0)
+		bill.MaxDistance = 180
+		bill.AlwaysOnTop = false
+		bill.Parent = pylon
+		local lbl = Instance.new("TextLabel")
+		lbl.Size = UDim2.fromScale(1, 1)
+		lbl.BackgroundColor3 = Color3.fromRGB(16, 22, 34)
+		lbl.BackgroundTransparency = 0.15
+		lbl.Font = Enum.Font.GothamBlack
+		lbl.TextScaled = true
+		lbl.TextColor3 = Color3.fromRGB(0, 212, 255)
+		lbl.Text = string.format("%dm", distM)
+		lbl.Parent = bill
+	end
+
+	-- Stadium Side Guardrails (left separator & right outer rail with cobalt neon trim)
+	for _, railX in ipairs({ -27.4, 27.4 }) do
+		local sideTag = if railX < 0 then "Left" else "Right"
+		makePart(
+			"StadiumGuardrail_" .. sideTag,
+			Vector3.new(1.2, 2.6, totalDeckLen),
+			CFrame.new(railX, 1.3, totalDeckCenterZ),
+			Color3.fromRGB(36, 46, 66),
+			Enum.Material.Metal,
+			arena,
+			0
+		)
+		makePart(
+			"GuardrailNeonTrim_" .. sideTag,
+			Vector3.new(0.35, 0.35, totalDeckLen),
+			CFrame.new(railX + (if railX < 0 then 0.55 else -0.55), 2.35, totalDeckCenterZ),
+			Color3.fromRGB(0, 175, 255),
+			Enum.Material.Neon,
+			arena,
+			0
+		)
+	end
+
+	-- Sleek Curved/Trussed Hollow Hyperloop Speed Arches every 45 studs (strong peripheral optical flow!)
+	local archIdx = 1
+	local archZ = 30
+	while archZ <= 345 do
+		local isOverdriveZone = (
+			archZ >= self._trackLengthStuds * self._baseSprintCfg.overdriveTriggerNorm
+		)
+		local accentColor = if isOverdriveZone
+			then Color3.fromRGB(255, 208, 0)
+			else Color3.fromRGB(0, 170, 255)
+
+		-- Left & Right vertical truss pillars
+		makePart(
+			string.format("HyperloopArch_%02d_L", archIdx),
+			Vector3.new(1.8, 19.0, 2.2),
+			CFrame.new(-29.2, 9.5, archZ),
+			Color3.fromRGB(32, 42, 60),
+			Enum.Material.Metal,
+			arena,
+			0
+		)
+		makePart(
+			string.format("HyperloopArch_%02d_R", archIdx),
+			Vector3.new(1.8, 19.0, 2.2),
+			CFrame.new(29.2, 9.5, archZ),
+			Color3.fromRGB(32, 42, 60),
+			Enum.Material.Metal,
+			arena,
+			0
+		)
+		-- Angled upper chamfer ribs
+		makePart(
+			string.format("HyperloopArch_%02d_ChamferL", archIdx),
+			Vector3.new(1.5, 10.0, 2.0),
+			CFrame.new(-24.8, 21.5, archZ) * CFrame.Angles(0, 0, math.rad(-42)),
+			Color3.fromRGB(40, 52, 74),
+			Enum.Material.Metal,
+			arena,
+			0
+		)
+		makePart(
+			string.format("HyperloopArch_%02d_ChamferR", archIdx),
+			Vector3.new(1.5, 10.0, 2.0),
+			CFrame.new(24.8, 21.5, archZ) * CFrame.Angles(0, 0, math.rad(42)),
+			Color3.fromRGB(40, 52, 74),
+			Enum.Material.Metal,
+			arena,
+			0
+		)
+		-- Overhead truss span + glowing cobalt/gold optical-flow rib
+		makePart(
+			string.format("HyperloopArch_%02d_Top", archIdx),
+			Vector3.new(43.0, 1.8, 2.2),
+			CFrame.new(0, 24.8, archZ),
+			Color3.fromRGB(36, 48, 68),
+			Enum.Material.Metal,
+			arena,
+			0
+		)
+		makePart(
+			string.format("HyperloopArch_%02d_NeonRib", archIdx),
+			Vector3.new(41.0, 0.55, 0.9),
+			CFrame.new(0, 23.6, archZ),
+			accentColor,
+			Enum.Material.Neon,
+			arena,
+			0
+		)
+
+		archIdx += 1
+		archZ += 45
+	end
+
+	-- Parallel Maglev Express rail deck + glowing cobalt magnetic guide rail strip
+	makePart(
+		"MaglevRailDeck",
+		Vector3.new(15, 1.6, totalDeckLen),
+		CFrame.new(MAGLEV_X_OFFSET, -0.8, totalDeckCenterZ),
+		Color3.fromRGB(58, 68, 86),
+		Enum.Material.Metal,
+		arena,
+		0
+	)
+	makePart(
+		"MaglevCobaltGuideStrip",
+		Vector3.new(1.6, 0.3, totalDeckLen),
+		CFrame.new(MAGLEV_X_OFFSET, 0.15, totalDeckCenterZ),
+		Color3.fromRGB(0, 212, 255),
+		Enum.Material.Neon,
+		arena,
+		0
+	)
+
+	-- 8 starting blocks
 	local blockSpec = AssetRegistry.GetModelSpec("prop_starting_block")
 	for laneIdx = 1, GameTypes.MAX_LANES do
 		local lx = TurboSprintServer.LaneX(laneIdx)
@@ -246,37 +475,128 @@ function TurboSprintServer._spawnGreyboxArena(self: TurboSprintServerInstance)
 	end
 
 	-- 70% Overdrive gate marker line
-	local overdriveZ = self._trackLengthStuds * self._sprintCfg.overdriveTriggerNorm
-	local marker = Instance.new("Part")
-	marker.Name = "OverdriveLineMarker"
-	marker.Anchored = true
-	marker.CanCollide = false
-	marker.Material = Enum.Material.Neon
-	marker.Color = Color3.fromRGB(255, 208, 0)
-	marker.Size = Vector3.new(54, 0.2, 1.2)
-	marker.CFrame = CFrame.new(0, 0.12, overdriveZ)
-	marker.Parent = arena
-
-	-- Finish Gate Arch at exact 100m (357.14 studs)
-	local archSpec = AssetRegistry.GetModelSpec("prop_finish_gate_arch")
-	makeGreyboxPart(
-		"FinishGateArch",
-		"prop_finish_gate_arch",
-		CFrame.new(0, archSpec.sizeStuds.y * 0.5, self._trackLengthStuds),
+	local overdriveZ = self._trackLengthStuds * self._baseSprintCfg.overdriveTriggerNorm
+	makePart(
+		"OverdriveLineMarker",
+		Vector3.new(54, 0.2, 1.4),
+		CFrame.new(0, 0.12, overdriveZ),
+		Color3.fromRGB(255, 208, 0),
+		Enum.Material.Neon,
 		arena,
-		nil
+		0
 	)
 
-	-- Greybox Maglev Express Head
+	-- HOLLOW Finish Gate Arch at exact 100m (357.14 studs) — Left/Right pillars + top crossbar + translucent tape!
+	local finishZ = self._trackLengthStuds
+	makePart(
+		"FinishGatePillar_L",
+		Vector3.new(3.2, 26.0, 4.0),
+		CFrame.new(-30.5, 13.0, finishZ),
+		Color3.fromRGB(255, 208, 0),
+		Enum.Material.SmoothPlastic,
+		arena,
+		0
+	)
+	makePart(
+		"FinishGatePillar_R",
+		Vector3.new(3.2, 26.0, 4.0),
+		CFrame.new(30.5, 13.0, finishZ),
+		Color3.fromRGB(255, 208, 0),
+		Enum.Material.SmoothPlastic,
+		arena,
+		0
+	)
+	local finishBar = makePart(
+		"FinishGateArch",
+		Vector3.new(64.2, 3.6, 4.2),
+		CFrame.new(0, 25.5, finishZ),
+		Color3.fromRGB(255, 208, 0),
+		Enum.Material.Neon,
+		arena,
+		0
+	)
+	local finishBill = Instance.new("BillboardGui")
+	finishBill.Size = UDim2.fromScale(24, 4.5)
+	finishBill.StudsOffset = Vector3.new(0, 4.6, 0)
+	finishBill.MaxDistance = 420
+	finishBill.AlwaysOnTop = false
+	finishBill.Parent = finishBar
+	local finishTxt = Instance.new("TextLabel")
+	finishTxt.Size = UDim2.fromScale(1, 1)
+	finishTxt.BackgroundColor3 = Color3.fromRGB(16, 22, 34)
+	finishTxt.BackgroundTransparency = 0.15
+	finishTxt.Font = Enum.Font.GothamBlack
+	finishTxt.TextScaled = true
+	finishTxt.TextColor3 = Color3.fromRGB(255, 208, 0)
+	finishTxt.Text = "FINISH — 100m"
+	finishTxt.Parent = finishBill
+
+	-- Hanging translucent Solar Gold finish tape (non-solid, runs cleanly across chest height)
+	makePart(
+		"FinishTapeRibbon",
+		Vector3.new(54.0, 0.8, 0.25),
+		CFrame.new(0, 4.0, finishZ),
+		Color3.fromRGB(255, 208, 0),
+		Enum.Material.Neon,
+		arena,
+		0.45
+	)
+
+	-- 3-Car Maglev Express Bullet Train (Lead head + 2 sleek passenger cars with glowing cobalt stripes)
 	local maglevSpec = AssetRegistry.GetModelSpec("prop_maglev_express_head")
 	local maglev = makeGreyboxPart(
 		"MaglevExpressHead",
 		"prop_maglev_express_head",
 		CFrame.new(MAGLEV_X_OFFSET, maglevSpec.sizeStuds.y * 0.5, LANE_START_Z),
 		arena,
-		nil
+		Color3.fromRGB(238, 244, 252)
 	)
+	local headGlow = makePart(
+		"MaglevHeadStripe",
+		Vector3.new(maglevSpec.sizeStuds.x + 0.3, 1.4, maglevSpec.sizeStuds.z - 2.0),
+		maglev.CFrame * CFrame.new(0, 1.2, 0),
+		Color3.fromRGB(0, 175, 255),
+		Enum.Material.Neon,
+		maglev,
+		0
+	)
+	headGlow.Anchored = false
+	local headWeld = Instance.new("WeldConstraint")
+	headWeld.Part0 = maglev
+	headWeld.Part1 = headGlow
+	headWeld.Parent = headGlow
+
 	self._maglevPart = maglev
+	self._maglevCars = {}
+
+	for carIdx = 1, 2 do
+		local carZ = LANE_START_Z - carIdx * MAGLEV_CAR_SPACING_STUDS
+		local car = makePart(
+			string.format("MaglevExpressCar_%d", carIdx),
+			Vector3.new(maglevSpec.sizeStuds.x, maglevSpec.sizeStuds.y - 0.6, 62.0),
+			CFrame.new(MAGLEV_X_OFFSET, (maglevSpec.sizeStuds.y - 0.6) * 0.5, carZ),
+			Color3.fromRGB(224, 232, 245),
+			Enum.Material.SmoothPlastic,
+			arena,
+			0
+		)
+		local carGlow = makePart(
+			string.format("MaglevCarStripe_%d", carIdx),
+			Vector3.new(maglevSpec.sizeStuds.x + 0.3, 1.4, 58.0),
+			car.CFrame * CFrame.new(0, 1.0, 0),
+			Color3.fromRGB(0, 175, 255),
+			Enum.Material.Neon,
+			car,
+			0
+		)
+		carGlow.Anchored = false
+		local carWeld = Instance.new("WeldConstraint")
+		carWeld.Part0 = car
+		carWeld.Part1 = carGlow
+		carWeld.Parent = carGlow
+
+		table.insert(self._maglevCars, car)
+	end
 end
 
 function TurboSprintServer.Prepare(
@@ -291,49 +611,21 @@ function TurboSprintServer.Prepare(
 	self._lanes = {}
 
 	local isRanked = (matchConfig.modeId == "RANKED_TIMETRIAL")
-	self._sprintCfg.lagAssistEnabled = if isRanked then false else true
-	self._comboCfg.maxDragReliefPct = if isRanked
-		then ActiveProfile.controlsAndFeel.rankedRhythmComboDragReliefMaxPct
-		else ActiveProfile.controlsAndFeel.rhythmComboDragReliefMaxPct
-
 	self:_spawnGreyboxArena()
 	local arena = self._arenaFolder :: Folder
 
 	for _, entry in ipairs(laneRoster) do
-		local archSpec = findArchetypeSpec(entry.archetypeId)
-		local laneSprintCfg: SprintKinematics.SprintConfig = table.clone(self._sprintCfg)
-		local laneRendaCfg: RendaPhysics.RendaConfig = table.clone(self._rendaCfg)
-		local initialLaunch = laneSprintCfg.launchBurstNorm
+		local archSpec = ArchetypePassives.FindArchetype(entry.archetypeId)
+		-- Fix #2: Clone rendaCfg, sprintCfg, comboCfg cleanly per lane (NEVER mutate shared configs!)
+		local bundle = ArchetypePassives.BuildLaneBundle(
+			entry.archetypeId,
+			isRanked,
+			self._baseRendaCfg,
+			self._baseSprintCfg,
+			self._baseComboCfg
+		)
 
-		if isRanked then
-			laneSprintCfg.archetypeSpeedMult =
-				ActiveProfile.archetypeBalanceRules.rankedNormalizedBaseSpeedMult
-		elseif archSpec then
-			laneSprintCfg.archetypeSpeedMult = archSpec.stats.speedMult
-			local pParams = archSpec.casualPassive.parameters
-			local launchBonus = pParams.launchBurstBonusPct
-			if type(launchBonus) == "number" then
-				initialLaunch = math.min(1.0, initialLaunch * (1 + launchBonus / 100))
-			end
-			local launchPenalty = pParams.launchBurstPenaltyPct
-			if type(launchPenalty) == "number" then
-				initialLaunch = math.max(0.25, initialLaunch * (1 - launchPenalty / 100))
-			end
-			local customOverdrive = pParams.overdriveTriggerNorm
-			if type(customOverdrive) == "number" then
-				laneSprintCfg.overdriveTriggerNorm = customOverdrive
-			end
-			local dragReduction = pParams.quadDragReductionPct
-			if type(dragReduction) == "number" then
-				laneRendaCfg.quadDragRatePerSec *= (1 - dragReduction / 100)
-			end
-			local dragPenalty = pParams.quadDragPenaltyPct
-			if type(dragPenalty) == "number" then
-				laneRendaCfg.quadDragRatePerSec *= (1 + dragPenalty / 100)
-			end
-		end
-
-		local renda = RendaPhysics.NewState(initialLaunch)
+		local renda = RendaPhysics.NewState(bundle.runtime.initialLaunchNorm)
 		local combo = RhythmCombo.NewState()
 		local runner = SprintKinematics.NewRunnerState()
 
@@ -343,7 +635,10 @@ function TurboSprintServer.Prepare(
 			local tierName = entry.botSkillTier or "pro"
 			local tier = ActiveProfile.aiBotController.botSkillTiers[tierName]
 				or ActiveProfile.aiBotController.botSkillTiers.pro
-			botState = BotController.NewState(initialLaunch, 0x1634FAD7 + entry.laneIndex * 9973)
+			botState = BotController.NewState(
+				bundle.runtime.initialLaunchNorm,
+				0x1634FAD7 + entry.laneIndex * 9973
+			)
 			botCfg = {
 				rubberBandProportionalGainKp = ActiveProfile.aiBotController.rubberBandProportionalGainKp,
 				velocitySmoothingTauSec = ActiveProfile.aiBotController.velocitySmoothingTauSec,
@@ -378,18 +673,17 @@ function TurboSprintServer.Prepare(
 		rigPart:SetAttribute("IsBot", entry.isBot)
 		rigPart:SetAttribute("DisplayName", entry.displayName)
 		rigPart:SetAttribute("ArchetypeId", entry.archetypeId)
-		rigPart:SetAttribute(
-			"PassiveId",
-			if not isRanked and archSpec then archSpec.casualPassive.id else "RANKED_NORMALIZED"
-		)
+		rigPart:SetAttribute("PassiveId", bundle.runtime.passiveId)
 
 		self._lanes[entry.laneIndex] = {
 			roster = entry,
 			renda = renda,
-			rendaCfg = laneRendaCfg,
+			rendaCfg = bundle.rendaCfg,
 			combo = combo,
+			comboCfg = bundle.comboCfg,
 			runner = runner,
-			sprintCfg = laneSprintCfg,
+			sprintCfg = bundle.sprintCfg,
+			passiveRuntime = bundle.runtime,
 			bot = botState,
 			botConfig = botCfg,
 			rankedValid = true,
@@ -412,13 +706,15 @@ function TurboSprintServer.OnInputPulse(
 		lane.rankedValid = false
 	end
 
-	local outcome = RendaPhysics.ApplyInputPulse(
-		lane.renda,
-		pulse.actionMask,
-		lane.rendaCfg,
+	local pulseMult = ArchetypePassives.ComputePulseMultiplier(
+		lane.passiveRuntime,
+		lane.runner.posNorm,
 		pulse.effectiveMult
 	)
-	RhythmCombo.RecordPulse(lane.combo, outcome.wasCleanAlternating, antiMacroClean, self._comboCfg)
+
+	local outcome =
+		RendaPhysics.ApplyInputPulse(lane.renda, pulse.actionMask, lane.rendaCfg, pulseMult)
+	RhythmCombo.RecordPulse(lane.combo, outcome.wasCleanAlternating, antiMacroClean, lane.comboCfg)
 end
 
 function TurboSprintServer.Step(
@@ -426,7 +722,6 @@ function TurboSprintServer.Step(
 	dt: number,
 	elapsedSec: number
 ): boolean
-	-- Brain Audit Fix #1: Once timeout-locked (BRAKE_COAST / post-durationSec), block all unfinished lane progress & FINISH writes
 	if self._timeoutLocked then
 		return true
 	end
@@ -434,10 +729,11 @@ function TurboSprintServer.Step(
 		self:LockUnfinishedOnTimeout()
 		return true
 	end
+
 	-- Determine current leader position for Casual Lag-Assist LUT
 	local leaderPos = 0.0
 	local humanLeaderPos = 0.0
-	local humanLeaderSpeed = self._sprintCfg.launchBurstNorm
+	local humanLeaderSpeed = self._baseSprintCfg.launchBurstNorm
 	for _, lane in pairs(self._lanes) do
 		if lane.runner.posNorm > leaderPos then
 			leaderPos = lane.runner.posNorm
@@ -448,15 +744,17 @@ function TurboSprintServer.Step(
 		end
 	end
 
-	-- Advance Maglev Express pacemaker smoothly along parallel rail
+	-- Advance 3-Car Maglev Express pacemaker smoothly along parallel rail
 	self._maglevPosNorm = math.clamp(elapsedSec / MAGLEV_TARGET_FINISH_SEC, 0, 1.15)
+	local maglevHeadZ = LANE_START_Z + self._maglevPosNorm * self._trackLengthStuds
 	if self._maglevPart then
 		local halfY = self._maglevPart.Size.Y * 0.5
-		self._maglevPart.CFrame = CFrame.new(
-			MAGLEV_X_OFFSET,
-			halfY,
-			LANE_START_Z + self._maglevPosNorm * self._trackLengthStuds
-		)
+		self._maglevPart.CFrame = CFrame.new(MAGLEV_X_OFFSET, halfY, maglevHeadZ)
+	end
+	for carIdx, carPart in ipairs(self._maglevCars) do
+		local halfY = carPart.Size.Y * 0.5
+		carPart.CFrame =
+			CFrame.new(MAGLEV_X_OFFSET, halfY, maglevHeadZ - carIdx * MAGLEV_CAR_SPACING_STUDS)
 	end
 
 	local allFinished = true
@@ -465,7 +763,12 @@ function TurboSprintServer.Step(
 		if lane.roster.isBot and lane.bot and lane.botConfig and not lane.runner.finished then
 			local botPulse = BotController.StepSkillPulse(lane.bot, dt, lane.botConfig)
 			if botPulse ~= GameTypes.ACTION_NONE then
-				RendaPhysics.ApplyInputPulse(lane.renda, botPulse, lane.rendaCfg, 1.0)
+				local botMult = ArchetypePassives.ComputePulseMultiplier(
+					lane.passiveRuntime,
+					lane.runner.posNorm,
+					1.0
+				)
+				RendaPhysics.ApplyInputPulse(lane.renda, botPulse, lane.rendaCfg, botMult)
 			end
 			if lane.botConfig.enableRubberBand then
 				local guided = BotController.StepRubberBandSpeed(
@@ -480,12 +783,26 @@ function TurboSprintServer.Step(
 			end
 		end
 
-		local relief = RhythmCombo.Step(lane.combo, dt, self._comboCfg)
+		-- Apply dynamic Casual Passive step modifiers (Zephyr high-speed drag, Ironclad mid/homestretch, Pulse surge)
+		ArchetypePassives.PrepareStepModifiers(
+			lane.passiveRuntime,
+			lane.renda,
+			lane.runner.posNorm,
+			dt,
+			lane.rendaCfg,
+			lane.sprintCfg
+		)
+
+		local relief = RhythmCombo.Step(lane.combo, dt, lane.comboCfg)
 		local v0 = lane.renda.speedNorm
 		local v1 = RendaPhysics.Step(lane.renda, dt, lane.rendaCfg, relief)
 
 		local stepEvents =
 			SprintKinematics.StepRunner(lane.runner, v0, v1, leaderPos, dt, lane.sprintCfg)
+
+		if stepEvents.triggeredOverdrive then
+			ArchetypePassives.OnOverdriveTriggered(lane.passiveRuntime)
+		end
 
 		if not lane.roster.isBot or lane.roster.laneIndex == 1 then
 			if stepEvents.triggeredOverdrive then
@@ -634,6 +951,7 @@ function TurboSprintServer.Cleanup(self: TurboSprintServerInstance)
 	self._janitor:Cleanup()
 	self._arenaFolder = nil
 	self._maglevPart = nil
+	self._maglevCars = {}
 	self._lanes = {}
 end
 

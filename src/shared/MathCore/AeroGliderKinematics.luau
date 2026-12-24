@@ -202,7 +202,8 @@ function AeroGliderKinematics.Step(
 		state.progressNorm = state.runwayProgressNorm * 0.25
 		state.altitudeNorm = 0
 
-		if not state.triggeredOverdrive and state.renda.speedNorm >= 0.45 then
+		-- Fix #7: Raise runway Overdrive threshold from 0.45 to 0.70 so Overdrive triggers at high runway speed
+		if not state.triggeredOverdrive and state.renda.speedNorm >= 0.70 then
 			state.triggeredOverdrive = true
 			ev.triggeredOverdrive = true
 		end

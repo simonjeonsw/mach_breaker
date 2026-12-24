@@ -34,7 +34,7 @@ export type TournamentServiceInstance = typeof(setmetatable(
 		_economyService: EconomyService.EconomyServiceInstance?,
 		_bracket: TournamentBracket.BracketState?,
 		_laneToContestantId: { [number]: string },
-		_onChampionBanner: ((championName: string, finishTimeSec: number) -> ())?,
+		_onChampionBanner: ((championName: string, bestScore: number, scoreUnit: string) -> ())?,
 	},
 	TournamentService
 ))
@@ -47,7 +47,11 @@ function TournamentService.new(): TournamentServiceInstance
 		_economyService = nil :: EconomyService.EconomyServiceInstance?,
 		_bracket = nil :: TournamentBracket.BracketState?,
 		_laneToContestantId = {} :: { [number]: string },
-		_onChampionBanner = nil :: ((championName: string, finishTimeSec: number) -> ())?,
+		_onChampionBanner = nil :: ((
+			championName: string,
+			bestScore: number,
+			scoreUnit: string
+		) -> ())?,
 	}, TournamentService)
 end
 
@@ -56,7 +60,11 @@ function TournamentService.Init(
 	remotes: Remotes.RemoteHandles,
 	dataService: DataService.DataServiceInstance,
 	economyService: EconomyService.EconomyServiceInstance,
-	onChampionBanner: ((championName: string, finishTimeSec: number) -> ())?
+	onChampionBanner: ((
+		championName: string,
+		bestScore: number,
+		scoreUnit: string
+	) -> ())?
 )
 	self._remotes = remotes
 	self._dataService = dataService
@@ -102,8 +110,21 @@ function TournamentService._broadcastBracket(self: TournamentServiceInstance)
 		})
 	end
 
+	-- Fix #5: Convert integer UserId dictionaries to string-keyed dictionaries for safe RemoteEvent serialization
+	local eliminatedStr: { [string]: boolean } = {}
+	for uid, isElim in pairs(bracket.eliminatedUserIds) do
+		if isElim then
+			eliminatedStr[tostring(uid)] = true
+		end
+	end
+	local cheerPicksStr: { [string]: string } = {}
+	for uid, pickId in pairs(bracket.cheerPicks) do
+		cheerPicksStr[tostring(uid)] = pickId
+	end
+
 	remotes.TournamentSync:FireAllClients({
 		active = not bracket.isComplete,
+		isComplete = bracket.isComplete,
 		roundIndex = bracket.roundIndex,
 		totalRounds = #bracket.roundsConfig,
 		targetCutoff = TournamentBracket.GetTargetCutoff(bracket),
@@ -111,8 +132,8 @@ function TournamentService._broadcastBracket(self: TournamentServiceInstance)
 		eventId = self:GetActiveRoundEventId(),
 		eventRotation = ActiveProfile.tournamentConfig.eventRotation,
 		activeContestants = finalists,
-		eliminatedUserIds = bracket.eliminatedUserIds,
-		cheerPicks = bracket.cheerPicks,
+		eliminatedUserIds = eliminatedStr,
+		cheerPicks = cheerPicksStr,
 		cheerBonusCoins = ActiveProfile.tournamentConfig.cheerPredictionBonusCoins,
 		championName = if bracket.champion then bracket.champion.displayName else nil,
 	})
@@ -210,7 +231,8 @@ end
 function TournamentService.ResolveRoundVerdicts(
 	self: TournamentServiceInstance,
 	verdicts: { GameTypes.LaneVerdict },
-	scoreDirection: string?
+	scoreDirection: string?,
+	scoreUnit: string?
 ): TournamentBracket.RoundAdvanceOutcome?
 	local bracket = self._bracket
 	if not bracket then
@@ -255,16 +277,20 @@ function TournamentService.ResolveRoundVerdicts(
 						cfg.championMedals
 					)
 				end
-				local bestTime = if verdicts[1] then verdicts[1].scoreValue else 0
+				local bestScore = if verdicts[1] then verdicts[1].scoreValue else 0
+				local unit = scoreUnit or "sec"
+				local formattedScore = if unit == "m"
+					then string.format("%.1fm", bestScore)
+					else string.format("%.2fs", bestScore)
 				print(
 					string.format(
-						"[TournamentService] KNOCKOUT CHAMPION: %s (%.2fs)",
+						"[TournamentService] KNOCKOUT CHAMPION: %s (%s)",
 						champ.displayName,
-						bestTime
+						formattedScore
 					)
 				)
 				if self._onChampionBanner then
-					self._onChampionBanner(champ.displayName, bestTime)
+					self._onChampionBanner(champ.displayName, bestScore, unit)
 				end
 			end
 

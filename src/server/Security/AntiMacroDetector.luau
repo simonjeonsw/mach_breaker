@@ -104,10 +104,24 @@ end
 function AntiMacroDetector.EvaluatePulse(
 	self: AntiMacroDetectorInstance,
 	playerId: number,
-	serverNowSec: number
+	serverNowSec: number,
+	actionMask: number?
 ): AntiMacroVerdict
 	local cfg = self._config
 	local state = self:GetPlayerState(playerId)
+
+	-- Fix #8: Skip rate-window & interval-entropy counting for ACTION_CENTER (0x20 / Space timing presses in Ev01/Ev02)
+	-- so rapid L/R runners pressing Space never receive false-positive macro flags.
+	if actionMask == 0x20 then
+		return {
+			effectiveMult = 1.0,
+			isFlagged = false,
+			reason = "OK",
+			rankedValid = state.rankedValid,
+			observedRate1s = #state.timestamps,
+			intervalStdDevMs = nil,
+		}
+	end
 
 	if state.lastPressSec ~= nil and serverNowSec < state.lastPressSec then
 		state.violationsCount += 1

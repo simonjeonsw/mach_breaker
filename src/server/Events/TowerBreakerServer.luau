@@ -35,6 +35,7 @@ export type TowerBreakerServerInstance = typeof(setmetatable(
 		DisplayName: string,
 		ScoreUnit: string,
 		ScoreDirection: GameTypes.ScoreDirection,
+		DurationSec: number,
 		_janitor: any,
 		_arenaFolder: Folder?,
 		_lanes: { BreakerLaneState },
@@ -90,6 +91,7 @@ function TowerBreakerServer.new(): TowerBreakerServerInstance
 		DisplayName = ev02.displayName,
 		ScoreUnit = ev02.scoreUnit,
 		ScoreDirection = ev02.scoreDirection :: GameTypes.ScoreDirection,
+		DurationSec = ev02.durationSec,
 		_janitor = Janitor.new(),
 		_arenaFolder = nil :: Folder?,
 		_lanes = {} :: { BreakerLaneState },
@@ -342,21 +344,25 @@ function TowerBreakerServer.GetSnapshot(
 	elapsedSec: number
 ): GameTypes.RaceSnapshot
 	local lanesOut: { GameTypes.LaneSnapshot } = table.create(GameTypes.MAX_LANES)
-	local smashGaugeNorm = 0
+	local firstHumanGaugeNorm = 0
+	local foundHuman = false
 	for i = 1, GameTypes.MAX_LANES do
 		local lane = self._lanes[i]
 		if lane then
-			if not lane.roster.isBot then
-				smashGaugeNorm = math.clamp(
-					lane.breaker.powerSmashCharge / math.max(1, lane.breakerCfg.powerSmashGaugeMax),
-					0,
-					1
-				)
+			-- Fix #7: Compute each lane's own smash gauge norm (never leak across lanes!)
+			local laneGaugeNorm = math.clamp(
+				lane.breaker.powerSmashCharge / math.max(1, lane.breakerCfg.powerSmashGaugeMax),
+				0,
+				1
+			)
+			if not lane.roster.isBot and not foundHuman then
+				firstHumanGaugeNorm = laneGaugeNorm
+				foundHuman = true
 			end
 			lanesOut[i] = {
 				laneIndex = i,
 				posNorm = math.clamp(lane.breaker.progressNorm, 0, 1),
-				speedNorm = smashGaugeNorm,
+				speedNorm = laneGaugeNorm,
 				isOverdrive = lane.breaker.powerSmashReady,
 				isFinished = lane.breaker.finished,
 			}
@@ -373,7 +379,7 @@ function TowerBreakerServer.GetSnapshot(
 
 	return {
 		serverTickMs = math.floor(elapsedSec * 1000),
-		maglevPosNorm = smashGaugeNorm,
+		maglevPosNorm = firstHumanGaugeNorm,
 		overdriveBitmask = 0,
 		finishedBitmask = 0,
 		reservedFlags = 2, -- Event 02 flag

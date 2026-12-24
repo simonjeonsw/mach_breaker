@@ -11,12 +11,21 @@ All remotes live under `ReplicatedStorage.Remotes` and are typed strictly in `sr
 
 | Remote Name | Instance Type | Direction | Payload Schema (Strict Luau Types) | Rate Limit (`hyper_stride_v1`) | Server Authority & Validation Rules |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `MashPulse` | `RemoteEvent` | `C -> S` | `buffer` (6 bytes): `u8 laneActionMask` (`0x40=L, 0x10=R, 0x50=Both, 0x20=Center`), `u8 seqId`, `f32 clientElapsedSec` | `<= 20/sec` hard drop (`<= 16/sec` gameplay cap) | Phase MUST be `ACTIVE`; finite `clientElapsedSec`; monotonic `seqId`; passed through `AntiMacroDetector` before impulse integration |
-| `ActionCommit` | `RemoteEvent` | `C -> S` | `{ actionId: string, payload: { [string]: number | string } }` | `<= 15/sec` | Used for archetype select, mode vote, queue ready, and timing actions; validates whitelist enum & cooldown |
-| `PurchaseRequest` | `RemoteEvent` | `C -> S` | `{ catalogItemId: string, currencyId: "soft_coin" | "prestige_token" }` | `<= 2/sec` | Server looks up price from SSOT catalog; atomic balance check; never accepts client-supplied price |
-| `StateSync` | `RemoteEvent` | `S -> C` | `{ phase: string, modeId: string, eventId: string, serverTime: number, countdownEnd: number, laneRoster: { LaneInfo } }` | On state transition | Authoritative server broadcast; drives Client FSM and HUD transitions |
-| `VerdictSync` | `RemoteEvent` | `S -> C` | `{ laneResults: { LaneResult }, newWorldRecord: boolean, nearMissDeltaSec: number? }` | Once per heat | Authoritative finish time (`0.01s`), rank, reward grant receipt, and near-miss telemetry |
-| `RaceSnapshot` | `UnreliableRemoteEvent` | `S -> C` | **32-byte packed `buffer`** (see Section 2) | `20 Hz` (`50 ms` tick) | Read-only cosmetic/interpolation snapshot for all 8 lanes + Maglev Express rival; never mutates saved state |
+| `MashPulse` (`Rem_MashPulse`) | `RemoteEvent` | `C -> S` | `buffer` (6 bytes): `u8 laneActionMask` (`0x40=L, 0x10=R, 0x50=Both, 0x20=Center`), `u8 seqId`, `f32 clientElapsedSec` | `<= 20/sec` hard drop (`<= 16/sec` gameplay cap) | Phase MUST be `ACTIVE`/`GO_LAUNCH`; finite `clientElapsedSec`; passed through `AntiMacroDetector` (`ACTION_CENTER` skips mash rate/entropy window) |
+| `ActionCommit` (`Rem_ActionCommit`) | `RemoteEvent` | `C -> S` | `{ actionId: string, archetypeId?: string, modeId?: string }` | `<= 15/sec` | Archetype select, queued mode vote, and `RETRY_HEAT` requeue; validates whitelist enum |
+| `PurchaseRequest` (`Rem_PurchaseRequest`) | `RemoteEvent` | `C -> S` | `{ action: "unlock" | "equip" | "set_vfx_quality", category?: string, itemId?: string, vfxQuality?: string }` | `<= 2/sec` | Server looks up price from SSOT catalog; atomic balance check via `ShopLedger`; never accepts client-supplied price |
+| `ModeSelect` (`Rem_ModeSelect`) | `RemoteEvent` | `C -> S` | `{ modeId: "CASUAL_HEAT" | "RANKED_TIMETRIAL" | "KNOCKOUT_TOURNAMENT" }` | `<= 3/sec` | Applies immediately in `LOBBY`; queues safely into `_queuedModeId` during active heats (never resets active tournament mid-race) |
+| `EventSelect` (`Rem_EventSelect`) | `RemoteEvent` | `C -> S` | `{ eventId: string }` | `<= 3/sec` | Validates `EventRegistry.IsSupported(eventId)`; applies immediately in `LOBBY` or queues safely for next heat |
+| `CheerPick` (`Rem_CheerPick`) | `RemoteEvent` | `C -> S` | `{ contestantId: string }` | `<= 2/sec` | Zero-risk free-coin spectator finalist prediction; validates sender is eliminated & target is active |
+| `QuestClaim` (`Rem_QuestClaim`) | `RemoteEvent` | `C -> S` | `{ questId: string }` | `<= 3/sec` | Claims completed daily quest via `DailyRetention.TryClaimQuest` and routes reward through `EconomyService` |
+| `StateSync` (`Rem_StateSync`) | `RemoteEvent` | `S -> C` | `{ phase, roundNumber, modeId, queuedModeId?, queuedEventId?, eventId, selectedEventId, serverTime, phaseDurationSec, laneRoster }` | On state transition | Authoritative server broadcast; drives Client FSM, event switching, and HUD transitions |
+| `VerdictSync` (`Rem_VerdictSync`) | `RemoteEvent` | `S -> C` | `{ roundNumber, modeId, eventId, scoreUnit, verdicts, coinsAwardedByLane, medalsAwardedByLane, personalBestByLane }` | Once per heat | Authoritative finish score, rank, reward grant receipt (coins + WR medals), and near-miss telemetry |
+| `ProfileSync` (`Rem_ProfileSync`) | `RemoteEvent` | `S -> C` | `{ coins, medals, unlockedArchetypes, equippedArchetype, unlockedCosmetics, equippedAura, equippedFinishVfx, vfxQuality, dailyStreak, dailyQuests, modePreference }` | On load & mutation | Read-only client wallet, loadout, and daily quest state mirror |
+| `PolicySync` (`Rem_PolicySync`) | `RemoteEvent` | `S -> C` | `PolicyFlags` (`ArePaidRandomItemsRestricted`, `IsPaidItemTradingAllowed`, etc.) | On player join | Drives conservative PolicyService store compliance UI |
+| `GhostSync` (`Rem_GhostSync`) | `RemoteEvent` | `S -> C` | `{ eventId, scoreUnit, enabled, pbGhostBuf?, pbTimeSec?, serverBestBuf?, serverBestHolder?, serverBestTimeSec? }` | On Ranked heat start | Streams 500-byte (25s @ 10Hz) PB & Ranked-only Server #1 holographic ghost buffers |
+| `TournamentSync` (`Rem_TournamentSync`) | `RemoteEvent` | `S -> C` | `{ active, isComplete, roundIndex, totalRounds, targetCutoff, isFinalRound, eventId, activeContestants, eliminatedUserIds: {[string]: boolean}, cheerPicks: {[string]: string} }` | On bracket update | **String-Key Serialization Rule**: All `UserId`-keyed dictionaries MUST be serialized with `tostring(userId)` keys before firing `RemoteEvent` so sparse integer keys are never dropped by Roblox's serializer |
+| `ServerBroadcast` (`Rem_ServerBroadcast`) | `RemoteEvent` | `S -> C` | `{ kind: "NEW_WORLD_RECORD" | "KNOCKOUT_CHAMPION", title: string, subtitle: string, timestamp: number }` | On WR / Cup finish | Global stadium announcement banner (rendered below `LobbyEventBar` to avoid UI collision) |
+| `RaceSnapshot` (`Rem_RaceSnapshot`) | `UnreliableRemoteEvent` | `S -> C` | **32-byte packed `buffer`** (see Section 2) | `20 Hz` (`50 ms` tick) | Read-only cosmetic/interpolation snapshot for all 8 lanes + Maglev Express / event telemetry |
 
 ---
 
@@ -72,7 +81,7 @@ All checks run server-side using **server receipt timestamps** (`os.clock()`, NE
 ---
 
 ## 4. Persistence (`ProfileStore`) & Roblox Policy Compliance Matrix
-- **DataStore Prefix**: `hyper-stride_profile_v1` | **`SchemaVersion`**: `1` (full schema in `08_TECHNICAL_DESIGN_DOC.md`).
+- **DataStore Prefix**: `hyper-stride_profile_v1` | **`SchemaVersion`**: `2` (full schema in `08_TECHNICAL_DESIGN_DOC.md`).
 - **Session Locking**: Mandatory via `ProfileStore` to prevent item/currency duplication across server hops.
 - **PolicyService Gates (`enforcePolicyService = true`)**:
   - `PolicyService:GetPolicyInfoForPlayerAsync(player)` cached per session on join.
