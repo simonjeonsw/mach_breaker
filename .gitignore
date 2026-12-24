@@ -45,3 +45,6 @@ assets_raw/blend_workfiles/
 # OS files
 .DS_Store
 Thumbs.db
+
+__pycache__/
+*.pyc
