@@ -149,6 +149,18 @@ def evaluate_dimensions_within_1pct(final_size_m: Vector, target_meters: Vector)
     return rel_err <= 0.01
 
 
+def evaluate_per_axis_error_pct(final_size_m: Vector, target_meters: Vector) -> dict:
+    def _axis_err(final_val: float, target_val: float) -> float:
+        denom = max(abs(target_val), 1e-6)
+        return round((abs(final_val - target_val) / denom) * 100.0, 3)
+
+    return {
+        "x": _axis_err(final_size_m.x, target_meters.x),
+        "y": _axis_err(final_size_m.y, target_meters.y),
+        "z": _axis_err(final_size_m.z, target_meters.z),
+    }
+
+
 def enforce_triangle_budget(objs, max_tris: int):
     tris = count_triangles(objs)
     if tris <= max_tris or tris == 0:
@@ -255,14 +267,17 @@ def main():
     forward_axis = spec.get("forwardAxisBlender", "-Y")
 
     normalize_scale_and_pivot(objs, target_meters, pivot_rule)
-    non_manifold = check_and_clean_topology(objs)
+    check_and_clean_topology(objs)
     hard_cap = min(int(spec["maxTriangles"]), 20000)
     final_tris = enforce_triangle_budget(objs, hard_cap)
+    # TASK-041 [P2-2]: Re-run topology check AFTER Decimate so post-decimation non-manifold edges fail G-ASSET3D
+    non_manifold = check_and_clean_topology(objs)
 
     min_v, max_v = world_bounds(objs)
     final_size_m = max_v - min_v
     origin_check = evaluate_origin_check(min_v, max_v, pivot_rule, tol_m=0.01)
     dims_within_1pct = evaluate_dimensions_within_1pct(final_size_m, target_meters)
+    per_axis_error_pct = evaluate_per_axis_error_pct(final_size_m, target_meters)
 
     fmt = spec.get("exportFormat", "glb")
     export_path = Path(args.export_dir) / f"{args.asset_key}.{fmt}"
@@ -284,6 +299,7 @@ def main():
         "watertightStatus": "PASS" if non_manifold == 0 else "FAIL_NON_MANIFOLD",
         "originCheck": origin_check,
         "dimensionsWithin1Pct": dims_within_1pct,
+        "perAxisErrorPct": per_axis_error_pct,
         "forwardAxisExpected": forward_axis,
         "finalDimensionsMeters": {"x": round(final_size_m.x, 4), "y": round(final_size_m.y, 4), "z": round(final_size_m.z, 4)},
         "finalDimensionsStuds": {"x": round(final_size_m.x / ratio, 3), "y": round(final_size_m.z / ratio, 3), "z": round(final_size_m.y / ratio, 3)},

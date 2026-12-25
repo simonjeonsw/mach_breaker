@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
 local AssetRegistry = require(ReplicatedStorage.Shared.AssetRegistry)
+local EntityVisualAdapter = require(ReplicatedStorage.Shared.Visuals.EntityVisualAdapter)
 
 export type VfxQualityLevel = "High" | "Medium" | "Low" | "Off"
 
@@ -169,8 +170,8 @@ function VfxManager.TriggerFinishExplosion(self: VfxManagerInstance, localLaneIn
 	if not arena then
 		return
 	end
-	local runnerPart = arena:FindFirstChild(string.format("LaneRunner_%d", localLaneIndex))
-	if not (runnerPart and runnerPart:IsA("BasePart")) then
+	local runnerEntity = arena:FindFirstChild(string.format("LaneRunner_%d", localLaneIndex))
+	if not (runnerEntity and EntityVisualAdapter.IsVisualEntity(runnerEntity)) then
 		return
 	end
 
@@ -183,7 +184,7 @@ function VfxManager.TriggerFinishExplosion(self: VfxManagerInstance, localLaneIn
 	burst.Color = self._finishVfxColor
 	burst.Transparency = 0.15
 	burst.Size = Vector3.new(3, 3, 3)
-	burst.CFrame = runnerPart.CFrame
+	burst.CFrame = EntityVisualAdapter.GetWorldCFrame(runnerEntity)
 	burst.Parent = arena
 
 	local tw = TweenService:Create(
@@ -271,29 +272,34 @@ function VfxManager.Step(
 )
 	self:_setSpeedLinesVisible(inOverdrive, dt)
 
+	-- TASK-041 [P1-5]: True rising-edge shockwave trigger so Ev02 multi-Power-Smash triggers fresh rings!
+	if not inOverdrive then
+		self._overdriveTriggered = false
+	end
+
 	local arena = workspace:FindFirstChild("ActiveArena")
 	if not arena then
 		return
 	end
 
-	local runnerPart = arena:FindFirstChild(string.format("LaneRunner_%d", localLaneIndex))
-	if not (runnerPart and runnerPart:IsA("BasePart")) then
+	local runnerEntity = arena:FindFirstChild(string.format("LaneRunner_%d", localLaneIndex))
+	if not (runnerEntity and EntityVisualAdapter.IsVisualEntity(runnerEntity)) then
 		return
 	end
 
-	-- Diegetic Kinetic Core Color Language (Fix #8: preserves archetype accent color below 0.45 speed!)
-	local accentAttr = runnerPart:GetAttribute("ArchetypeAccentHex")
+	-- Diegetic Kinetic Core Color Language (polymorphic via EntityVisualAdapter; preserves Model PBR skins!)
+	local accentAttr = runnerEntity:GetAttribute("ArchetypeAccentHex")
 	local baseAccentColor = if type(accentAttr) == "string"
 		then parseHexColor(accentAttr, COLOR_COBALT)
 		else COLOR_COBALT
 
 	if inOverdrive then
-		runnerPart.Color = self._auraSecondaryColor
-		self:TriggerOverdriveShockwave(runnerPart.Position)
+		EntityVisualAdapter.SetVisualColor(runnerEntity, self._auraSecondaryColor)
+		self:TriggerOverdriveShockwave(EntityVisualAdapter.GetWorldPosition(runnerEntity))
 	elseif speedNorm >= 0.45 then
-		runnerPart.Color = self._auraPrimaryColor
+		EntityVisualAdapter.SetVisualColor(runnerEntity, self._auraPrimaryColor)
 	else
-		runnerPart.Color = baseAccentColor
+		EntityVisualAdapter.SetVisualColor(runnerEntity, baseAccentColor)
 	end
 
 	-- Smooth TweenService fading Afterimage trail clones (High: 0.08s, Medium: 0.16s, Low/Off: off)
@@ -304,23 +310,20 @@ function VfxManager.Step(
 	self._afterimageAccumSec += dt
 	if self._afterimageAccumSec >= interval then
 		self._afterimageAccumSec = 0
-		local ghost = Instance.new("Part")
-		ghost.Name = "AfterimageClone"
-		ghost.Anchored = true
-		ghost.CanCollide = false
-		ghost.Material = Enum.Material.Neon
-		ghost.Color = self._auraPrimaryColor
-		ghost.Transparency = 0.55
-		ghost.Size = runnerPart.Size
-		ghost.CFrame = runnerPart.CFrame
-		ghost.Parent = arena
+		local ghost = EntityVisualAdapter.CreateAfterimageProxy(
+			runnerEntity,
+			self._auraPrimaryColor,
+			0.55,
+			arena
+		)
+		local targetSize = EntityVisualAdapter.GetBoundingSize(runnerEntity) * 1.12
 
 		local tw = TweenService:Create(
 			ghost,
 			TweenInfo.new(0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
 			{
 				Transparency = 1,
-				Size = runnerPart.Size * 1.12,
+				Size = targetSize,
 			}
 		)
 		tw.Completed:Connect(function()

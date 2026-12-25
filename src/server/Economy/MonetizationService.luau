@@ -51,6 +51,17 @@ function MonetizationService.OwnsGamePass(
 	return false
 end
 
+function MonetizationService.GetOwnedGamePasses(
+	self: MonetizationServiceInstance,
+	player: Player
+): { [string]: boolean }
+	local cache = self._gamePassCache[player.UserId]
+	if not cache then
+		return {}
+	end
+	return table.clone(cache)
+end
+
 function MonetizationService.IsServerHypeActive(self: MonetizationServiceInstance): boolean
 	return os.clock() < self._serverHypeEndsAt
 end
@@ -118,6 +129,9 @@ function MonetizationService._refreshPlayerGamePasses(
 	end
 	if player.Parent == Players then
 		self._gamePassCache[player.UserId] = ownedMap
+		if self._dataService then
+			self._dataService:SyncPlayer(player)
+		end
 	end
 end
 
@@ -208,6 +222,7 @@ function MonetizationService.Start(self: MonetizationServiceInstance)
 				if not wasPurchased then
 					return
 				end
+				local updated = false
 				for _, gp in ipairs(ActiveProfile.monetizationCatalog.gamePasses) do
 					if gp.robloxAssetId == gamePassId and gp.robloxAssetId > 0 then
 						local cache = self._gamePassCache[player.UserId]
@@ -216,7 +231,11 @@ function MonetizationService.Start(self: MonetizationServiceInstance)
 							self._gamePassCache[player.UserId] = cache
 						end
 						cache[gp.id] = true
+						updated = true
 					end
+				end
+				if updated and self._dataService then
+					self._dataService:SyncPlayer(player)
 				end
 			end
 		)

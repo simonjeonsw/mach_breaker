@@ -48,11 +48,14 @@ local localInHeat = false
 local currentPhase = "LOBBY"
 local activeEventId = "slice_01_turbo_sprint"
 local activeModeId = "CASUAL_HEAT"
+local lastStateModeId = "CASUAL_HEAT"
+local lastActiveLanes: { number } = {}
 local localPreferredModeId = "CASUAL_HEAT"
 local localPreferredEventId = "slice_01_turbo_sprint"
 local hasInitialProfileModeSync = false
 local hasManualModeSelection = false
 local equippedArchetypeId = "archetype_allrounder"
+local audioMuted = false
 local lastRoundNumber = -1
 local phaseStartClock = os.clock()
 local lastTournamentState: any = nil
@@ -124,6 +127,72 @@ local function isTournamentSpectatorPanelAllowed(tState: any): boolean
 	return true
 end
 
+-- TASK-041 [P0-1]: Single deterministic spectator & Lobby reconciliation helper invoked from
+-- BOTH StateSync and TournamentSync so packet arrival ordering never hijacks non-participating Lobby players!
+local function reconcileSpectatorAndLobbyState(): boolean
+	local isSpectating = (
+		lastStateModeId == "KNOCKOUT_TOURNAMENT"
+		and not localInHeat
+		and #lastActiveLanes > 0
+		and isTournamentSpectatorPanelAllowed(lastTournamentState)
+		and isLocalEliminated(lastTournamentState)
+	)
+	cameraDirector:SetSpectatorMode(isSpectating, lastActiveLanes)
+	if isSpectating and lastTournamentState then
+		retentionUI:UpdateSpectatorState(
+			true,
+			cameraDirector:GetSpectatorLane(),
+			lastTournamentState.activeContestants,
+			getLocalCheerPick(lastTournamentState)
+		)
+		if
+			currentPhase == "COUNTDOWN"
+			or currentPhase == "GO_LAUNCH"
+			or currentPhase == "ACTIVE"
+			or currentPhase == "BRAKE_COAST"
+		then
+			setRaceCoreGuiHidden(true)
+			verdictUI:Hide()
+			retentionUI:SetBarsHiddenForVerdict(false)
+			shopUI:SetLobbyAllowed(false)
+			retentionUI:SetLobbyAllowed(false)
+			queuePartyUI:SetLobbyAllowed(false)
+			inputAdapter:SetRaceActive(false)
+			predictor:SetActive(false)
+			cameraDirector:SetRaceCameraActive(true)
+			hud:SetPhaseBanner(
+				if currentPhase == "COUNTDOWN"
+					then "SPECTATING KNOCKOUT..."
+					elseif currentPhase == "BRAKE_COAST" then "FINISH!"
+					else "SPECTATOR CAM",
+				false
+			)
+		end
+	else
+		retentionUI:UpdateSpectatorState(false, 1, nil, nil)
+		if not localInHeat then
+			setRaceCoreGuiHidden(false)
+			verdictUI:Hide()
+			retentionUI:SetBarsHiddenForVerdict(false)
+			shopUI:SetLobbyAllowed(true)
+			retentionUI:SetLobbyAllowed(true)
+			queuePartyUI:SetLobbyAllowed(true)
+			ghostRenderer:Clear()
+			inputAdapter:SetRaceActive(false)
+			predictor:SetActive(false)
+			cameraDirector:SetRaceCameraActive(false)
+			vfxManager:ResetHeat()
+			hud:SetPhaseBanner(
+				if currentPhase == "LOBBY"
+					then "HELIOS LOBBY — STEP INTO A GATE!"
+					else "HEAT IN PROGRESS — BROWSE OR QUEUE!",
+				false
+			)
+		end
+	end
+	return isSpectating
+end
+
 -- 1. Init Phase
 inputAdapter:Init(remotes.MashPulse, function(actionMask: number)
 	local isCleanAlt = false
@@ -155,6 +224,11 @@ end, function()
 	cameraDirector:SetVfxQuality(q :: CameraDirector.VfxQualityLevel)
 	remotes.PurchaseRequest:FireServer({ action = "set_vfx_quality", vfxQuality = q })
 	return q
+end, function()
+	audioMuted = not audioMuted
+	audioHaptics:SetMuted(audioMuted)
+	remotes.PurchaseRequest:FireServer({ action = "set_audio_muted", audioMuted = audioMuted })
+	return audioMuted
 end)
 
 verdictUI:Init(function()
@@ -260,6 +334,7 @@ remotes.StateSync.OnClientEvent:Connect(function(state: any)
 	-- and NEVER overwrites localPreferredModeId / localPreferredEventId while browsing the Lobby!
 	if type(state.modeId) == "string" then
 		activeModeId = state.modeId
+		lastStateModeId = state.modeId
 	end
 	retentionUI:SetQueuedSelection(state.queuedModeId, state.queuedEventId)
 
@@ -289,24 +364,9 @@ remotes.StateSync.OnClientEvent:Connect(function(state: any)
 		end
 	end
 	localInHeat = inRoster
+	lastActiveLanes = activeLanes
 
-	local isSpectating = (
-		state.modeId == "KNOCKOUT_TOURNAMENT"
-		and not inRoster
-		and #activeLanes > 0
-		and isTournamentSpectatorPanelAllowed(lastTournamentState)
-	)
-	cameraDirector:SetSpectatorMode(isSpectating, activeLanes)
-	if isSpectating and lastTournamentState then
-		retentionUI:UpdateSpectatorState(
-			true,
-			cameraDirector:GetSpectatorLane(),
-			lastTournamentState.activeContestants,
-			getLocalCheerPick(lastTournamentState)
-		)
-	else
-		retentionUI:UpdateSpectatorState(false, 1, nil, nil)
-	end
+	local isSpectating = reconcileSpectatorAndLobbyState()
 
 	if not phaseChanged then
 		return
@@ -453,6 +513,12 @@ remotes.ProfileSync.OnClientEvent:Connect(function(profilePayload: any)
 	then
 		vfxManager:SetQuality(profilePayload.vfxQuality)
 		cameraDirector:SetVfxQuality(profilePayload.vfxQuality)
+		hud:SetVfxQualityLabel(profilePayload.vfxQuality)
+	end
+	if type(profilePayload.audioMuted) == "boolean" then
+		audioMuted = profilePayload.audioMuted
+		audioHaptics:SetMuted(audioMuted)
+		hud:SetAudioMuted(audioMuted)
 	end
 end)
 
@@ -466,19 +532,7 @@ end)
 
 remotes.TournamentSync.OnClientEvent:Connect(function(tPayload: any)
 	lastTournamentState = tPayload
-	if not isTournamentSpectatorPanelAllowed(tPayload) then
-		retentionUI:UpdateSpectatorState(false, 1, nil, nil)
-		return
-	end
-	if localPlayer then
-		local eliminated = isLocalEliminated(tPayload)
-		retentionUI:UpdateSpectatorState(
-			eliminated,
-			cameraDirector:GetSpectatorLane(),
-			tPayload.activeContestants,
-			getLocalCheerPick(tPayload)
-		)
-	end
+	reconcileSpectatorAndLobbyState()
 end)
 
 remotes.ServerBroadcast.OnClientEvent:Connect(function(bPayload: any)
@@ -529,7 +583,9 @@ RunService.RenderStepped:Connect(function(dt: number)
 
 	local isTurboSprint = (activeEventId == "slice_01_turbo_sprint")
 	if isActive and not isSpectating and isTurboSprint then
-		predictor:Step(safeDt)
+		local currentLocalPos = predictor:GetState()
+		local leaderPosNorm = interpolator:GetLeaderPosNorm(localLaneIndex, currentLocalPos)
+		predictor:Step(safeDt, leaderPosNorm)
 	end
 
 	local followLane = if isSpectating then cameraDirector:GetSpectatorLane() else localLaneIndex
@@ -545,7 +601,10 @@ RunService.RenderStepped:Connect(function(dt: number)
 		comboStacks = 0
 	end
 
-	if isActive and not isSpectating and inOverdrive and not wasInOverdrive then
+	-- TASK-041 [P1-5]: True rising-edge Overdrive / Power Smash audio detection (resets cleanly when not inOverdrive!)
+	if not inOverdrive then
+		wasInOverdrive = false
+	elseif isActive and not isSpectating and not wasInOverdrive then
 		wasInOverdrive = true
 		audioHaptics:PlayOverdriveBoom()
 	end
@@ -568,6 +627,10 @@ RunService.RenderStepped:Connect(function(dt: number)
 		local elapsed = math.max(0, os.clock() - phaseStartClock)
 		ghostRenderer:Step(elapsed)
 
+		if activeEventId == "ev01_aero_glider" then
+			hud:SetGliderPhase(interpolator:GetLocalGliderPhase(followLane))
+		end
+
 		local secondaryNorm = if activeEventId == "ev01_aero_glider"
 			then interpolator:GetLocalGliderAngleNorm(followLane, ev01AngleMin, ev01AngleMax)
 			elseif activeEventId == "ev02_tower_breaker" then speedNorm
@@ -578,5 +641,5 @@ RunService.RenderStepped:Connect(function(dt: number)
 end)
 
 print(
-	"[ClientBootstrap] Hyper Stride: Apex Games Client Online (Phase 3E Helios Lobby Hub & Audit Seal)"
+	"[ClientBootstrap] Hyper Stride: Apex Games Client Online (Phase 3F Production Hardened & Art-Ready)"
 )

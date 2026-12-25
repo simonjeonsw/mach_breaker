@@ -2,6 +2,7 @@
 -- Server-Authoritative 3-Round Survival Knockout Tournament Manager (8 -> 4 -> 2 -> Champion)
 -- Handles Spectator state, rate-limited zero-risk free-coin Cheer Predictions, and Champion payouts.
 
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Janitor = require(ReplicatedStorage.Packages.Janitor)
@@ -323,6 +324,26 @@ function TournamentService.ResolveRoundVerdicts(
 end
 
 function TournamentService.Start(self: TournamentServiceInstance)
+	-- TASK-041 [P1-3]: Cleanly handle mid-tournament disconnects & abort bot-only brackets
+	self._janitor:Add(Players.PlayerRemoving:Connect(function(player: Player)
+		local bracket = self._bracket
+		if not bracket or bracket.isComplete then
+			return
+		end
+		local res = TournamentBracket.HandlePlayerDisconnect(bracket, player.UserId)
+		if res.remainingTotalHumans == 0 then
+			print(
+				string.format(
+					"[TournamentService] Last human %s disconnected -> resetting active Knockout Cup",
+					player.Name
+				)
+			)
+			self:Reset()
+		else
+			self:_broadcastBracket()
+		end
+	end))
+
 	local remotes = self._remotes
 	if not remotes then
 		return

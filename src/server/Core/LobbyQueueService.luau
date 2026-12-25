@@ -37,6 +37,7 @@ export type LobbyQueueServiceInstance = typeof(setmetatable(
 		_instantStartRequested: boolean,
 		_selectedEventByMode: { [string]: string },
 		_playerSelectedEvent: { [number]: string },
+		_playerPreferredMode: { [number]: GameTypes.GameModeId },
 		_optedOutAutoQueue: { [number]: boolean },
 		_idleSinceByUser: { [number]: number },
 		_lastDisplaySec: number,
@@ -62,6 +63,7 @@ function LobbyQueueService.new(): LobbyQueueServiceInstance
 			RANKED_TIMETRIAL = "slice_01_turbo_sprint",
 		},
 		_playerSelectedEvent = {} :: { [number]: string },
+		_playerPreferredMode = {} :: { [number]: GameTypes.GameModeId },
 		_optedOutAutoQueue = {} :: { [number]: boolean },
 		_idleSinceByUser = {} :: { [number]: number },
 		_lastDisplaySec = -1,
@@ -104,6 +106,22 @@ function LobbyQueueService.SetPlayerSelectedEvent(
 	eventId: string
 )
 	self._playerSelectedEvent[userId] = eventId
+	self:TouchPlayerActivity(userId)
+end
+
+function LobbyQueueService.TouchPlayerActivity(self: LobbyQueueServiceInstance, userId: number)
+	self._idleSinceByUser[userId] = os.clock()
+end
+
+function LobbyQueueService.SetPlayerPreferredMode(
+	self: LobbyQueueServiceInstance,
+	userId: number,
+	modeId: GameTypes.GameModeId
+)
+	if QueueManager.IsValidMode(modeId) then
+		self._playerPreferredMode[userId] = modeId
+	end
+	self:TouchPlayerActivity(userId)
 end
 
 function LobbyQueueService.EnqueuePlayerForRetry(
@@ -228,6 +246,7 @@ function LobbyQueueService._joinPlayerToMode(
 	player: Player,
 	modeId: GameTypes.GameModeId
 )
+	self._idleSinceByUser[player.UserId] = os.clock()
 	local ok, reason = QueueManager.JoinQueue(self._state, player.UserId, modeId)
 	if not ok then
 		print(
@@ -384,6 +403,7 @@ function LobbyQueueService.Start(self: LobbyQueueServiceInstance)
 				if type(payload) ~= "table" or type(payload.action) ~= "string" then
 					return
 				end
+				self:TouchPlayerActivity(player.UserId)
 
 				if payload.action == "join" then
 					local targetMode: GameTypes.GameModeId? = nil
@@ -462,6 +482,7 @@ function LobbyQueueService.Start(self: LobbyQueueServiceInstance)
 				if type(payload) ~= "table" or type(payload.action) ~= "string" then
 					return
 				end
+				self:TouchPlayerActivity(player.UserId)
 
 				if payload.action == "create" then
 					local res = QueueManager.CreateRoom(self._state, player.UserId)
@@ -512,6 +533,7 @@ function LobbyQueueService.Start(self: LobbyQueueServiceInstance)
 		self._sanity:ClearPlayer(player.UserId)
 		self._touchDebounce[player.UserId] = nil
 		self._playerSelectedEvent[player.UserId] = nil
+		self._playerPreferredMode[player.UserId] = nil
 		self._optedOutAutoQueue[player.UserId] = nil
 		self._idleSinceByUser[player.UserId] = nil
 		self._countdownModeId = self:_pickNextCountdownMode()
@@ -545,13 +567,15 @@ function LobbyQueueService.Start(self: LobbyQueueServiceInstance)
 			if not self._matchIsBusy and autoAfter > 0 then
 				local now = os.clock()
 				for _, player in ipairs(Players:GetPlayers()) do
-					if
-						not self._optedOutAutoQueue[player.UserId]
-						and not self._state.playerQueuedMode[player.UserId]
-					then
-						local idleStart = self._idleSinceByUser[player.UserId] or now
+					local uid = player.UserId
+					local canAuto = QueueManager.CanAutoQueuePlayer(self._state, uid)
+					if not self._optedOutAutoQueue[uid] and canAuto then
+						local idleStart = self._idleSinceByUser[uid] or now
 						if (now - idleStart) >= autoAfter then
-							self:_joinPlayerToMode(player, "CASUAL_HEAT")
+							self._idleSinceByUser[uid] = now
+							local targetMode: GameTypes.GameModeId = self._playerPreferredMode[uid]
+								or "CASUAL_HEAT"
+							self:_joinPlayerToMode(player, targetMode)
 							break
 						end
 					end

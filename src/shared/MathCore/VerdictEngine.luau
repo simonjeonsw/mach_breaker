@@ -21,6 +21,13 @@ export type VerdictOutput = {
 	nearMissDelta: number?, -- Positive distance from qualifying or WR when close
 }
 
+export type SymmetricLaneInput = {
+	laneIndex: number,
+	userId: number?,
+	scoreValue: number,
+	rankedValid: boolean,
+}
+
 local VerdictEngine = {}
 
 function VerdictEngine.GetQualifyingThreshold(
@@ -134,6 +141,65 @@ function VerdictEngine.IsStrictlyBetterScore(
 	direction: GameTypes.ScoreDirection
 ): boolean
 	return isStrictlyBetter(candidate, currentBest, direction)
+end
+
+-- TASK-041 [P1-4]: Pure symmetric multi-lane adjudication against a frozen baselineWorldRecord.
+-- Guarantees lane-order-independent verdicts when multiple players beat WR in the same heat.
+function VerdictEngine.EvaluateSymmetricBatch(
+	entries: { SymmetricLaneInput },
+	rule: EventVerdictRule,
+	difficulty: GameTypes.DifficultyTier,
+	levelIndex: number,
+	baselineWorldRecord: number,
+	modeId: string
+): ({ GameTypes.LaneVerdict }, number)
+	local verdicts: { GameTypes.LaneVerdict } = {}
+	for _, entry in ipairs(entries) do
+		local canClaimWr = VerdictEngine.CanClaimOfficialWorldRecord(modeId, entry.rankedValid)
+		local eval = VerdictEngine.Evaluate(
+			entry.scoreValue,
+			rule,
+			difficulty,
+			levelIndex,
+			baselineWorldRecord,
+			canClaimWr
+		)
+		table.insert(verdicts, {
+			laneIndex = entry.laneIndex,
+			userId = entry.userId,
+			scoreValue = entry.scoreValue,
+			qualifyingThreshold = eval.qualifyingThreshold,
+			worldRecord = eval.worldRecord,
+			verdict = eval.verdict,
+			nearMissDelta = eval.nearMissDelta,
+			rankedValid = entry.rankedValid,
+			ghostBuffer = nil,
+		})
+	end
+
+	local isHigherBetter = (rule.scoreDirection == "higher_is_better")
+	table.sort(verdicts, function(a, b)
+		if math.abs(a.scoreValue - b.scoreValue) > 1e-6 then
+			if isHigherBetter then
+				return a.scoreValue > b.scoreValue
+			end
+			return a.scoreValue < b.scoreValue
+		end
+		return a.laneIndex < b.laneIndex
+	end)
+
+	local nextWr = baselineWorldRecord
+	local best = verdicts[1]
+	if
+		best
+		and best.userId ~= nil
+		and best.verdict == "NEW_WORLD_RECORD"
+		and VerdictEngine.CanClaimOfficialWorldRecord(modeId, best.rankedValid)
+	then
+		nextWr = best.scoreValue
+	end
+
+	return verdicts, nextWr
 end
 
 return VerdictEngine

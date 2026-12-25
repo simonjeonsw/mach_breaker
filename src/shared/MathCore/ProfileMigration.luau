@@ -1,5 +1,5 @@
 --!strict
--- Pure ProfileStore Schema Template & Versioned Migration Helper (SchemaVersion 0 -> 1 -> 2)
+-- Pure ProfileStore Schema Template & Versioned Migration Helper (SchemaVersion 0 -> 1 -> 2 -> 3)
 -- Zero Roblox Instance dependencies; 100% testable headlessly in Lune.
 
 -- selene: allow(incorrect_standard_library_use)
@@ -31,9 +31,11 @@ export type ProfileData = {
 	dailyQuestUtcDay: number,
 	dailyQuests: { [string]: DailyQuestState },
 	modePreference: string,
+	-- SchemaVersion 3 additions (Phase 3F)
+	audioMuted: boolean,
 }
 
-local CURRENT_SCHEMA_VERSION = 2
+local CURRENT_SCHEMA_VERSION = 3
 
 local ProfileMigration = {
 	CURRENT_SCHEMA_VERSION = CURRENT_SCHEMA_VERSION,
@@ -124,6 +126,7 @@ function ProfileMigration.CreateTemplate(): ProfileData
 		dailyQuestUtcDay = 0,
 		dailyQuests = defaultQuests,
 		modePreference = "CASUAL_HEAT",
+		audioMuted = false,
 	}
 end
 
@@ -131,22 +134,24 @@ local function isFiniteNonNegative(val: any): boolean
 	return type(val) == "number" and val == val and val ~= math.huge and val >= 0
 end
 
--- Idempotently migrates legacy SchemaVersion 0 or 1 (or partial tables) to SchemaVersion 2.
+-- Idempotently migrates legacy SchemaVersion 0, 1, or 2 (or pre-reconciled/partial tables) to SchemaVersion 3.
 function ProfileMigration.Migrate(rawData: { [string]: any }): ProfileData
 	local template = ProfileMigration.CreateTemplate()
 	local rawVersion = if type(rawData.SchemaVersion) == "number" then rawData.SchemaVersion else 0
 
-	-- Step 1: Migrate v0/v1 fields cleanly
-	local coins = if isFiniteNonNegative(rawData.coins)
-		then math.floor(rawData.coins)
-		elseif isFiniteNonNegative(rawData.softCoins) then math.floor(rawData.softCoins)
+	-- Step 1: Migrate v0/v1 fields cleanly (lossless even if rawData was pre-reconciled with coins=0 / medals=0)
+	local useLegacyCoins = isFiniteNonNegative(rawData.softCoins)
+		and (not isFiniteNonNegative(rawData.coins) or (rawVersion < 1 and rawData.coins == 0))
+	local coins = if useLegacyCoins
+		then math.floor(rawData.softCoins)
+		elseif isFiniteNonNegative(rawData.coins) then math.floor(rawData.coins)
 		else template.coins
 
-	local medals = if isFiniteNonNegative(rawData.medals)
-		then math.floor(rawData.medals)
-		elseif isFiniteNonNegative(rawData.prestigeMedals) then math.floor(
-			rawData.prestigeMedals
-		)
+	local useLegacyMedals = isFiniteNonNegative(rawData.prestigeMedals)
+		and (not isFiniteNonNegative(rawData.medals) or (rawVersion < 1 and rawData.medals == 0))
+	local medals = if useLegacyMedals
+		then math.floor(rawData.prestigeMedals)
+		elseif isFiniteNonNegative(rawData.medals) then math.floor(rawData.medals)
 		else template.medals
 
 	local unlockedArchetypes: { [string]: boolean } = table.clone(template.unlockedArchetypes)
@@ -275,6 +280,9 @@ function ProfileMigration.Migrate(rawData: { [string]: any }): ProfileData
 		modePreference = rawData.modePreference
 	end
 
+	-- Step 3: Migrate v2 -> v3 additions (Phase 3F audio mute preference)
+	local audioMuted = (rawData.audioMuted == true)
+
 	local nextVersion = math.max(rawVersion, CURRENT_SCHEMA_VERSION)
 
 	local migrated: ProfileData = {
@@ -297,6 +305,7 @@ function ProfileMigration.Migrate(rawData: { [string]: any }): ProfileData
 		dailyQuestUtcDay = dailyQuestUtcDay,
 		dailyQuests = dailyQuests,
 		modePreference = modePreference,
+		audioMuted = audioMuted,
 	}
 
 	for k in pairs(rawData) do

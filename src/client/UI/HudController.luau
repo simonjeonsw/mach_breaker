@@ -13,6 +13,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Janitor = require(ReplicatedStorage.Packages.Janitor)
 local ActiveProfile = require(ReplicatedStorage.Shared.Profiles.ActiveProfile)
 local GameTypes = require(ReplicatedStorage.Shared.Types.GameTypes)
+local ResponsiveUIScaler = require(script.Parent.ResponsiveUIScaler)
 
 local COLOR_COBALT = Color3.fromRGB(0, 102, 255)
 local COLOR_GOLD = Color3.fromRGB(255, 208, 0)
@@ -43,6 +44,8 @@ export type HudControllerInstance = typeof(setmetatable(
 		_maglevTag: TextLabel?,
 		_overdriveTick: Frame?,
 		_vfxButton: TextButton?,
+		_audioMuteButton: TextButton?,
+		_audioMuted: boolean,
 		_leftPad: TextButton?,
 		_rightPad: TextButton?,
 		_centerPad: TextButton?,
@@ -50,11 +53,15 @@ export type HudControllerInstance = typeof(setmetatable(
 		_rightStroke: UIStroke?,
 		_centerStroke: UIStroke?,
 		_activeEventId: string,
+		_gliderPhase: string,
+		_showPads: boolean,
 		_ev00OverdriveNorm: number,
 		_ev01AngleMin: number,
 		_ev01AngleMax: number,
 		_ev01AngleOptimal: number,
 		_ev01AngleTol: number,
+		_ev01CanyonMaxMeters: number,
+		_ev01WorldRecordMeters: number,
 		_ev02TotalSlabs: number,
 		_tapTimestamps: { number },
 		_displayHz: number,
@@ -67,12 +74,23 @@ export type HudControllerInstance = typeof(setmetatable(
 	HudController
 ))
 
-local function readProfileEventParams(): (number, number, number, number, number, number)
+local function readProfileEventParams(): (
+	number,
+	number,
+	number,
+	number,
+	number,
+	number,
+	number,
+	number
+)
 	local odNorm = 0.6953
 	local angleMin = 15.0
 	local angleMax = 65.0
 	local angleOpt = 42.0
 	local angleTol = 8.5
+	local canyonMax = 680.0
+	local gliderWr = 600.0
 	local totalSlabs = 24
 
 	for _, ev in ipairs(ActiveProfile.stagesOrEvents) do
@@ -83,15 +101,18 @@ local function readProfileEventParams(): (number, number, number, number, number
 			angleMax = (ev.parameters.angleMaxDeg :: number?) or angleMax
 			angleOpt = (ev.parameters.optimalAngleDeg :: number?) or angleOpt
 			angleTol = (ev.parameters.optimalToleranceDeg :: number?) or angleTol
+			canyonMax = (ev.parameters.canyonMaxMeters :: number?) or canyonMax
+			gliderWr = ev.defaultWorldRecord or gliderWr
 		elseif ev.id == "ev02_tower_breaker" then
 			totalSlabs = (ev.parameters.totalSlabs :: number?) or totalSlabs
 		end
 	end
-	return odNorm, angleMin, angleMax, angleOpt, angleTol, totalSlabs
+	return odNorm, angleMin, angleMax, angleOpt, angleTol, canyonMax, gliderWr, totalSlabs
 end
 
 function HudController.new(): HudControllerInstance
-	local odNorm, angleMin, angleMax, angleOpt, angleTol, totalSlabs = readProfileEventParams()
+	local odNorm, angleMin, angleMax, angleOpt, angleTol, canyonMax, gliderWr, totalSlabs =
+		readProfileEventParams()
 	return setmetatable({
 		_janitor = Janitor.new(),
 		_gui = nil :: ScreenGui?,
@@ -108,6 +129,8 @@ function HudController.new(): HudControllerInstance
 		_maglevTag = nil :: TextLabel?,
 		_overdriveTick = nil :: Frame?,
 		_vfxButton = nil :: TextButton?,
+		_audioMuteButton = nil :: TextButton?,
+		_audioMuted = false,
 		_leftPad = nil :: TextButton?,
 		_rightPad = nil :: TextButton?,
 		_centerPad = nil :: TextButton?,
@@ -115,11 +138,15 @@ function HudController.new(): HudControllerInstance
 		_rightStroke = nil :: UIStroke?,
 		_centerStroke = nil :: UIStroke?,
 		_activeEventId = "slice_01_turbo_sprint",
+		_gliderPhase = "RUNWAY",
+		_showPads = false,
 		_ev00OverdriveNorm = odNorm,
 		_ev01AngleMin = angleMin,
 		_ev01AngleMax = angleMax,
 		_ev01AngleOptimal = angleOpt,
 		_ev01AngleTol = angleTol,
+		_ev01CanyonMaxMeters = canyonMax,
+		_ev01WorldRecordMeters = gliderWr,
 		_ev02TotalSlabs = totalSlabs,
 		_tapTimestamps = {} :: { number },
 		_displayHz = 0,
@@ -168,7 +195,8 @@ end
 function HudController.Init(
 	self: HudControllerInstance,
 	onThumbPulse: (actionMask: number) -> (),
-	onCycleVfx: () -> string
+	onCycleVfx: () -> string,
+	onToggleAudioMute: (() -> boolean)?
 )
 	local localPlayer = Players.LocalPlayer
 	if not localPlayer then
@@ -194,14 +222,14 @@ function HudController.Init(
 	topBar.Name = "TopBar"
 	topBar.AnchorPoint = Vector2.new(0.5, 0)
 	topBar.Position = UDim2.new(0.5, 0, 0, 6)
-	topBar.Size = UDim2.new(0.46, 0, 0, 66)
+	topBar.Size = UDim2.new(0.50, 0, 0, 66)
 	topBar.BackgroundColor3 = COLOR_DARK_BG
 	topBar.BackgroundTransparency = 0.22
 	topBar.Parent = gui
 
 	local topConstraint = Instance.new("UISizeConstraint")
-	topConstraint.MinSize = Vector2.new(380, 66)
-	topConstraint.MaxSize = Vector2.new(540, 66)
+	topConstraint.MinSize = Vector2.new(430, 66)
+	topConstraint.MaxSize = Vector2.new(600, 66)
 	topConstraint.Parent = topBar
 
 	local topCorner = Instance.new("UICorner")
@@ -211,10 +239,10 @@ function HudController.Init(
 	local timerLabel = Instance.new("TextLabel")
 	timerLabel.Name = "TimerLabel"
 	timerLabel.Position = UDim2.new(0, 14, 0, 4)
-	timerLabel.Size = UDim2.new(0.30, 0, 0, 26)
+	timerLabel.Size = UDim2.new(0.24, 0, 0, 26)
 	timerLabel.BackgroundTransparency = 1
 	timerLabel.Font = Enum.Font.RobotoMono
-	timerLabel.TextSize = 22
+	timerLabel.TextSize = 21
 	timerLabel.TextColor3 = COLOR_GOLD
 	timerLabel.TextXAlignment = Enum.TextXAlignment.Left
 	timerLabel.Text = "00.00s"
@@ -224,28 +252,54 @@ function HudController.Init(
 	local phaseLabel = Instance.new("TextLabel")
 	phaseLabel.Name = "PhaseLabel"
 	phaseLabel.AnchorPoint = Vector2.new(0.5, 0)
-	phaseLabel.Position = UDim2.new(0.5, 0, 0, 4)
-	phaseLabel.Size = UDim2.new(0.44, 0, 0, 26)
+	phaseLabel.Position = UDim2.new(0.43, 0, 0, 4)
+	phaseLabel.Size = UDim2.new(0.36, 0, 0, 26)
 	phaseLabel.BackgroundTransparency = 1
 	phaseLabel.Font = Enum.Font.GothamBlack
-	phaseLabel.TextSize = 15
+	phaseLabel.TextSize = 14
 	phaseLabel.TextTruncate = Enum.TextTruncate.AtEnd
 	phaseLabel.TextColor3 = COLOR_WHITE
 	phaseLabel.Text = "LOBBY"
 	phaseLabel.Parent = topBar
 	self._phaseLabel = phaseLabel
 
+	-- Audio Mute Toggle Pill (TASK-041 [P1-6])
+	local muteBtn = Instance.new("TextButton")
+	muteBtn.Name = "AudioMutePill"
+	muteBtn.AnchorPoint = Vector2.new(1, 0)
+	muteBtn.Position = UDim2.new(1, -104, 0, 5)
+	muteBtn.Size = UDim2.fromOffset(74, 24)
+	muteBtn.BackgroundColor3 = COLOR_GREEN
+	muteBtn.Font = Enum.Font.GothamBlack
+	muteBtn.TextSize = 11
+	muteBtn.TextColor3 = COLOR_DARK_BG
+	muteBtn.Text = "SFX: ON"
+	muteBtn.Selectable = true
+	muteBtn.Parent = topBar
+	local muteCorner = Instance.new("UICorner")
+	muteCorner.CornerRadius = UDim.new(0, 8)
+	muteCorner.Parent = muteBtn
+	self._audioMuteButton = muteBtn
+
+	self._janitor:Add(muteBtn.Activated:Connect(function()
+		if onToggleAudioMute then
+			local nextMuted = onToggleAudioMute()
+			self:SetAudioMuted(nextMuted)
+		end
+	end))
+
 	-- 4-Level VFX Quality Toggle Pill
 	local vfxBtn = Instance.new("TextButton")
 	vfxBtn.Name = "VfxQualityPill"
 	vfxBtn.AnchorPoint = Vector2.new(1, 0)
 	vfxBtn.Position = UDim2.new(1, -10, 0, 5)
-	vfxBtn.Size = UDim2.fromOffset(92, 24)
+	vfxBtn.Size = UDim2.fromOffset(88, 24)
 	vfxBtn.BackgroundColor3 = COLOR_COBALT
 	vfxBtn.Font = Enum.Font.GothamBold
-	vfxBtn.TextSize = 12
+	vfxBtn.TextSize = 11
 	vfxBtn.TextColor3 = COLOR_WHITE
 	vfxBtn.Text = "VFX: High"
+	vfxBtn.Selectable = true
 	vfxBtn.Parent = topBar
 	local vfxCorner = Instance.new("UICorner")
 	vfxCorner.CornerRadius = UDim.new(0, 8)
@@ -482,17 +536,49 @@ function HudController.Init(
 	self._rightStroke = rightStroke
 	self._centerStroke = centerStroke
 
-	self._janitor:Add(leftPad.MouseButton1Down:Connect(function()
-		onThumbPulse(GameTypes.ACTION_LEFT)
-	end))
+	-- TASK-041 [P1-6]: Multi-touch InputBegan bindings so rapid alternating two-thumb mobile tapping never drops inputs
+	local function bindThumbInput(btn: TextButton, mask: number)
+		self._janitor:Add(btn.InputBegan:Connect(function(input: InputObject)
+			if
+				input.UserInputType == Enum.UserInputType.Touch
+				or input.UserInputType == Enum.UserInputType.MouseButton1
+			then
+				onThumbPulse(mask)
+			end
+		end))
+	end
 
-	self._janitor:Add(rightPad.MouseButton1Down:Connect(function()
-		onThumbPulse(GameTypes.ACTION_RIGHT)
-	end))
+	bindThumbInput(leftPad, GameTypes.ACTION_LEFT)
+	bindThumbInput(rightPad, GameTypes.ACTION_RIGHT)
+	bindThumbInput(centerPad, GameTypes.ACTION_CENTER)
 
-	self._janitor:Add(centerPad.MouseButton1Down:Connect(function()
-		onThumbPulse(GameTypes.ACTION_CENTER)
-	end))
+	self._janitor:Add(ResponsiveUIScaler.Attach(gui))
+end
+
+function HudController.SetAudioMuted(self: HudControllerInstance, muted: boolean)
+	self._audioMuted = muted
+	local btn = self._audioMuteButton
+	if btn then
+		if muted then
+			btn.Text = "SFX: OFF"
+			btn.BackgroundColor3 = COLOR_CRIMSON
+			btn.TextColor3 = COLOR_WHITE
+		else
+			btn.Text = "SFX: ON"
+			btn.BackgroundColor3 = COLOR_GREEN
+			btn.TextColor3 = COLOR_DARK_BG
+		end
+	end
+end
+
+function HudController.SetVfxQualityLabel(self: HudControllerInstance, quality: string)
+	if self._vfxButton then
+		self._vfxButton.Text = "VFX: " .. quality
+	end
+end
+
+function HudController.SetGliderPhase(self: HudControllerInstance, phase: string)
+	self._gliderPhase = phase
 end
 
 function HudController.ResetCadence(self: HudControllerInstance)
@@ -503,6 +589,7 @@ function HudController.ResetCadence(self: HudControllerInstance)
 	self._rightFlashUntil = 0
 	self._centerFlashUntil = 0
 	self._expectedNextMask = GameTypes.ACTION_LEFT
+	self._gliderPhase = "RUNWAY"
 	self:_applyPadHighlights(os.clock())
 end
 
@@ -598,6 +685,9 @@ function HudController._applyPadHighlights(self: HudControllerInstance, now: num
 end
 
 function HudController.SetEventId(self: HudControllerInstance, eventId: string)
+	if eventId ~= self._activeEventId then
+		self._gliderPhase = "RUNWAY"
+	end
 	self._activeEventId = eventId
 	if self._centerPad then
 		if eventId == "ev01_aero_glider" then
@@ -624,6 +714,7 @@ function HudController.SetEventId(self: HudControllerInstance, eventId: string)
 end
 
 function HudController.SetPhaseBanner(self: HudControllerInstance, text: string, showPads: boolean)
+	self._showPads = showPads
 	if self._phaseLabel then
 		self._phaseLabel.Text = text
 	end
@@ -634,11 +725,22 @@ function HudController.SetPhaseBanner(self: HudControllerInstance, text: string,
 		self._rightPad.Visible = showPads
 	end
 	if self._centerPad then
-		local needsCenter = (
+		local isGliderAirborne = (
 			self._activeEventId == "ev01_aero_glider"
+			and (self._gliderPhase == "GLIDING" or self._gliderPhase == "LANDED")
+		)
+		local needsCenter = (
+			(self._activeEventId == "ev01_aero_glider" and not isGliderAirborne)
 			or self._activeEventId == "ev02_tower_breaker"
 		)
 		self._centerPad.Visible = showPads and needsCenter
+	end
+	if self._maglevDot then
+		local hideAngleDot = (
+			self._activeEventId == "ev01_aero_glider"
+			and (self._gliderPhase == "GLIDING" or self._gliderPhase == "LANDED")
+		)
+		self._maglevDot.Visible = not hideAngleDot
 	end
 	if self._cadenceBg then
 		self._cadenceBg.Visible = showPads
@@ -702,22 +804,42 @@ function HudController.UpdateTelemetry(
 	if self._playerDot then
 		self._playerDot.Position = UDim2.new(math.clamp(posNorm, 0, 1), 0, 0.5, 0)
 	end
+	local isGliderAirborne = (
+		self._activeEventId == "ev01_aero_glider"
+		and (self._gliderPhase == "GLIDING" or self._gliderPhase == "LANDED")
+	)
+	if self._centerPad and self._activeEventId == "ev01_aero_glider" then
+		self._centerPad.Visible = self._showPads and not isGliderAirborne
+	end
 	if self._maglevDot then
+		self._maglevDot.Visible = not isGliderAirborne
 		self._maglevDot.Position = UDim2.new(math.clamp(maglevNorm, 0, 1), 0, 0.5, 0)
 	end
 	if self._comboLabel then
 		if self._activeEventId == "ev01_aero_glider" then
-			local angleSpan = self._ev01AngleMax - self._ev01AngleMin
-			local angleDeg = self._ev01AngleMin + math.clamp(maglevNorm, 0, 1) * angleSpan
-			local sweet = if math.abs(angleDeg - self._ev01AngleOptimal) <= self._ev01AngleTol
-				then " [SWEET SPOT!]"
-				else ""
-			self._comboLabel.TextColor3 = if sweet ~= "" then COLOR_GREEN else COLOR_GOLD
-			self._comboLabel.Text = string.format(
-				"LAUNCH ANGLE: %d°%s — [SPACE] TO GLIDE!",
-				math.floor(angleDeg + 0.5),
-				sweet
-			)
+			if isGliderAirborne then
+				local glideFrac = math.clamp((posNorm - 0.25) / 0.75, 0, 1)
+				local distM = glideFrac * self._ev01CanyonMaxMeters
+				local tag = if self._gliderPhase == "LANDED" then "TOUCHDOWN" else "GLIDING"
+				self._comboLabel.TextColor3 = if distM >= self._ev01WorldRecordMeters
+					then COLOR_GOLD
+					else COLOR_GREEN
+				self._comboLabel.Text =
+					string.format("%s: %.1fm  (WR: %.0fm)", tag, distM, self._ev01WorldRecordMeters)
+			else
+				local angleSpan = self._ev01AngleMax - self._ev01AngleMin
+				local angleDeg = self._ev01AngleMin + math.clamp(maglevNorm, 0, 1) * angleSpan
+				local sweet = if math.abs(angleDeg - self._ev01AngleOptimal)
+						<= self._ev01AngleTol
+					then " [SWEET SPOT!]"
+					else ""
+				self._comboLabel.TextColor3 = if sweet ~= "" then COLOR_GREEN else COLOR_GOLD
+				self._comboLabel.Text = string.format(
+					"LAUNCH ANGLE: %d°%s — [SPACE] TO GLIDE!",
+					math.floor(angleDeg + 0.5),
+					sweet
+				)
+			end
 		elseif self._activeEventId == "ev02_tower_breaker" then
 			local totalSlabs = self._ev02TotalSlabs
 			local slabsLeft =

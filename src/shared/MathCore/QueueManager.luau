@@ -344,6 +344,52 @@ function QueueManager.CanTriggerInstantStart(
 	return false, "REQUIRES_SOLO_OR_SOLE_PARTY_LEADER", nil
 end
 
+-- TASK-041 [P0-2]: Pure auto-queue guard preventing 60Hz party non-leader rejection loops
+-- and preventing unwanted auto-queue hijacking of multi-member parties.
+function QueueManager.CanAutoQueuePlayer(
+	state: QueueManagerState,
+	userId: number
+): (boolean, string)
+	if state.playerQueuedMode[userId] ~= nil then
+		return false, "ALREADY_QUEUED"
+	end
+	local roomCode = state.playerRoomCode[userId]
+	if roomCode then
+		local room = state.rooms[roomCode]
+		if room then
+			if room.leaderUserId ~= userId then
+				return false, "IN_PARTY_NON_LEADER"
+			end
+			if #room.memberUserIds >= 2 then
+				return false, "IN_MULTI_MEMBER_PARTY"
+			end
+		end
+	end
+	return true, "OK"
+end
+
+-- TASK-041 [P0-4]: Pure RETRY_HEAT readiness evaluator (accepts early clicks at t>=0s,
+-- transitions to RESET only once minReadSec has elapsed AND all connected participants clicked).
+function QueueManager.IsRetryTransitionReady(
+	phaseElapsedSec: number,
+	minReadSec: number,
+	connectedParticipantIds: { number },
+	pendingRetryUsers: { [number]: any }
+): boolean
+	if phaseElapsedSec < minReadSec then
+		return false
+	end
+	if #connectedParticipantIds == 0 then
+		return false
+	end
+	for _, uid in ipairs(connectedParticipantIds) do
+		if pendingRetryUsers[uid] == nil then
+			return false
+		end
+	end
+	return true
+end
+
 function QueueManager.RemovePlayer(state: QueueManagerState, userId: number)
 	QueueManager.LeaveQueueSingle(state, userId)
 	QueueManager.LeaveRoom(state, userId)

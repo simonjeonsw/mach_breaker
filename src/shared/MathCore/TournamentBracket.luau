@@ -44,6 +44,12 @@ export type RoundAdvanceOutcome = {
 	cheerRewards: { CheerReward },
 }
 
+export type DisconnectOutcome = {
+	wasActive: boolean,
+	remainingActiveHumans: number,
+	remainingTotalHumans: number,
+}
+
 local TournamentBracket = {}
 
 function TournamentBracket.New(
@@ -169,6 +175,45 @@ function TournamentBracket.ResolveRound(
 		nextRoundIndex = state.roundIndex,
 		isTournamentComplete = state.isComplete,
 		cheerRewards = cheerRewards,
+	}
+end
+
+-- TASK-041 [P1-3]: Pure tournament disconnect cleanup for active contestants and eliminated spectators.
+-- Generic & reusable across any elimination bracket game.
+function TournamentBracket.HandlePlayerDisconnect(
+	state: BracketState,
+	userId: number
+): DisconnectOutcome
+	local wasActive = false
+	for i = #state.activeContestants, 1, -1 do
+		local c = state.activeContestants[i]
+		if not c.isBot and c.userId == userId then
+			table.remove(state.activeContestants, i)
+			wasActive = true
+		end
+	end
+
+	state.cheerPicks[userId] = nil
+	state.eliminatedUserIds[userId] = nil
+
+	local remainingActiveHumans = 0
+	for _, c in ipairs(state.activeContestants) do
+		if not c.isBot and c.userId ~= nil then
+			remainingActiveHumans += 1
+		end
+	end
+
+	local remainingEliminatedHumans = 0
+	for _, isElim in pairs(state.eliminatedUserIds) do
+		if isElim == true then
+			remainingEliminatedHumans += 1
+		end
+	end
+
+	return {
+		wasActive = wasActive,
+		remainingActiveHumans = remainingActiveHumans,
+		remainingTotalHumans = remainingActiveHumans + remainingEliminatedHumans,
 	}
 end
 

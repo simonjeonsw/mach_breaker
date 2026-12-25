@@ -16,6 +16,7 @@ local IEventModule = require(ReplicatedStorage.Shared.Events.IEventModule)
 local NetworkSchema = require(ReplicatedStorage.Shared.Types.NetworkSchema)
 local Remotes = require(ReplicatedStorage.Shared.Network.Remotes)
 local VerdictEngine = require(ReplicatedStorage.Shared.MathCore.VerdictEngine)
+local QueueManager = require(ReplicatedStorage.Shared.MathCore.QueueManager)
 local SanityValidator = require(script.Parent.Parent.Security.SanityValidator)
 local AntiMacroDetector = require(script.Parent.Parent.Security.AntiMacroDetector)
 local EventRegistry = require(script.Parent.Parent.Events.EventRegistry)
@@ -184,6 +185,40 @@ function MatchService.NotifyChampionCrowned(
 		formattedScore
 	)
 	self:_refreshJumbotron()
+end
+
+function MatchService.NotifyGlobalRankedBestLoaded(
+	self: MatchServiceInstance,
+	eventId: string,
+	holderName: string,
+	scoreValue: number
+)
+	local direction: GameTypes.ScoreDirection = "lower_is_better"
+	for _, ev in ipairs(ActiveProfile.stagesOrEvents) do
+		if ev.id == eventId then
+			direction = ev.scoreDirection :: GameTypes.ScoreDirection
+			break
+		end
+	end
+	local currentBest = self._sessionWorldRecordByEvent[eventId]
+	if
+		currentBest == nil
+		or VerdictEngine.IsStrictlyBetterScore(scoreValue, currentBest, direction)
+	then
+		self._sessionWorldRecordByEvent[eventId] = scoreValue
+		self._sessionWorldRecordHolderByEvent[eventId] = holderName
+		self:_refreshJumbotron()
+	end
+end
+
+function MatchService._areAllParticipantsReadyForRetry(self: MatchServiceInstance): boolean
+	local connectedIds: { number } = {}
+	for _, uid in ipairs(self._activeHeatUserIds) do
+		if Players:GetPlayerByUserId(uid) ~= nil then
+			table.insert(connectedIds, uid)
+		end
+	end
+	return QueueManager.IsRetryTransitionReady(2.0, 2.0, connectedIds, self._pendingRetryUsers)
 end
 
 function MatchService._refreshJumbotron(self: MatchServiceInstance)
@@ -472,6 +507,7 @@ function MatchService._transition(
 	nextPhase: GameTypes.MatchPhase,
 	participantUserIds: { number }?
 )
+	local prevPhaseElapsedSec = self._phaseElapsedSec
 	self._phase = nextPhase
 	self._phaseElapsedSec = 0
 	print(string.format("[MatchService] Round %d -> Phase %s", self._roundNumber, nextPhase))
@@ -518,6 +554,18 @@ function MatchService._transition(
 			table.clear(self._pendingRetryUsers)
 		end
 	elseif nextPhase == "COUNTDOWN" then
+		-- TASK-041 [P1-3]: Zero-Human Ghost Heat Guard for opt-in queue batches
+		if participantUserIds ~= nil then
+			local connectedBatch = self:_resolveParticipantPlayers(participantUserIds)
+			if #connectedBatch == 0 then
+				print(
+					"[MatchService] Aborting COUNTDOWN: 0 connected human participants in opt-in batch -> LOBBY"
+				)
+				self:_transition("LOBBY")
+				return
+			end
+		end
+
 		table.clear(self._pendingRetryUsers)
 		if self._lobbyQueueService then
 			self._lobbyQueueService:SetMatchBusy(true)
@@ -596,6 +644,11 @@ function MatchService._transition(
 		self:_broadcastState(self._event.DurationSec)
 	elseif nextPhase == "BRAKE_COAST" then
 		self._event:LockUnfinishedOnTimeout()
+		-- TASK-041 [P1-2]: Emit one final authoritative RaceSnapshot so clients snap cleanly to exact finish positions
+		if self._remotes then
+			self._event:WriteSnapshot(prevPhaseElapsedSec, self._snapshotBuf)
+			self._remotes.RaceSnapshot:FireAllClients(self._snapshotBuf)
+		end
 		self:_broadcastState(ActiveProfile.session.finishCoastHoldSec)
 	elseif nextPhase == "JUDGING" then
 		-- Fix #3 (TASK-040): Pass persistent session World Record so switching events NEVER resets WR!
@@ -873,27 +926,18 @@ function MatchService.Init(
 				return
 			end
 
+			-- TASK-041 [P0-4]: Accept RETRY_HEAT at any elapsed time (>=0s) during JUDGING so 0-2s clicks are never dropped;
+			-- transition early to RESET only once >= 2.0s readability window has elapsed AND all participants are ready.
 			if
 				payload.actionId == "RETRY_HEAT"
 				and self._phase == "JUDGING"
-				and self._phaseElapsedSec >= 2.0
 				and self._playerLanes[player.UserId] ~= nil
 			then
 				self._pendingRetryUsers[player.UserId] = {
 					modeId = self._activeMode,
 					eventId = self._event.EventId,
 				}
-				local connectedParticipants = 0
-				local allReadyForRetry = true
-				for _, uid in ipairs(self._activeHeatUserIds) do
-					if Players:GetPlayerByUserId(uid) ~= nil then
-						connectedParticipants += 1
-						if self._pendingRetryUsers[uid] == nil then
-							allReadyForRetry = false
-						end
-					end
-				end
-				if connectedParticipants > 0 and allReadyForRetry then
+				if self._phaseElapsedSec >= 2.0 and self:_areAllParticipantsReadyForRetry() then
 					self:_transition("RESET")
 				end
 			end
@@ -927,8 +971,9 @@ function MatchService.Init(
 					end
 				end
 
-				-- TASK-040B Fix #5: Per-player Lobby mode isolation when opt-in LobbyQueueService is active
+				-- TASK-040B Fix #5 & TASK-041 [P0-2]: Per-player Lobby mode isolation + preferred mode & activity touch
 				if self._lobbyQueueService ~= nil then
+					self._lobbyQueueService:SetPlayerPreferredMode(player.UserId, requestedMode)
 					print(
 						string.format(
 							"[MatchService] %s updated personal mode preference -> %s",
@@ -1086,6 +1131,24 @@ function MatchService.Start(self: MatchServiceInstance)
 				self:_transition("ACTIVE")
 			end
 		elseif self._phase == "ACTIVE" then
+			-- TASK-041 [P1-3]: Abort ghost heat immediately if all human participants disconnected in opt-in queue mode
+			if self._lobbyQueueService ~= nil and #self._activeHeatUserIds > 0 then
+				local anyHumanConnected = false
+				for _, uid in ipairs(self._activeHeatUserIds) do
+					if Players:GetPlayerByUserId(uid) ~= nil then
+						anyHumanConnected = true
+						break
+					end
+				end
+				if not anyHumanConnected then
+					print(
+						"[MatchService] All human participants disconnected during ACTIVE -> aborting to RESET"
+					)
+					self:_transition("RESET")
+					return
+				end
+			end
+
 			local done = self._event:Step(safeDt, self._phaseElapsedSec)
 			if self._ghostService then
 				self._ghostService:StepSampling(safeDt, self._event:GetHumanProgressMap())
@@ -1105,7 +1168,10 @@ function MatchService.Start(self: MatchServiceInstance)
 				self:_transition("JUDGING")
 			end
 		elseif self._phase == "JUDGING" then
-			if self._phaseElapsedSec >= ActiveProfile.session.resultScreenSec then
+			if
+				self._phaseElapsedSec >= ActiveProfile.session.resultScreenSec
+				or (self._phaseElapsedSec >= 2.0 and self:_areAllParticipantsReadyForRetry())
+			then
 				self:_transition("RESET")
 			end
 		elseif self._phase == "RESET" then

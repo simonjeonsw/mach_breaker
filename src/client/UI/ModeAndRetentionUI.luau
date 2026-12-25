@@ -2,11 +2,14 @@
 -- Lobby Mode Switcher, Daily 3-Quest / 7-Day Streak Drawer, Spectator Cheer-Pick & Server Broadcast Banner
 -- Uses CoreUISafeInsets and auto-hides non-essential drawers during active racing.
 
+local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
 
 local Janitor = require(ReplicatedStorage.Packages.Janitor)
 local ActiveProfile = require(ReplicatedStorage.Shared.Profiles.ActiveProfile)
+local ResponsiveUIScaler = require(script.Parent.ResponsiveUIScaler)
 
 export type ModeAndRetentionCallbacks = {
 	onSelectMode: (modeId: string) -> (),
@@ -191,6 +194,7 @@ function ModeAndRetentionUI._renderDailyDrawer(self: ModeAndRetentionUIInstance)
 		btn.Size = UDim2.fromOffset(104, 34)
 		btn.Font = Enum.Font.GothamBlack
 		btn.TextSize = 12
+		btn.Selectable = true
 		btn.Parent = card
 
 		local bCorner = Instance.new("UICorner")
@@ -270,6 +274,7 @@ function ModeAndRetentionUI.Init(
 		btn.Font = Enum.Font.GothamBlack
 		btn.TextSize = 11
 		btn.Text = spec.label
+		btn.Selectable = true
 		btn.Parent = modeBar
 
 		local c = Instance.new("UICorner")
@@ -313,6 +318,7 @@ function ModeAndRetentionUI.Init(
 		eBtn.Font = Enum.Font.GothamBold
 		eBtn.TextSize = 10
 		eBtn.Text = evSpec.label
+		eBtn.Selectable = true
 		eBtn.Parent = eventBar
 
 		local ec = Instance.new("UICorner")
@@ -369,6 +375,7 @@ function ModeAndRetentionUI.Init(
 	dailyBtn.TextSize = 12
 	dailyBtn.TextColor3 = COLOR_DARK
 	dailyBtn.Text = "DAILY QUESTS"
+	dailyBtn.Selectable = true
 	dailyBtn.Parent = gui
 	self._dailyToggleBtn = dailyBtn
 
@@ -434,6 +441,10 @@ function ModeAndRetentionUI.Init(
 			end
 			drawer.Visible = true
 			self:_renderDailyDrawer()
+			if UserInputService.GamepadEnabled then
+				local firstBtn = qList:FindFirstChildWhichIsA("TextButton", true)
+				GuiService.SelectedObject = firstBtn or dailyBtn
+			end
 		end
 	end))
 
@@ -461,6 +472,7 @@ function ModeAndRetentionUI.Init(
 	prevBtn.TextSize = 11
 	prevBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
 	prevBtn.Text = "< PREV"
+	prevBtn.Selectable = true
 	prevBtn.Parent = specPanel
 
 	local nextBtn = Instance.new("TextButton")
@@ -472,6 +484,7 @@ function ModeAndRetentionUI.Init(
 	nextBtn.TextSize = 11
 	nextBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
 	nextBtn.Text = "NEXT >"
+	nextBtn.Selectable = true
 	nextBtn.Parent = specPanel
 
 	local specTarget = Instance.new("TextLabel")
@@ -561,6 +574,7 @@ function ModeAndRetentionUI.Init(
 	bSub.Parent = banner
 	self._broadcastSub = bSub
 
+	self._janitor:Add(ResponsiveUIScaler.Attach(gui))
 	self:_renderModeButtons()
 	self:_renderDailyDrawer()
 end
@@ -569,6 +583,10 @@ function ModeAndRetentionUI.CloseDrawer(self: ModeAndRetentionUIInstance)
 	self._dailyOpen = false
 	if self._dailyDrawer then
 		self._dailyDrawer.Visible = false
+		local sel = GuiService.SelectedObject
+		if sel and sel:IsDescendantOf(self._dailyDrawer) then
+			GuiService.SelectedObject = nil
+		end
 	end
 end
 
@@ -589,7 +607,7 @@ end
 function ModeAndRetentionUI.SetLobbyAllowed(self: ModeAndRetentionUIInstance, allowed: boolean)
 	self._lobbyAllowed = allowed
 	if not allowed then
-		self._dailyOpen = false
+		self:CloseDrawer()
 	end
 	local showBars = allowed and not self._verdictOpen
 	if self._modeBar then
@@ -706,6 +724,7 @@ function ModeAndRetentionUI.UpdateSpectatorState(
 			btn.BackgroundColor3 = if pickedId == f.id then COLOR_GREEN else COLOR_CARD
 			btn.TextColor3 = if pickedId == f.id then COLOR_DARK else Color3.fromRGB(255, 255, 255)
 			btn.Text = f.displayName
+			btn.Selectable = true
 			btn.Parent = list
 
 			local corner = Instance.new("UICorner")

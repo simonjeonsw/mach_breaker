@@ -1,5 +1,5 @@
 --!strict
--- Session-Locked ProfileStore Persistence Service (SchemaVersion = 2)
+-- Session-Locked ProfileStore Persistence Service (SchemaVersion = 3)
 -- Automatically switches to ProfileStore.Mock in unpublished local Studio sessions (zero DataStore crashes).
 
 local DataStoreService = game:GetService("DataStoreService")
@@ -29,6 +29,7 @@ export type DataServiceInstance = typeof(setmetatable(
 		_usingMock: boolean,
 		_profiles: { [number]: any },
 		_loadedCallbacks: { (player: Player, data: ProfileData) -> () },
+		_ownedGamePassesProvider: ((player: Player) -> { [string]: boolean })?,
 	},
 	DataService
 ))
@@ -57,7 +58,15 @@ function DataService.new(): DataServiceInstance
 		_usingMock = false,
 		_profiles = {} :: { [number]: any },
 		_loadedCallbacks = {} :: { (player: Player, data: ProfileData) -> () },
+		_ownedGamePassesProvider = nil :: ((player: Player) -> { [string]: boolean })?,
 	}, DataService)
+end
+
+function DataService.SetOwnedGamePassesProvider(
+	self: DataServiceInstance,
+	provider: (player: Player) -> { [string]: boolean }
+)
+	self._ownedGamePassesProvider = provider
 end
 
 function DataService.IsUsingMock(self: DataServiceInstance): boolean
@@ -103,6 +112,10 @@ function DataService.SyncPlayer(self: DataServiceInstance, player: Player)
 		return
 	end
 
+	local ownedGamePasses: { [string]: boolean } = if self._ownedGamePassesProvider
+		then self._ownedGamePassesProvider(player)
+		else {}
+
 	remotes.ProfileSync:FireClient(player, {
 		SchemaVersion = data.SchemaVersion,
 		coins = data.coins,
@@ -120,6 +133,8 @@ function DataService.SyncPlayer(self: DataServiceInstance, player: Player)
 		lastLoginUtcDay = data.lastLoginUtcDay,
 		dailyQuests = data.dailyQuests,
 		modePreference = data.modePreference,
+		audioMuted = data.audioMuted,
+		ownedGamePasses = ownedGamePasses,
 	})
 end
 
@@ -146,8 +161,9 @@ function DataService._loadPlayer(self: DataServiceInstance, player: Player)
 	end
 
 	profile:AddUserId(player.UserId)
-	profile:Reconcile()
+	-- TASK-041 [P0-3]: Migrate BEFORE Reconcile so legacy v0 fields (softCoins/prestigeMedals) are never shadowed by 0 defaults!
 	ProfileMigration.Migrate(profile.Data)
+	profile:Reconcile()
 
 	profile.OnSessionEnd:Connect(function()
 		self._profiles[player.UserId] = nil

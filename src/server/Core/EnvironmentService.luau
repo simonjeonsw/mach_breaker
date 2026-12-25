@@ -8,6 +8,7 @@
 local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
 local Janitor = require(ReplicatedStorage.Packages.Janitor)
 local ActiveProfile = require(ReplicatedStorage.Shared.Profiles.ActiveProfile)
@@ -86,6 +87,8 @@ export type EnvironmentServiceInstance = typeof(setmetatable(
 		_parkedUserIds: { [number]: boolean },
 		_warmupTokenByUser: { [number]: number },
 		_charConnections: { [number]: RBXScriptConnection },
+		_onShopBoothTriggered: ((player: Player) -> ())?,
+		_voidCheckAccumSec: number,
 	},
 	EnvironmentService
 ))
@@ -128,7 +131,16 @@ function EnvironmentService.new(): EnvironmentServiceInstance
 		_parkedUserIds = {} :: { [number]: boolean },
 		_warmupTokenByUser = {} :: { [number]: number },
 		_charConnections = {} :: { [number]: RBXScriptConnection },
+		_onShopBoothTriggered = nil :: ((player: Player) -> ())?,
+		_voidCheckAccumSec = 0,
 	}, EnvironmentService)
+end
+
+function EnvironmentService.SetShopBoothTriggeredCallback(
+	self: EnvironmentServiceInstance,
+	cb: (player: Player) -> ()
+)
+	self._onShopBoothTriggered = cb
 end
 
 function EnvironmentService.Init(self: EnvironmentServiceInstance, remotes: Remotes.RemoteHandles)
@@ -224,10 +236,11 @@ function EnvironmentService._buildHeliosLobbyHub(self: EnvironmentServiceInstanc
 	spawnLoc.CFrame = CFrame.new(0, 0.5, HUB_CENTER_Z) * CFrame.Angles(0, math.pi, 0)
 	spawnLoc.Parent = hub
 
-	-- 4 Perimeter Safety Guardrails (prevents accidental void falls!)
+	-- 4 Perimeter Safety Guardrails + 14-stud Invisible Void-Guard Walls above them (TASK-041 [P1-6])
 	local halfX = PLAZA_SIZE_X * 0.5
 	local halfZ = PLAZA_SIZE_Z * 0.5
 	local railHeight = 5.0
+	local barrierHeight = 14.0
 	local rails: { { name: string, size: Vector3, cf: CFrame } } = {
 		{
 			name = "NorthRail",
@@ -269,6 +282,17 @@ function EnvironmentService._buildHeliosLobbyHub(self: EnvironmentServiceInstanc
 			Enum.Material.Neon,
 			hub,
 			false
+		)
+		-- Invisible 14-stud collision barrier above visual guardrail so jumping (7.2 studs) cannot escape into the void
+		makePart(
+			r.name .. "_VoidBarrier",
+			Vector3.new(r.size.X, barrierHeight, r.size.Z),
+			r.cf * CFrame.new(0, railHeight * 0.5 + barrierHeight * 0.5, 0),
+			Color3.fromRGB(255, 255, 255),
+			Enum.Material.SmoothPlastic,
+			hub,
+			true,
+			1.0
 		)
 	end
 
@@ -473,6 +497,9 @@ function EnvironmentService._buildHeliosLobbyHub(self: EnvironmentServiceInstanc
 	prompt.Parent = boothBase
 
 	self._janitor:Add(prompt.Triggered:Connect(function(player: Player)
+		if self._onShopBoothTriggered then
+			self._onShopBoothTriggered(player)
+		end
 		if self._remotes then
 			self._remotes.OpenShop:FireClient(player)
 		end
@@ -797,6 +824,24 @@ function EnvironmentService.Start(self: EnvironmentServiceInstance)
 		self._warmupCooldown[uid] = nil
 		self._warmupTokenByUser[uid] = nil
 		self._parkedUserIds[uid] = nil
+	end))
+
+	-- TASK-041 [P1-6]: Lightweight 1Hz Lobby Void-Fall safety recovery for non-parked players (Y < -20)
+	self._janitor:Add(RunService.Heartbeat:Connect(function(dt: number)
+		self._voidCheckAccumSec += math.min(dt, 0.25)
+		if self._voidCheckAccumSec < 1.0 then
+			return
+		end
+		self._voidCheckAccumSec = 0
+		for _, player in ipairs(Players:GetPlayers()) do
+			if not self._parkedUserIds[player.UserId] then
+				local char = player.Character
+				local hrp = if char then char:FindFirstChild("HumanoidRootPart") else nil
+				if hrp and hrp:IsA("BasePart") and hrp.Position.Y < -20 then
+					self:TeleportPlayerToLobby(player)
+				end
+			end
+		end
 	end))
 end
 

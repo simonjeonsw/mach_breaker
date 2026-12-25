@@ -501,42 +501,30 @@ function AeroGliderServer.EvaluateVerdicts(
 	if type(worldRecordOverride) == "number" then
 		self._worldRecord = worldRecordOverride
 	end
-	local verdicts: { GameTypes.LaneVerdict } = {}
+	local entries: { VerdictEngine.SymmetricLaneInput } = {}
 	for i = 1, GameTypes.MAX_LANES do
 		local lane = self._lanes[i]
 		if lane then
 			local distM = if lane.glider.finished
 				then math.floor(lane.glider.targetDistanceMeters * 10 + 0.5) / 10
 				else math.floor(lane.glider.currentDistanceMeters * 10 + 0.5) / 10
-			local canClaimWr =
-				VerdictEngine.CanClaimOfficialWorldRecord(self._activeModeId, lane.rankedValid)
-			local eval = VerdictEngine.Evaluate(
-				distM,
-				self._verdictRule,
-				difficulty,
-				levelIndex,
-				self._worldRecord,
-				canClaimWr
-			)
-			if eval.verdict == "NEW_WORLD_RECORD" and not lane.roster.isBot and canClaimWr then
-				self._worldRecord = distM
-			end
-			table.insert(verdicts, {
+			table.insert(entries, {
 				laneIndex = i,
 				userId = lane.roster.userId,
 				scoreValue = distM,
-				qualifyingThreshold = eval.qualifyingThreshold,
-				worldRecord = eval.worldRecord,
-				verdict = eval.verdict,
-				nearMissDelta = eval.nearMissDelta,
 				rankedValid = lane.rankedValid,
-				ghostBuffer = nil,
 			})
 		end
 	end
-	table.sort(verdicts, function(a, b)
-		return a.scoreValue > b.scoreValue -- higher_is_better
-	end)
+	local verdicts, nextWr = VerdictEngine.EvaluateSymmetricBatch(
+		entries,
+		self._verdictRule,
+		difficulty,
+		levelIndex,
+		self._worldRecord,
+		self._activeModeId
+	)
+	self._worldRecord = nextWr
 	return verdicts
 end
 

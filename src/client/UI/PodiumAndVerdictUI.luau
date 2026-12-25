@@ -2,11 +2,14 @@
 -- Podium, Verdict & Near-Miss Retention Modal (`CoreUISafeInsets`)
 -- Displays QUALIFIED / NEW WORLD RECORD / DISQUALIFIED, Near-Miss hint, Apex Coins, and 1-tap RETRY HEAT.
 
+local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
 
 local Janitor = require(ReplicatedStorage.Packages.Janitor)
 local GameTypes = require(ReplicatedStorage.Shared.Types.GameTypes)
+local ResponsiveUIScaler = require(script.Parent.ResponsiveUIScaler)
 
 local PodiumAndVerdictUI = {}
 PodiumAndVerdictUI.__index = PodiumAndVerdictUI
@@ -151,6 +154,7 @@ function PodiumAndVerdictUI.Init(self: PodiumAndVerdictUIInstance, onRetryHeat: 
 	retryBtn.TextSize = 18
 	retryBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
 	retryBtn.Text = "RETRY HEAT"
+	retryBtn.Selectable = true
 	retryBtn.Parent = card
 	self._retryBtn = retryBtn
 
@@ -169,6 +173,8 @@ function PodiumAndVerdictUI.Init(self: PodiumAndVerdictUIInstance, onRetryHeat: 
 		retryBtn.Active = false
 		onRetryHeat()
 	end))
+
+	self._janitor:Add(ResponsiveUIScaler.Attach(gui))
 end
 
 function PodiumAndVerdictUI.ShowVerdicts(
@@ -262,12 +268,19 @@ function PodiumAndVerdictUI.ShowVerdicts(
 	end
 
 	self._gui.Enabled = true
+	if UserInputService.GamepadEnabled and self._retryBtn then
+		GuiService.SelectedObject = self._retryBtn
+	end
 end
 
 function PodiumAndVerdictUI.Hide(self: PodiumAndVerdictUIInstance)
 	self:_resetRetryButton()
 	if self._gui then
 		self._gui.Enabled = false
+		local sel = GuiService.SelectedObject
+		if sel and sel:IsDescendantOf(self._gui) then
+			GuiService.SelectedObject = nil
+		end
 	end
 end
 

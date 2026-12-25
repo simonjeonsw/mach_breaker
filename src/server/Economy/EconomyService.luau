@@ -24,6 +24,7 @@ export type EconomyServiceInstance = typeof(setmetatable(
 		_coinHistory: { [number]: { SanityValidator.CurrencyGrantRecord } },
 		_medalHistory: { [number]: { SanityValidator.CurrencyGrantRecord } },
 		_onLoadoutChanged: ((player: Player, archetypeId: string) -> ())?,
+		_onPlayerActivity: ((userId: number) -> ())?,
 	},
 	EconomyService
 ))
@@ -50,6 +51,7 @@ function EconomyService.new(): EconomyServiceInstance
 		_coinHistory = {} :: { [number]: { SanityValidator.CurrencyGrantRecord } },
 		_medalHistory = {} :: { [number]: { SanityValidator.CurrencyGrantRecord } },
 		_onLoadoutChanged = nil :: ((player: Player, archetypeId: string) -> ())?,
+		_onPlayerActivity = nil :: ((userId: number) -> ())?,
 	}, EconomyService)
 end
 
@@ -76,6 +78,13 @@ function EconomyService.SetLoadoutChangedCallback(
 	cb: (player: Player, archetypeId: string) -> ()
 )
 	self._onLoadoutChanged = cb
+end
+
+function EconomyService.SetPlayerActivityCallback(
+	self: EconomyServiceInstance,
+	cb: (userId: number) -> ()
+)
+	self._onPlayerActivity = cb
 end
 
 function EconomyService.GrantCurrencyByUserId(
@@ -183,10 +192,22 @@ function EconomyService._handlePurchaseRequest(
 		return
 	end
 
+	if self._onPlayerActivity then
+		self._onPlayerActivity(player.UserId)
+	end
+
 	if payload.action == "set_vfx_quality" then
 		local q = payload.vfxQuality
 		if q == "High" or q == "Medium" or q == "Low" or q == "Off" then
 			profile.vfxQuality = q
+			dataService:SyncPlayer(player)
+		end
+		return
+	end
+
+	if payload.action == "set_audio_muted" then
+		if type(payload.audioMuted) == "boolean" then
+			profile.audioMuted = payload.audioMuted
 			dataService:SyncPlayer(player)
 		end
 		return

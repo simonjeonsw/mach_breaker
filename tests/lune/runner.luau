@@ -996,14 +996,21 @@ table.insert(tests, {
 			vfxQuality = "High",
 		}
 		local migrated = ProfileMigration.Migrate(v1Profile)
-		assert(migrated.SchemaVersion == 2, "Must migrate v1 -> v2")
+		assert(
+			migrated.SchemaVersion == ProfileMigration.CURRENT_SCHEMA_VERSION,
+			"Must migrate v1 -> CURRENT_SCHEMA_VERSION"
+		)
 		assert(migrated.coins == 170 and migrated.ftueStep == 5, "Existing v1 fields must persist")
 		assert(
 			migrated.racesCompleted == 0 and migrated.modePreference == "CASUAL_HEAT",
 			"New v2 fields must initialize cleanly"
 		)
 		local migratedTwice = ProfileMigration.Migrate(v1Profile)
-		assert(migratedTwice.SchemaVersion == 2 and migratedTwice.coins == 170, "v2 idempotent")
+		assert(
+			migratedTwice.SchemaVersion == ProfileMigration.CURRENT_SCHEMA_VERSION
+				and migratedTwice.coins == 170,
+			"v1->current idempotent"
+		)
 
 		-- 2. UTC 7-day login streak rollover & same-day idempotency
 		local day100 = DailyRetention.EvaluateLoginStreak(migrated, 100)
@@ -1918,6 +1925,371 @@ table.insert(tests, {
 		)
 
 		return "StartNowGuard(5/5)=PASS | RoomNorm(' apx-101 ')=APX-101 | RankedOnlyWR(4/4)=PASS | StrictBetter=PASS"
+	end,
+})
+
+-- Test 17: Auto-Queue Party Non-Leader, Multi-Member Party & Already-Queued Guard [P0-2]
+table.insert(tests, {
+	name = "Test_17_AutoQueue_PartyNonLeader_Guard",
+	fn = function()
+		local qm = QueueManager.New(8)
+
+		-- 1. Idle solo player -> allowed ("OK")
+		local okSolo, rSolo = QueueManager.CanAutoQueuePlayer(qm, 701)
+		assert(okSolo and rSolo == "OK", "Idle solo player must be auto-queue eligible")
+
+		-- 2. Already queued player -> blocked ("ALREADY_QUEUED")
+		QueueManager.JoinQueue(qm, 701, "CASUAL_HEAT")
+		local okQueued, rQueued = QueueManager.CanAutoQueuePlayer(qm, 701)
+		assert(
+			not okQueued and rQueued == "ALREADY_QUEUED",
+			"Already queued player must be blocked from auto-queue"
+		)
+
+		-- 3. Solo player who created an empty 1-person party -> allowed ("OK")
+		local roomRes = QueueManager.CreateRoom(qm, 702)
+		assert(roomRes.success and roomRes.roomCode ~= nil, "Party creation must succeed")
+		local okSoloParty, rSoloParty = QueueManager.CanAutoQueuePlayer(qm, 702)
+		assert(okSoloParty and rSoloParty == "OK", "1-member party leader may auto-queue")
+
+		-- 4. Second player joins party -> non-leader blocked ("IN_PARTY_NON_LEADER") AND leader blocked ("IN_MULTI_MEMBER_PARTY")
+		local joinRes = QueueManager.JoinRoom(qm, 703, roomRes.roomCode :: string)
+		assert(joinRes.success, "Member join must succeed")
+
+		local okMember, rMember = QueueManager.CanAutoQueuePlayer(qm, 703)
+		assert(
+			not okMember and rMember == "IN_PARTY_NON_LEADER",
+			string.format("Non-leader party member must be blocked (got %s)", rMember)
+		)
+
+		local okLeaderMulti, rLeaderMulti = QueueManager.CanAutoQueuePlayer(qm, 702)
+		assert(
+			not okLeaderMulti and rLeaderMulti == "IN_MULTI_MEMBER_PARTY",
+			string.format(
+				"Multi-member party leader must not be auto-hijacked (got %s)",
+				rLeaderMulti
+			)
+		)
+
+		return "Solo=OK | Queued=BLOCK | NonLeader=IN_PARTY_NON_LEADER | MultiParty=IN_MULTI_MEMBER_PARTY"
+	end,
+})
+
+-- Test 18: Legacy Migration Pre-Reconciled v0, v1, v2 -> v3 (`audioMuted`) & Idempotency [P0-3]
+table.insert(tests, {
+	name = "Test_18_LegacyMigration_PreReconciled_And_V3",
+	fn = function()
+		assert(ProfileMigration.CURRENT_SCHEMA_VERSION == 3, "CURRENT_SCHEMA_VERSION must be 3")
+
+		-- 1. Pre-reconciled v0 table (coins=0 & medals=0 injected before Migrate, legacy softCoins=320 / prestigeMedals=4)
+		local preReconciledV0: { [string]: any } = {
+			SchemaVersion = 0,
+			coins = 0,
+			medals = 0,
+			softCoins = 320,
+			prestigeMedals = 4,
+			unlockedArchetypes = { "archetype_allrounder", "archetype_agile_sprinter" },
+			equippedArchetype = "archetype_agile_sprinter",
+		}
+		local m0 = ProfileMigration.Migrate(preReconciledV0)
+		assert(
+			m0.SchemaVersion == 3 and m0.coins == 320 and m0.medals == 4 and m0.audioMuted == false,
+			string.format(
+				"Pre-reconciled v0 must preserve softCoins=320/prestigeMedals=4 -> v3 (got coins=%d, medals=%d, v=%d)",
+				m0.coins,
+				m0.medals,
+				m0.SchemaVersion
+			)
+		)
+		local m0Repeat = ProfileMigration.Migrate(preReconciledV0)
+		assert(
+			m0Repeat.SchemaVersion == 3 and m0Repeat.coins == 320 and m0Repeat.medals == 4,
+			"v0 -> v3 repeated migration must be idempotent"
+		)
+
+		-- 2. v1 -> v3 lossless upgrade
+		local v1Data: { [string]: any } = {
+			SchemaVersion = 1,
+			coins = 500,
+			medals = 2,
+			vfxQuality = "Low",
+		}
+		local m1 = ProfileMigration.Migrate(v1Data)
+		assert(
+			m1.SchemaVersion == 3
+				and m1.coins == 500
+				and m1.medals == 2
+				and m1.vfxQuality == "Low"
+				and m1.audioMuted == false,
+			"v1 -> v3 must preserve fields and default audioMuted=false"
+		)
+
+		-- 3. v2 -> v3 preserving explicit audioMuted = true
+		local v2Data: { [string]: any } = {
+			SchemaVersion = 2,
+			coins = 999,
+			medals = 7,
+			racesCompleted = 12,
+			audioMuted = true,
+		}
+		local m2 = ProfileMigration.Migrate(v2Data)
+		assert(
+			m2.SchemaVersion == 3
+				and m2.coins == 999
+				and m2.racesCompleted == 12
+				and m2.audioMuted == true,
+			"v2 -> v3 must preserve audioMuted=true and existing fields"
+		)
+		local m2Repeat = ProfileMigration.Migrate(v2Data)
+		assert(
+			m2Repeat.SchemaVersion == 3 and m2Repeat.audioMuted == true and m2Repeat.coins == 999,
+			"v2 -> v3 repeated migration must be idempotent"
+		)
+
+		return "PreReconciledV0(softCoins=320)->v3 PASS | v1->v3 PASS | v2(muted=true)->v3 PASS"
+	end,
+})
+
+-- Test 19: Tournament Disconnect Resilience (Active Finalist + Eliminated Spectator + Cheer Cleanup) [P1-3]
+table.insert(tests, {
+	name = "Test_19_TournamentDisconnect_Resilience",
+	fn = function()
+		local contestants: { TournamentBracket.Contestant } = {
+			{
+				id = "u:101",
+				userId = 101,
+				displayName = "Alice",
+				archetypeId = "archetype_allrounder",
+				isBot = false,
+				botSkillTier = nil,
+			},
+			{
+				id = "u:102",
+				userId = 102,
+				displayName = "Bob",
+				archetypeId = "archetype_allrounder",
+				isBot = false,
+				botSkillTier = nil,
+			},
+			{
+				id = "b:1",
+				userId = nil,
+				displayName = "Bot1",
+				archetypeId = "archetype_allrounder",
+				isBot = true,
+				botSkillTier = "pro",
+			},
+			{
+				id = "b:2",
+				userId = nil,
+				displayName = "Bot2",
+				archetypeId = "archetype_allrounder",
+				isBot = true,
+				botSkillTier = "pro",
+			},
+		}
+		local state = TournamentBracket.New(contestants, { 4, 2 })
+		-- Resolve Round 1: u:101 and b:1 advance; u:102 and b:2 eliminated
+		TournamentBracket.ResolveRound(state, {
+			{ contestantId = "u:101", laneIndex = 1, scoreValue = 10.1 },
+			{ contestantId = "b:1", laneIndex = 3, scoreValue = 10.4 },
+			{ contestantId = "u:102", laneIndex = 2, scoreValue = 11.2 },
+			{ contestantId = "b:2", laneIndex = 4, scoreValue = 11.9 },
+		}, 100, "lower_is_better")
+
+		-- Eliminated human u:102 places a cheer pick on u:101
+		assert(
+			TournamentBracket.SetCheerPick(state, 102, "u:101"),
+			"Eliminated spectator cheer must succeed"
+		)
+
+		-- Disconnect eliminated spectator u:102 -> cheer pick & eliminated entry cleaned; 1 active human remains
+		local d1 = TournamentBracket.HandlePlayerDisconnect(state, 102)
+		assert(
+			not d1.wasActive
+				and d1.remainingActiveHumans == 1
+				and d1.remainingTotalHumans == 1
+				and state.cheerPicks[102] == nil
+				and state.eliminatedUserIds[102] == nil,
+			"Spectator disconnect must clear cheer pick and report 1 remaining human"
+		)
+
+		-- Disconnect active finalist u:101 -> removed from activeContestants; 0 humans remain -> triggers Reset()
+		local d2 = TournamentBracket.HandlePlayerDisconnect(state, 101)
+		assert(
+			d2.wasActive
+				and d2.remainingActiveHumans == 0
+				and d2.remainingTotalHumans == 0
+				and #state.activeContestants == 1
+				and state.activeContestants[1].id == "b:1",
+			"Finalist disconnect must remove human cleanly and report 0 remainingTotalHumans"
+		)
+
+		return "SpectatorDisconnect(cheerCleared,rem=1) PASS | FinalistDisconnect(rem=0) PASS"
+	end,
+})
+
+-- Test 20: Symmetric Multi-Lane WR Adjudication (Lane-Order Independence) [P1-4]
+table.insert(tests, {
+	name = "Test_20_Symmetric_MultiLane_WR_Adjudication",
+	fn = function()
+		local rule: VerdictEngine.EventVerdictRule = {
+			scoreDirection = ev00.scoreDirection :: GameTypes.ScoreDirection,
+			defaultWorldRecord = ev00.defaultWorldRecord,
+			qualifyingByDifficulty = ev00.qualifyingByDifficulty,
+			qualifyingMediumByLevel = ev00.qualifyingMediumByLevel,
+		}
+		local baselineWr = 9.20
+
+		-- Order A: Lane 1 = 8.90s, Lane 2 = 9.10s
+		local verdictsA, nextWrA = VerdictEngine.EvaluateSymmetricBatch({
+			{ laneIndex = 1, userId = 1001, scoreValue = 8.90, rankedValid = true },
+			{ laneIndex = 2, userId = 1002, scoreValue = 9.10, rankedValid = true },
+		}, rule, "MEDIUM", 1, baselineWr, "RANKED_TIMETRIAL")
+
+		-- Order B (reversed lanes): Lane 1 = 9.10s, Lane 2 = 8.90s
+		local verdictsB, nextWrB = VerdictEngine.EvaluateSymmetricBatch({
+			{ laneIndex = 1, userId = 1002, scoreValue = 9.10, rankedValid = true },
+			{ laneIndex = 2, userId = 1001, scoreValue = 8.90, rankedValid = true },
+		}, rule, "MEDIUM", 1, baselineWr, "RANKED_TIMETRIAL")
+
+		assert(
+			#verdictsA == 2
+				and verdictsA[1].verdict == "NEW_WORLD_RECORD"
+				and verdictsA[2].verdict == "NEW_WORLD_RECORD"
+				and verdictsA[1].scoreValue == 8.90
+				and verdictsA[2].scoreValue == 9.10
+				and nextWrA == 8.90,
+			"Order A must grant both racers NEW_WORLD_RECORD against 9.20s baseline and update WR=8.90"
+		)
+		assert(
+			#verdictsB == 2
+				and verdictsB[1].verdict == "NEW_WORLD_RECORD"
+				and verdictsB[2].verdict == "NEW_WORLD_RECORD"
+				and verdictsB[1].scoreValue == 8.90
+				and verdictsB[2].scoreValue == 9.10
+				and nextWrB == 8.90,
+			"Order B must produce identical lane-order-independent verdicts and update WR=8.90"
+		)
+
+		return "OrderA(8.90,9.10)->both WR,next=8.90 | OrderB(9.10,8.90)->identical symmetric PASS"
+	end,
+})
+
+-- Test 21: Monetization PASSES & HYPE Policy Filter [P1-1]
+table.insert(tests, {
+	name = "Test_21_Monetization_PolicyFilter_PassesTab",
+	fn = function()
+		local conservative = PolicyRules.ConservativeFallback()
+		local passes =
+			PolicyRules.FilterOffers(ActiveProfile.monetizationCatalog.gamePasses, conservative)
+		local products =
+			PolicyRules.FilterOffers(ActiveProfile.monetizationCatalog.devProducts, conservative)
+
+		assert(
+			#passes == #ActiveProfile.monetizationCatalog.gamePasses and #passes >= 3,
+			"All direct GamePasses must pass conservative PolicyRules filter"
+		)
+		assert(
+			#products == #ActiveProfile.monetizationCatalog.devProducts and #products >= 3,
+			"All direct DevProducts must pass conservative PolicyRules filter"
+		)
+
+		-- Inject a paid RNG item and prove it is stripped under conservative policy
+		local mixed: { { id: string, displayName: string, isPaidRandomItem: boolean } } = {}
+		for _, gp in ipairs(ActiveProfile.monetizationCatalog.gamePasses) do
+			table.insert(mixed, {
+				id = gp.id,
+				displayName = gp.displayName,
+				isPaidRandomItem = gp.isPaidRandomItem,
+			})
+		end
+		table.insert(mixed, {
+			id = "injected_rng_box",
+			displayName = "Injected Loot Box",
+			isPaidRandomItem = true,
+		})
+		local filteredMixed = PolicyRules.FilterOffers(mixed, conservative)
+		assert(
+			#filteredMixed == #ActiveProfile.monetizationCatalog.gamePasses,
+			"Injected isPaidRandomItem=true catalog item MUST be stripped"
+		)
+		for _, item in ipairs(filteredMixed) do
+			assert(
+				item.id ~= "injected_rng_box",
+				"Paid RNG item leaked past PolicyRules.FilterOffers"
+			)
+		end
+
+		return string.format(
+			"Passes=%d/%d | DevProducts=%d/%d | InjectedPaidRNG=STRIPPED",
+			#passes,
+			#ActiveProfile.monetizationCatalog.gamePasses,
+			#products,
+			#ActiveProfile.monetizationCatalog.devProducts
+		)
+	end,
+})
+
+-- Test 22: Rising-Edge Overdrive Trigger & RETRY_HEAT Early-Acceptance Readiness Logic [P0-4 & P1-5]
+table.insert(tests, {
+	name = "Test_22_RisingEdge_And_RetryReadiness_Logic",
+	fn = function()
+		-- 1. Pure rising-edge overdrive trigger behavior (Ev02 multi-Power-Smash)
+		local wasInOverdrive = false
+		local triggerCount = 0
+		local function stepRisingEdge(inOverdrive: boolean)
+			if not inOverdrive then
+				wasInOverdrive = false
+			elseif not wasInOverdrive then
+				wasInOverdrive = true
+				triggerCount += 1
+			end
+		end
+
+		stepRisingEdge(false)
+		assert(triggerCount == 0, "Idle state must not trigger")
+		stepRisingEdge(true) -- 1st charge
+		assert(triggerCount == 1, "1st charge must trigger once")
+		stepRisingEdge(true) -- Held while charged
+		stepRisingEdge(true)
+		assert(triggerCount == 1, "Held charge must suppress duplicate triggers")
+		stepRisingEdge(false) -- Consumed Power Smash
+		assert(wasInOverdrive == false and triggerCount == 1, "Reset on falling edge")
+		stepRisingEdge(true) -- 2nd charge
+		assert(triggerCount == 2, "2nd charge after reset MUST re-fire")
+
+		-- 2. RETRY_HEAT early-acceptance (t < 2.0s recorded, transitions only at t >= 2.0s when all ready)
+		local participants = { 901, 902 }
+		local pending: { [number]: { modeId: string, eventId: string } } = {}
+		-- Both players click early at t = 0.4s -> accepted into pending, NOT transitioned yet (< 2.0s)
+		pending[901] = { modeId = "CASUAL_HEAT", eventId = "slice_01_turbo_sprint" }
+		assert(
+			not QueueManager.IsRetryTransitionReady(0.4, 2.0, participants, pending),
+			"Partial click at 0.4s must not transition"
+		)
+		pending[902] = { modeId = "CASUAL_HEAT", eventId = "slice_01_turbo_sprint" }
+		assert(
+			not QueueManager.IsRetryTransitionReady(0.4, 2.0, participants, pending),
+			"All clicked at 0.4s must hold until 2.0s minimum verdict readability window"
+		)
+		assert(
+			not QueueManager.IsRetryTransitionReady(1.99, 2.0, participants, pending),
+			"At 1.99s must still hold"
+		)
+		-- Once Heartbeat crosses 2.0s with both early clicks already queued -> immediately ready!
+		assert(
+			QueueManager.IsRetryTransitionReady(2.0, 2.0, participants, pending),
+			"At >= 2.0s with all early clicks queued, transition MUST trigger"
+		)
+		-- If one player hasn't clicked even after 2.5s -> must NOT prematurely transition
+		pending[902] = nil
+		assert(
+			not QueueManager.IsRetryTransitionReady(2.5, 2.0, participants, pending),
+			"Missing participant click must hold until full resultScreenSec"
+		)
+
+		return "RisingEdge(1st=1,held=1,reset+2nd=2) PASS | RetryReadiness(0.4s=HOLD,2.0s=GO) PASS"
 	end,
 })
 

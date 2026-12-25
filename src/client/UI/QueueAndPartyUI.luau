@@ -9,6 +9,7 @@ local SocialService = game:GetService("SocialService")
 
 local Janitor = require(ReplicatedStorage.Packages.Janitor)
 local ActiveProfile = require(ReplicatedStorage.Shared.Profiles.ActiveProfile)
+local ResponsiveUIScaler = require(script.Parent.ResponsiveUIScaler)
 
 export type QueueAndPartyCallbacks = {
 	onQuickJoin: () -> (),
@@ -143,6 +144,7 @@ function QueueAndPartyUI.Init(self: QueueAndPartyUIInstance, callbacks: QueueAnd
 	primaryBtn.TextSize = 12
 	primaryBtn.TextColor3 = COLOR_DARK
 	primaryBtn.Text = "QUICK JOIN"
+	primaryBtn.Selectable = true
 	primaryBtn.Parent = panel
 	local prCorner = Instance.new("UICorner")
 	prCorner.CornerRadius = UDim.new(0, 8)
@@ -159,6 +161,7 @@ function QueueAndPartyUI.Init(self: QueueAndPartyUIInstance, callbacks: QueueAnd
 	leaveQBtn.TextColor3 = COLOR_WHITE
 	leaveQBtn.Text = "LEAVE QUEUE"
 	leaveQBtn.Visible = false
+	leaveQBtn.Selectable = true
 	leaveQBtn.Parent = panel
 	local lqCorner = Instance.new("UICorner")
 	lqCorner.CornerRadius = UDim.new(0, 8)
@@ -189,6 +192,7 @@ function QueueAndPartyUI.Init(self: QueueAndPartyUIInstance, callbacks: QueueAnd
 	partyBtn.TextSize = 11
 	partyBtn.TextColor3 = COLOR_WHITE
 	partyBtn.Text = "CREATE PARTY"
+	partyBtn.Selectable = true
 	partyBtn.Parent = panel
 	local pbCorner = Instance.new("UICorner")
 	pbCorner.CornerRadius = UDim.new(0, 7)
@@ -236,6 +240,7 @@ function QueueAndPartyUI.Init(self: QueueAndPartyUIInstance, callbacks: QueueAnd
 	joinBtn.TextSize = 11
 	joinBtn.TextColor3 = COLOR_WHITE
 	joinBtn.Text = "JOIN"
+	joinBtn.Selectable = true
 	joinBtn.Parent = joinRow
 	local jbCorner = Instance.new("UICorner")
 	jbCorner.CornerRadius = UDim.new(0, 7)
@@ -252,6 +257,7 @@ function QueueAndPartyUI.Init(self: QueueAndPartyUIInstance, callbacks: QueueAnd
 	quickJoinRoomBtn.TextColor3 = COLOR_DARK
 	quickJoinRoomBtn.Text = "JOIN OPEN"
 	quickJoinRoomBtn.Visible = false
+	quickJoinRoomBtn.Selectable = true
 	quickJoinRoomBtn.Parent = joinRow
 	local qjrCorner = Instance.new("UICorner")
 	qjrCorner.CornerRadius = UDim.new(0, 7)
@@ -269,6 +275,7 @@ function QueueAndPartyUI.Init(self: QueueAndPartyUIInstance, callbacks: QueueAnd
 	inviteBtn.TextColor3 = COLOR_DARK
 	inviteBtn.Text =
 		string.format("INVITE FRIENDS (+%d%% PARTY COINS)", ActiveProfile.session.partyCoinBonusPct)
+	inviteBtn.Selectable = true
 	inviteBtn.Parent = panel
 	local invCorner = Instance.new("UICorner")
 	invCorner.CornerRadius = UDim.new(0, 8)
@@ -328,6 +335,8 @@ function QueueAndPartyUI.Init(self: QueueAndPartyUIInstance, callbacks: QueueAnd
 			end)
 		end
 	end))
+
+	self._janitor:Add(ResponsiveUIScaler.Attach(gui))
 end
 
 function QueueAndPartyUI.SetLobbyAllowed(self: QueueAndPartyUIInstance, allowed: boolean)

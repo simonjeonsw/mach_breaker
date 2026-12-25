@@ -32,6 +32,7 @@ export type GhostReplayServiceInstance = typeof(setmetatable(
 		_activeSamplesByUser: { [number]: { number } },
 		_rankedServerBestByEvent: { [string]: ServerBestRecord },
 		_casualServerBestByEvent: { [string]: ServerBestRecord },
+		_onGlobalBestLoaded: ((eventId: string, holderName: string, scoreValue: number) -> ())?,
 	},
 	GhostReplayService
 ))
@@ -148,16 +149,27 @@ function GhostReplayService.new(): GhostReplayServiceInstance
 		_activeSamplesByUser = {} :: { [number]: { number } },
 		_rankedServerBestByEvent = initialRankedBest,
 		_casualServerBestByEvent = initialCasualBest,
+		_onGlobalBestLoaded = nil :: ((
+			eventId: string,
+			holderName: string,
+			scoreValue: number
+		) -> ())?,
 	}, GhostReplayService)
 end
 
 function GhostReplayService.Init(
 	self: GhostReplayServiceInstance,
 	remotes: Remotes.RemoteHandles,
-	dataService: DataService.DataServiceInstance
+	dataService: DataService.DataServiceInstance,
+	onGlobalBestLoaded: ((
+		eventId: string,
+		holderName: string,
+		scoreValue: number
+	) -> ())?
 )
 	self._remotes = remotes
 	self._dataService = dataService
+	self._onGlobalBestLoaded = onGlobalBestLoaded
 end
 
 function GhostReplayService.BeginRecording(self: GhostReplayServiceInstance, userIds: { number })
@@ -330,10 +342,75 @@ function GhostReplayService.GetServerBestHolder(
 	return "ApexPace_WR", nil
 end
 
+-- TASK-041 [P1-4]: Cross-server MemoryStoreService Ranked Best loader on server boot
+function GhostReplayService.LoadGlobalRankedBestsAsync(
+	self: GhostReplayServiceInstance,
+	onLoaded: ((
+		eventId: string,
+		holderName: string,
+		scoreValue: number
+	) -> ())?
+)
+	if not self._dataService or self._dataService:IsUsingMock() then
+		return
+	end
+	local callback: ((eventId: string, holderName: string, scoreValue: number) -> ())? = if onLoaded
+		then onLoaded
+		else self._onGlobalBestLoaded
+	task.spawn(function()
+		for _, ev in ipairs(ActiveProfile.stagesOrEvents) do
+			local ok, rec = pcall(function()
+				local map = MemoryStoreService:GetSortedMap("HyperStride_RankedBest_" .. ev.id)
+				return map:GetAsync("server_best")
+			end)
+			if
+				ok
+				and type(rec) == "table"
+				and type(rec.holderName) == "string"
+				and type(rec.scoreValue) == "number"
+				and rec.scoreValue == rec.scoreValue
+				and rec.scoreValue ~= math.huge
+				and type(rec.hex) == "string"
+			then
+				local decodedBuf = GhostCodec.DecodeFromHex(rec.hex)
+				if decodedBuf then
+					local isHigherBetter = (ev.scoreDirection == "higher_is_better")
+					local current = self._rankedServerBestByEvent[ev.id]
+					local isBetter = (current == nil)
+						or (isHigherBetter and rec.scoreValue > current.scoreValue)
+						or (not isHigherBetter and rec.scoreValue < current.scoreValue)
+					if isBetter then
+						self._rankedServerBestByEvent[ev.id] = {
+							holderName = rec.holderName,
+							scoreValue = rec.scoreValue,
+							buf = decodedBuf,
+						}
+						print(
+							string.format(
+								"[GhostReplayService] Loaded cross-server Ranked Best for %s: %s (%.2f)",
+								ev.id,
+								rec.holderName,
+								rec.scoreValue
+							)
+						)
+						if callback then
+							callback(ev.id, rec.holderName, rec.scoreValue)
+						end
+					end
+				end
+			end
+		end
+	end)
+end
+
 function GhostReplayService.Start(self: GhostReplayServiceInstance)
 	self._janitor:Add(Players.PlayerRemoving:Connect(function(player: Player)
 		self._activeSamplesByUser[player.UserId] = nil
 	end))
+
+	if self._dataService and not self._dataService:IsUsingMock() then
+		self:LoadGlobalRankedBestsAsync(self._onGlobalBestLoaded)
+	end
 end
 
 return GhostReplayService

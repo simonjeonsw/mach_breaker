@@ -713,18 +713,9 @@ function TurboSprintServer.Step(
 		end
 	end
 
-	-- Advance 3-Car Maglev Express pacemaker smoothly along parallel rail
+	-- Advance 3-Car Maglev Express pacemaker progress scalar (TASK-041 [P1-2]: client RivalInterpolator
+	-- drives smooth 60/144fps visual CFrames exclusively from 20Hz 32-byte Rem_RaceSnapshot; zero 60Hz server CFrame tug-of-war!)
 	self._maglevPosNorm = math.clamp(elapsedSec / MAGLEV_TARGET_FINISH_SEC, 0, 1.15)
-	local maglevHeadZ = LANE_START_Z + self._maglevPosNorm * self._trackLengthStuds
-	if self._maglevPart then
-		local halfY = self._maglevPart.Size.Y * 0.5
-		self._maglevPart.CFrame = CFrame.new(MAGLEV_X_OFFSET, halfY, maglevHeadZ)
-	end
-	for carIdx, carPart in ipairs(self._maglevCars) do
-		local halfY = carPart.Size.Y * 0.5
-		carPart.CFrame =
-			CFrame.new(MAGLEV_X_OFFSET, halfY, maglevHeadZ - carIdx * MAGLEV_CAR_SPACING_STUDS)
-	end
 
 	local allFinished = true
 	for _, lane in pairs(self._lanes) do
@@ -803,13 +794,6 @@ function TurboSprintServer.Step(
 			end
 		end
 
-		if lane.rigPart then
-			local lx = TurboSprintServer.LaneX(lane.roster.laneIndex)
-			local halfY = lane.rigPart.Size.Y * 0.5
-			local zPos = LANE_START_Z + math.min(lane.runner.posNorm, 1.06) * self._trackLengthStuds
-			lane.rigPart.CFrame = CFrame.new(lx, halfY, zPos)
-		end
-
 		if not lane.runner.finished then
 			allFinished = false
 		end
@@ -872,41 +856,29 @@ function TurboSprintServer.EvaluateVerdicts(
 	if type(worldRecordOverride) == "number" then
 		self._worldRecord = worldRecordOverride
 	end
-	local verdicts: { GameTypes.LaneVerdict } = {}
+	local entries: { VerdictEngine.SymmetricLaneInput } = {}
 	for i = 1, GameTypes.MAX_LANES do
 		local lane = self._lanes[i]
 		if lane then
 			local finishTime = lane.runner.finishTimeSec or self._eventDurationSec
 			local roundedTime = math.floor(finishTime * 100 + 0.5) / 100
-			local canClaimWr =
-				VerdictEngine.CanClaimOfficialWorldRecord(self._activeModeId, lane.rankedValid)
-			local eval = VerdictEngine.Evaluate(
-				roundedTime,
-				self._verdictRule,
-				difficulty,
-				levelIndex,
-				self._worldRecord,
-				canClaimWr
-			)
-			if eval.verdict == "NEW_WORLD_RECORD" and not lane.roster.isBot and canClaimWr then
-				self._worldRecord = roundedTime
-			end
-			table.insert(verdicts, {
+			table.insert(entries, {
 				laneIndex = i,
 				userId = lane.roster.userId,
 				scoreValue = roundedTime,
-				qualifyingThreshold = eval.qualifyingThreshold,
-				worldRecord = eval.worldRecord,
-				verdict = eval.verdict,
-				nearMissDelta = eval.nearMissDelta,
 				rankedValid = lane.rankedValid,
-				ghostBuffer = nil,
 			})
 		end
 	end
-	table.sort(verdicts, function(a, b)
-		return a.scoreValue < b.scoreValue
-	end)
+	local verdicts, nextWr = VerdictEngine.EvaluateSymmetricBatch(
+		entries,
+		self._verdictRule,
+		difficulty,
+		levelIndex,
+		self._worldRecord,
+		self._activeModeId
+	)
+	self._worldRecord = nextWr
 	return verdicts
 end
 

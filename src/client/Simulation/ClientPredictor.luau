@@ -157,7 +157,8 @@ end
 
 function ClientPredictor.Step(
 	self: ClientPredictorInstance,
-	dt: number
+	dt: number,
+	leaderPosNorm: number?
 ): SprintKinematics.SprintStepEvents?
 	if not self._active or self._activeEventId ~= "slice_01_turbo_sprint" then
 		return nil
@@ -173,8 +174,12 @@ function ClientPredictor.Step(
 	local relief = RhythmCombo.Step(self._combo, dt, self._comboCfg)
 	local v0 = self._renda.speedNorm
 	local v1 = RendaPhysics.Step(self._renda, dt, self._rendaCfg, relief)
+	-- TASK-041 [P1-5]: Sync Casual Lag-Assist prediction against true race leaderPosNorm
+	local effectiveLeader = if type(leaderPosNorm) == "number"
+		then math.max(leaderPosNorm, self._runner.posNorm)
+		else self._runner.posNorm
 	local stepEvents =
-		SprintKinematics.StepRunner(self._runner, v0, v1, self._runner.posNorm, dt, self._sprintCfg)
+		SprintKinematics.StepRunner(self._runner, v0, v1, effectiveLeader, dt, self._sprintCfg)
 	if stepEvents.triggeredOverdrive then
 		ArchetypePassives.OnOverdriveTriggered(self._passiveRuntime)
 	end

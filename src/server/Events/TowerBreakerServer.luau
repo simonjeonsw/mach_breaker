@@ -418,41 +418,29 @@ function TowerBreakerServer.EvaluateVerdicts(
 	if type(worldRecordOverride) == "number" then
 		self._worldRecord = worldRecordOverride
 	end
-	local verdicts: { GameTypes.LaneVerdict } = {}
+	local entries: { VerdictEngine.SymmetricLaneInput } = {}
 	for i = 1, GameTypes.MAX_LANES do
 		local lane = self._lanes[i]
 		if lane then
 			local finishTime = lane.breaker.finishTimeSec or self._eventDurationSec
 			local roundedTime = math.floor(finishTime * 100 + 0.5) / 100
-			local canClaimWr =
-				VerdictEngine.CanClaimOfficialWorldRecord(self._activeModeId, lane.rankedValid)
-			local eval = VerdictEngine.Evaluate(
-				roundedTime,
-				self._verdictRule,
-				difficulty,
-				levelIndex,
-				self._worldRecord,
-				canClaimWr
-			)
-			if eval.verdict == "NEW_WORLD_RECORD" and not lane.roster.isBot and canClaimWr then
-				self._worldRecord = roundedTime
-			end
-			table.insert(verdicts, {
+			table.insert(entries, {
 				laneIndex = i,
 				userId = lane.roster.userId,
 				scoreValue = roundedTime,
-				qualifyingThreshold = eval.qualifyingThreshold,
-				worldRecord = eval.worldRecord,
-				verdict = eval.verdict,
-				nearMissDelta = eval.nearMissDelta,
 				rankedValid = lane.rankedValid,
-				ghostBuffer = nil,
 			})
 		end
 	end
-	table.sort(verdicts, function(a, b)
-		return a.scoreValue < b.scoreValue
-	end)
+	local verdicts, nextWr = VerdictEngine.EvaluateSymmetricBatch(
+		entries,
+		self._verdictRule,
+		difficulty,
+		levelIndex,
+		self._worldRecord,
+		self._activeModeId
+	)
+	self._worldRecord = nextWr
 	return verdicts
 end
 

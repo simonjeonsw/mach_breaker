@@ -9,6 +9,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local ActiveProfile = require(ReplicatedStorage.Shared.Profiles.ActiveProfile)
 local GameTypes = require(ReplicatedStorage.Shared.Types.GameTypes)
+local EntityVisualAdapter = require(ReplicatedStorage.Shared.Visuals.EntityVisualAdapter)
 
 local LANE_SPACING_STUDS = 6.5
 local TOWER_LANE_SPACING_STUDS = 7.5
@@ -113,19 +114,27 @@ function RivalInterpolator.Step(
 		return
 	end
 
-	-- Smooth 3-Car Maglev Express Bullet Train
+	-- Smooth 3-Car Maglev Express Bullet Train (polymorphic BasePart/Model via EntityVisualAdapter)
 	local maglevZ = self._displayMaglevPos * self._trackLengthStuds
 	local maglev = arena:FindFirstChild("MaglevExpressHead")
-	if maglev and maglev:IsA("BasePart") then
-		maglev.CFrame = CFrame.new(MAGLEV_X_OFFSET, maglev.Size.Y * 0.5, maglevZ)
+	if maglev and EntityVisualAdapter.IsVisualEntity(maglev) then
+		local maglevSize = EntityVisualAdapter.GetBoundingSize(maglev)
+		EntityVisualAdapter.SetWorldCFrame(
+			maglev,
+			CFrame.new(MAGLEV_X_OFFSET, maglevSize.Y * 0.5, maglevZ)
+		)
 	end
 	for carIdx = 1, 2 do
 		local car = arena:FindFirstChild(string.format("MaglevExpressCar_%d", carIdx))
-		if car and car:IsA("BasePart") then
-			car.CFrame = CFrame.new(
-				MAGLEV_X_OFFSET,
-				car.Size.Y * 0.5,
-				maglevZ - carIdx * MAGLEV_CAR_SPACING_STUDS
+		if car and EntityVisualAdapter.IsVisualEntity(car) then
+			local carSize = EntityVisualAdapter.GetBoundingSize(car)
+			EntityVisualAdapter.SetWorldCFrame(
+				car,
+				CFrame.new(
+					MAGLEV_X_OFFSET,
+					carSize.Y * 0.5,
+					maglevZ - carIdx * MAGLEV_CAR_SPACING_STUDS
+				)
 			)
 		end
 	end
@@ -137,11 +146,14 @@ function RivalInterpolator.Step(
 			else self._targetLanePos[i]
 		self._displayLanePos[i] += (target - self._displayLanePos[i]) * alpha
 
-		local part = arena:FindFirstChild(string.format("LaneRunner_%d", i))
-		if part and part:IsA("BasePart") then
+		local entity = arena:FindFirstChild(string.format("LaneRunner_%d", i))
+		if entity and EntityVisualAdapter.IsVisualEntity(entity) then
 			local lx = (i - 4.5) * LANE_SPACING_STUDS
-			part.CFrame =
-				CFrame.new(lx, part.Size.Y * 0.5, self._displayLanePos[i] * self._trackLengthStuds)
+			local entSize = EntityVisualAdapter.GetBoundingSize(entity)
+			EntityVisualAdapter.SetWorldCFrame(
+				entity,
+				CFrame.new(lx, entSize.Y * 0.5, self._displayLanePos[i] * self._trackLengthStuds)
+			)
 		end
 	end
 end
@@ -150,13 +162,13 @@ function RivalInterpolator.GetLaneWorldPosition(
 	self: RivalInterpolatorInstance,
 	laneIndex: number
 ): Vector3
-	-- For Ev01 Aero Glider & Ev02 Tower Breaker, always read the authoritative server-driven Part position!
+	-- For Ev01 Aero Glider & Ev02 Tower Breaker, always read the authoritative server-driven entity position!
 	if self._activeEventId ~= "slice_01_turbo_sprint" then
 		local arena = workspace:FindFirstChild("ActiveArena")
 		if arena then
-			local part = arena:FindFirstChild(string.format("LaneRunner_%d", laneIndex))
-			if part and part:IsA("BasePart") then
-				return part.Position
+			local entity = arena:FindFirstChild(string.format("LaneRunner_%d", laneIndex))
+			if entity and EntityVisualAdapter.IsVisualEntity(entity) then
+				return EntityVisualAdapter.GetWorldPosition(entity)
 			end
 		end
 		local spacing = if self._activeEventId == "ev02_tower_breaker"
@@ -202,6 +214,43 @@ function RivalInterpolator.GetLocalGliderAngleNorm(
 		end
 	end
 	return self._displayMaglevPos
+end
+
+function RivalInterpolator.GetLeaderPosNorm(
+	self: RivalInterpolatorInstance,
+	localLaneIndex: number?,
+	localPosNorm: number?
+): number
+	local leader = 0.0
+	for i = 1, GameTypes.MAX_LANES do
+		local lanePos = if (localLaneIndex == i and type(localPosNorm) == "number")
+			then localPosNorm
+			else (self._targetLanePos[i] or 0)
+		if lanePos > leader then
+			leader = lanePos
+		end
+	end
+	if type(localPosNorm) == "number" and localPosNorm > leader then
+		leader = localPosNorm
+	end
+	return leader
+end
+
+function RivalInterpolator.GetLocalGliderPhase(
+	_self: RivalInterpolatorInstance,
+	laneIndex: number
+): string
+	local arena = workspace:FindFirstChild("ActiveArena")
+	if arena then
+		local entity = arena:FindFirstChild(string.format("LaneRunner_%d", laneIndex))
+		if entity then
+			local phaseAttr = entity:GetAttribute("GliderPhase")
+			if type(phaseAttr) == "string" then
+				return phaseAttr
+			end
+		end
+	end
+	return "RUNWAY"
 end
 
 function RivalInterpolator.GetMaglevPosNorm(self: RivalInterpolatorInstance): number

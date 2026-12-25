@@ -5,6 +5,8 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Remotes = require(ReplicatedStorage.Shared.Network.Remotes)
+local GameTypes = require(ReplicatedStorage.Shared.Types.GameTypes)
+local QueueManager = require(ReplicatedStorage.Shared.MathCore.QueueManager)
 local DataService = require(script.Parent.Persistence.DataService)
 local PolicyGuardService = require(script.Parent.Economy.PolicyGuardService)
 local FunnelTelemetryService = require(script.Parent.Analytics.FunnelTelemetryService)
@@ -33,14 +35,37 @@ local matchService = MatchService.new()
 
 -- 1. Deterministic Init Phase
 environmentService:Init(remoteHandles)
+environmentService:SetShopBoothTriggeredCallback(function(player: Player)
+	lobbyQueueService:TouchPlayerActivity(player.UserId)
+end)
 lobbyQueueService:Init(remoteHandles, environmentService)
 dataService:Init(remoteHandles)
+dataService:SetOwnedGamePassesProvider(function(player: Player)
+	return monetizationService:GetOwnedGamePasses(player)
+end)
+dataService:OnProfileLoaded(function(player: Player, data)
+	if QueueManager.IsValidMode(data.modePreference) then
+		lobbyQueueService:SetPlayerPreferredMode(
+			player.UserId,
+			data.modePreference :: GameTypes.GameModeId
+		)
+	end
+end)
 policyGuardService:Init(remoteHandles)
 funnelService:Init(dataService)
 economyService:Init(remoteHandles, dataService)
+economyService:SetPlayerActivityCallback(function(userId: number)
+	lobbyQueueService:TouchPlayerActivity(userId)
+end)
 monetizationService:Init(dataService, economyService, retentionService)
 retentionService:Init(remoteHandles, dataService, economyService)
-ghostService:Init(remoteHandles, dataService)
+ghostService:Init(
+	remoteHandles,
+	dataService,
+	function(eventId: string, holderName: string, scoreValue: number)
+		matchService:NotifyGlobalRankedBestLoaded(eventId, holderName, scoreValue)
+	end
+)
 tournamentService:Init(
 	remoteHandles,
 	dataService,
@@ -83,5 +108,5 @@ tournamentService:Start()
 matchService:Start()
 
 print(
-	"[ServerBootstrap] Hyper Stride: Apex Games Server Online (Phase 3E Helios Lobby Hub & Audit Seal)"
+	"[ServerBootstrap] Hyper Stride: Apex Games Server Online (Phase 3F Production Hardened & Art-Ready)"
 )
