@@ -1,5 +1,5 @@
 # UI/UX State Visibility Matrix & Governance Contract — Hyper Stride: Apex Games
-**Document Tier**: Tier 2 (Project Blueprint — Synchronized 1:1 with `v0.6.1-phase3-hardened-dp`)  
+**Document Tier**: Tier 2 (Project Blueprint — Synchronized 1:1 with `v0.7.2-doors-pods-highspeed`)  
 **Project Slug**: `hyper-stride` | **Profile ID**: `hyper_stride_v1`  
 **Skill Standard**: `.agent/skills/roblox-ui-ux-design-system/SKILL.md`  
 **Authoritative Code Mirrors**: `src/client/Bootstrap.client.luau`, `src/client/UI/*.luau`, `src/client/Feedback/VfxManager.luau`, `src/shared/MathCore/ResponsiveScaleMath.luau`
@@ -13,12 +13,12 @@ All interactive `ScreenGui` instances use `ResetOnSpawn = false`, `ScreenInsets 
 | `DisplayOrder` | Exact `ScreenGui.Name` | Owning Module | Scope & Role |
 |---:|---|---|---|
 | **`1`** | `HyperStrideSpeedLines` | `VfxManager.luau` | Non-interactive full-bleed (`IgnoreGuiInset = true`) peripheral overdrive speed lines |
-| **`10`** | `HyperStrideHUD` | `HudController.luau` | Phase banner, race timer, progress/rival/angle gauge, L/R/Center touch pads, VFX Quality & Audio Mute pills |
-| **`15`** | `HyperStrideRetentionUI` | `ModeAndRetentionUI.luau` | Lobby Mode & Event selector bars, Daily Quests & 7-day Streak drawer, Server Broadcast Banner, Knockout Spectator Cheer panel |
-| **`20`** | `HyperStrideQueuePartyUI` | `QueueAndPartyUI.luau` | Queue status pill, `QUICK JOIN` / `START NOW` / `LEAVE QUEUE`, Party Room Code input, Create / Join / Leave party row |
+| **`10`** | `HyperStrideHUD` | `HudController.luau` | Race `TopBar` (hidden in Lobby; shown ONLY during active races & spectating), L/R/Center touch pads, Cadence/Kinetic gauges, and compact **Bottom-Left Utility Strip** (`SFX: ON/OFF`, `VFX: High`) |
+| **`15`** | `HyperStrideRetentionUI` | `ModeAndRetentionUI.luau` | Bottom-left **Wallet Pill** (`Coins | Medals`) + Daily Quests toggle/drawer, bottom-center `LobbyEventBar` (shown ONLY when boarded/queued inside a Hyperloop Launch Pod), Server Broadcast Banner, Knockout Spectator Cheer panel (`LobbyModeBar` hidden in Lobby — modes are chosen physically via the 3 Launch Pods) |
+| **`20`** | `HyperStrideQueuePartyUI` | `QueueAndPartyUI.luau` | Minimal Bottom-Right Action Dock (`PARTY: SOLO | CREATE/JOIN`, `QUICK JOIN`, `INVITE +15%`) + Bottom-Center **DOORS-Style `PodBoardingDock`** (`BOARDED: <POD> (1/8) — LAUNCH IN 5s`, `[LAUNCH NOW!]`, `[EXIT POD]`) shown ONLY when boarded/queued |
 | **`25`** | `HyperStrideVerdictUI` | `PodiumAndVerdictUI.luau` | End-of-heat Verdict / Near-Miss modal, podium ranks 1–8, coins/medals breakdown, `RETRY HEAT` CTA (`"QUEUED FOR RETRY ✓"` repeat-click lock) |
-| **`30`** | `HyperStrideShopUI` | `ShopAndLoadoutUI.luau` | Full Archetype / Aura / Finish VFX / GamePass / DevProduct Shop & Loadout drawer (triggered via Lobby button or `ProximityPrompt`) |
-| **`35`** | `HyperStrideDevInspectorUI` | `StudioDevInspectorUI.luau` | Studio-only (`RunService:IsStudio()`) compact top-right Dev Inspector (Teleport `LOBBY` / `DP_SHOWCASE` / `ARENA`, Auto-Queue Pause toggle, live Phase/Queue badge) |
+| **`30`** | `HyperStrideShopUI` | `ShopAndLoadoutUI.luau` | Full Archetype (`RACE AS: MY ROBLOX AVATAR` / `EXOSUIT SKIN` + `MINI: ON/OFF`) / Aura / Finish VFX / GamePass / DevProduct Shop & Loadout drawer (triggered via bottom-left `LOADOUT & SHOP` button or `ProximityPrompt`) |
+| **`35`** | `HyperStrideDevInspectorUI` | `StudioDevInspectorUI.luau` | Studio-only (`RunService:IsStudio()`) compact single-row **Top-Center** (`AnchorPoint(0.5, 0)`, `height=34px`) Dev Inspector with `[DEV ▾]` collapse/expand toggle (zero overlap with Roblox `PlayerList` or `Chat`) |
 
 ---
 
@@ -26,21 +26,21 @@ All interactive `ScreenGui` instances use `ResetOnSpawn = false`, `ScreenInsets 
 
 Legend: **ON** = Visible & interactive | **OFF** = Hidden / suppressed | **OPT** = Toggleable drawer allowed | **AUTO** = Triggered dynamically by telemetry/events.
 
-| State / Context | CoreGui (`PlayerList` + `Chat`) | Default Mobile `TouchGui` | `SpeedLines` (`1`) | `HUD` Banner & Pills (`10`) | `HUD` Telemetry & Pads (`10`) | `RetentionUI` Lobby Bars & Daily (`15`) | `RetentionUI` Spectator Cheer (`15`) | `QueuePartyUI` (`20`) | `VerdictUI` (`25`) | `ShopUI` (`30`) | `DevInspectorUI` (`35`) |
+| State / Context | CoreGui (`PlayerList` + `Chat`) | Default Mobile `TouchGui` | `SpeedLines` (`1`) | `HUD` Race `TopBar` (`10`) | `HUD` Utility Strip (`10`) & Pads | `RetentionUI` Wallet, EventBar & Daily (`15`) | `RetentionUI` Spectator Cheer (`15`) | `QueuePartyUI` Action Dock & Boarding Dock (`20`) | `VerdictUI` (`25`) | `ShopUI` (`30`) | `DevInspectorUI` (`35`) |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| **`LOBBY_IDLE`** | ON | ON (Free Walk) | OFF | ON (`HELIOS LOBBY — STEP INTO A GATE!`) | OFF | ON (Bars ON, Daily OPT) | OFF | ON (Quick Join + Party) | OFF | OPT | Studio Only |
-| **`LOBBY_QUEUED`** | ON | ON (Free Walk) | OFF | ON (Lobby Banner) | OFF | ON (Bars ON, Daily OPT) | OFF | ON (Queued Pill + `START NOW` if eligible + `LEAVE`) | OFF | OPT | Studio Only |
-| **`LOBBY_NON_PARTICIPANT`** *(Heat running, local NOT in roster & NOT eliminated spectator)* | **ON** *(Protected)* | **ON** *(Protected)* | OFF | ON (`HEAT IN PROGRESS — BROWSE OR QUEUE!`) | OFF | **ON** *(No Hijack)* | OFF | **ON** *(Can Queue Next)* | OFF | **OPT** *(No Hijack)* | Studio Only |
-| **`COUNTDOWN`** *(Participant)* | **OFF** | **OFF** *(Suppressed)* | OFF | ON (`READY... SET...`) | ON (L/R Pads Armed, Input Locked) | OFF | OFF | OFF | OFF | OFF *(Forced Closed)* | Studio Only |
-| **`GO_LAUNCH`** *(Participant)* | **OFF** | **OFF** | AUTO | ON (`GO!! MASH L <-> R!`) | ON (Full Active Input) | OFF | OFF | OFF | OFF | OFF | Studio Only |
-| **`ACTIVE_EV00`** *(Turbo Sprint)* | **OFF** | **OFF** | AUTO (Overdrive) | ON (`GO!! MASH L <-> R!`) | ON (L/R Cadence Echo + 100m + Maglev Rival + Combo) | OFF | OFF | OFF | OFF | OFF | Studio Only |
-| **`ACTIVE_EV01_RUNWAY`** *(Aero Glider Run-Up)* | **OFF** | **OFF** | AUTO | ON (Event 01 Runway) | ON (L/R Sprint Mash + Launch Angle Meter) | OFF | OFF | OFF | OFF | OFF | Studio Only |
-| **`ACTIVE_EV01_GLIDING`** *(Aero Glider Flight)* | **OFF** | **OFF** | AUTO | ON (Event 01 Glide) | ON (`CenterTimingPad` hidden after liftoff; `ComboLabel` displays live gliding distance in meters vs. WR) | OFF | OFF | OFF | OFF | OFF | Studio Only |
-| **`ACTIVE_EV02`** *(Tower Breaker)* | **OFF** | **OFF** | AUTO (Power Smash) | ON (Event 02 Power Charge) | ON (L/R Power Charge + Center Smash Trigger) | OFF | OFF | OFF | OFF | OFF | Studio Only |
-| **`BRAKE_COAST`** *(Participant)* | **OFF** | **OFF** | OFF | ON (`FINISH!`) | ON (Final Telemetry Hold, Input Locked) | OFF | OFF | OFF | OFF | OFF | Studio Only |
-| **`JUDGING`** *(Participant)* | **ON** | ON | OFF | ON (`VERDICT`) | OFF | **Bars OFF** (`SetBarsHiddenForVerdict(true)`), Daily OPT | OFF | **OFF** *(No Overlap)* | **ON** (`RETRY HEAT` CTA) | OPT | Studio Only |
-| **`KNOCKOUT_SPECTATOR`** *(Eliminated, Round Active)* | **OFF** | ON (Cam Locked) | OFF | ON (`SPECTATING KNOCKOUT...` / `SPECTATOR CAM`) | OFF (No Input) | OFF | **ON** (Cam Prev/Next + Cheer Pick) | OFF | OFF | OFF | Studio Only |
-| **`RESET`** | **ON** | ON | OFF | ON (`RETURNING TO HELIOS LOBBY...`) | OFF | ON (Bars Restored) | OFF | ON | OFF | OPT | Studio Only |
+| **`LOBBY_IDLE`** | ON | ON (Free Walk) | OFF | **OFF** *(85% Clear Lobby)* | Utility Strip ON (Bottom-Left); Pads OFF | Wallet ON, Daily OPT, `LobbyModeBar` OFF, `LobbyEventBar` OFF | OFF | Action Dock ON (Bottom-Right); **`PodBoardingDock` OFF** | OFF | OPT | Studio Only (Top-Center) |
+| **`LOBBY_QUEUED`** *(Boarded in Pod or Quick Joined)* | ON | ON (Free Walk) | OFF | **OFF** | Utility Strip ON (Bottom-Left); Pads OFF | Wallet ON, Daily OPT, `LobbyModeBar` OFF, **`LobbyEventBar` ON (Bottom-Center)** | OFF | Action Dock ON + **`PodBoardingDock` ON (Bottom-Center: `LAUNCH NOW!` / `EXIT POD`)** | OFF | OPT | Studio Only (Top-Center) |
+| **`LOBBY_NON_PARTICIPANT`** *(Heat running, local NOT in roster & NOT eliminated spectator)* | **ON** *(Protected)* | **ON** *(Protected)* | OFF | **OFF** *(Protected)* | Utility Strip ON; Pads OFF | **Wallet ON, Daily OPT, EventBar ON if Queued** *(No Hijack)* | OFF | **Action Dock ON** (+ Boarding Dock if Queued) | OFF | **OPT** *(No Hijack)* | Studio Only (Top-Center) |
+| **`COUNTDOWN`** *(Participant)* | **OFF** | **OFF** *(Suppressed)* | OFF | **ON** (`READY... SET...`) | Utility Strip ON; L/R Pads Armed, Input Locked | OFF | OFF | OFF | OFF | OFF *(Forced Closed)* | Studio Only |
+| **`GO_LAUNCH`** *(Participant)* | **OFF** | **OFF** | AUTO | **ON** (`GO!! MASH L <-> R!`) | Utility Strip ON; Full Active Input | OFF | OFF | OFF | OFF | OFF | Studio Only |
+| **`ACTIVE_EV00`** *(Turbo Sprint)* | **OFF** | **OFF** | AUTO (Overdrive) | **ON** (`GO!! MASH L <-> R!` + 100m + Maglev) | Utility Strip ON; L/R Cadence Echo + Combo | OFF | OFF | OFF | OFF | OFF | Studio Only |
+| **`ACTIVE_EV01_RUNWAY`** *(Aero Glider Run-Up)* | **OFF** | **OFF** | AUTO | **ON** (Event 01 Runway) | Utility Strip ON; L/R Sprint Mash + Launch Angle Meter | OFF | OFF | OFF | OFF | OFF | Studio Only |
+| **`ACTIVE_EV01_GLIDING`** *(Aero Glider Flight)* | **OFF** | **OFF** | AUTO | **ON** (Event 01 Glide) | Utility Strip ON; `CenterTimingPad` hidden after liftoff; `ComboLabel` displays live gliding distance in meters vs. WR | OFF | OFF | OFF | OFF | OFF | Studio Only |
+| **`ACTIVE_EV02`** *(Tower Breaker)* | **OFF** | **OFF** | AUTO (Power Smash) | **ON** (Event 02 Power Charge) | Utility Strip ON; L/R Power Charge + Center Smash Trigger | OFF | OFF | OFF | OFF | OFF | Studio Only |
+| **`BRAKE_COAST`** *(Participant)* | **OFF** | **OFF** | OFF | **ON** (`FINISH!`) | Utility Strip ON; Final Telemetry Hold, Input Locked | OFF | OFF | OFF | OFF | OFF | Studio Only |
+| **`JUDGING`** *(Participant)* | **ON** | ON | OFF | **OFF** | Utility Strip ON; Pads OFF | Wallet ON, Daily OPT, **EventBar OFF** (`SetBarsHiddenForVerdict(true)`) | OFF | **OFF** *(No Overlap)* | **ON** (`RETRY HEAT` CTA) | OPT | Studio Only |
+| **`KNOCKOUT_SPECTATOR`** *(Eliminated, Round Active)* | **OFF** | ON (Cam Locked) | OFF | **ON** (`SPECTATING KNOCKOUT...` / `SPECTATOR CAM`) | Utility Strip ON; Pads OFF (No Input) | OFF | **ON** (Cam Prev/Next + Cheer Pick) | OFF | OFF | OFF | Studio Only |
+| **`RESET`** | **ON** | ON | OFF | **OFF** | Utility Strip ON; Pads OFF | Wallet ON, Daily OPT | OFF | Action Dock ON | OFF | OPT | Studio Only |
 
 > **Broadcast Banner (`HyperStrideRetentionUI` @ `DisplayOrder = 15`)**: Non-blocking top ticker (`NEW_WORLD_RECORD`, `TOURNAMENT_CHAMPION`, `SERVER_HYPE`) animates independently across all phases without intercepting pointer input.
 

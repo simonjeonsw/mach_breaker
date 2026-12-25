@@ -328,7 +328,11 @@ function MiniCompanionController.Step(
 				Vector3.new(rPos.X + vt.companionRaceOffsetX, groundY + bobY, rPos.Z - 0.65)
 			local alpha = 1 - math.exp(-dt * 16)
 			local cur = self._currentPos or targetPos
-			cur = cur:Lerp(targetPos, alpha)
+			if (targetPos - cur).Magnitude > 35 then
+				cur = targetPos
+			else
+				cur = cur:Lerp(targetPos, alpha)
+			end
 			self._currentPos = cur
 			EntityVisualAdapter.SetWorldPose(model, cur, math.pi)
 		end
@@ -365,7 +369,12 @@ function MiniCompanionController.Step(
 
 	local alpha = 1 - math.exp(-dt * 8)
 	local cur = self._currentPos or targetPos
-	local nextPos = cur:Lerp(targetPos, alpha)
+	local nextPos: Vector3
+	if (targetPos - cur).Magnitude > 35 then
+		nextPos = targetPos
+	else
+		nextPos = cur:Lerp(targetPos, alpha)
+	end
 	local delta = Vector3.new(nextPos.X - cur.X, 0, nextPos.Z - cur.Z)
 	if delta.Magnitude > 0.02 then
 		-- Local model forward is -Z, so yaw toward delta direction is atan2(-dx, -dz)

@@ -490,7 +490,7 @@ local ActiveProfile: ActiveProfileType = {
 		antiMacroPenaltyMult = 0.25,
 		antiMacroSlidingWindowSec = { 0.5, 1 },
 		cameraFovBaseDeg = 70,
-		cameraFovOverdriveMaxDeg = 88,
+		cameraFovOverdriveMaxDeg = 90,
 		coyoteTimeMs = 100,
 		hitstopMs = 60,
 		inputBufferMs = 120,
@@ -501,7 +501,7 @@ local ActiveProfile: ActiveProfileType = {
 		rhythmComboDragReliefMaxPct = 12,
 		simultaneousPressPenaltyMult = 0.25,
 		singleButtonRepeatPenaltyMult = 0.125,
-		strideCycleTriggerStuds = 0.4246,
+		strideCycleTriggerStuds = 1.07,
 	},
 	cosmeticAuras = {
 		{
@@ -722,7 +722,7 @@ local ActiveProfile: ActiveProfileType = {
 	},
 	session = {
 		aiBotBackfill = true,
-		autoQueueSoloAfterSec = 10,
+		autoQueueSoloAfterSec = 0,
 		countdownSec = 3,
 		finishCoastHoldSec = 2,
 		gameModes = { "CASUAL_HEAT", "RANKED_TIMETRIAL", "KNOCKOUT_TOURNAMENT" },
@@ -769,7 +769,7 @@ local ActiveProfile: ActiveProfileType = {
 				quadDragRatePerSec = 1.1276,
 				rankedLagAssistEnabled = false,
 				trackLengthMeters = 100,
-				trackLengthStuds = 357.14,
+				trackLengthStuds = 900,
 			},
 			qualifyingByDifficulty = {
 				EASY = { 16.5, 15.7, 14.9, 14.2, 13.5, 13.5, 13.5, 13.5 },

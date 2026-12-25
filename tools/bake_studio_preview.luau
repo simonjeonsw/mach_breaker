@@ -146,50 +146,105 @@ local function bakeHeliosLobbyPreview(ws: any): any
 		)
 	end
 
-	-- 3 Color-Coded Queue Gate Arches along Z = -172
-	local gateZ = hubZ + 48.0
-	local gates = {
-		{ name = "Gate_CASUAL_HEAT", x = -32.0, color = Color3.fromRGB(0, 102, 255) },
-		{ name = "Gate_KNOCKOUT_TOURNAMENT", x = 0.0, color = Color3.fromRGB(255, 208, 0) },
-		{ name = "Gate_RANKED_TIMETRIAL", x = 32.0, color = Color3.fromRGB(255, 46, 76) },
+	-- 3 DOORS-Style Hyperloop Launch Pods + North Terminal Canopy along Z = -168 (synced with EnvironmentService)
+	local podZ = hubZ + 52.0
+	local podW = 18.0
+	local podH = 13.0
+	local podD = 15.0
+	local halfW = podW * 0.5
+	local halfD = podD * 0.5
+
+	makePreviewPart(
+		"NorthTerminalCanopyRoof",
+		Vector3.new(114, 1.8, 22),
+		CFrame.new(0, 16.5, podZ),
+		Color3.fromRGB(228, 236, 246),
+		Enum.Material.SmoothPlastic,
+		folder,
+		false
+	)
+	makePreviewPart(
+		"NorthTerminalCanopyUnderside",
+		Vector3.new(112, 0.5, 20),
+		CFrame.new(0, 15.4, podZ),
+		Color3.fromRGB(26, 36, 52),
+		Enum.Material.Metal,
+		folder,
+		false
+	)
+	local pods = {
+		{ name = "Pod_CASUAL_HEAT", x = -34.0, color = Color3.fromRGB(0, 102, 255) },
+		{ name = "Pod_KNOCKOUT_TOURNAMENT", x = 0.0, color = Color3.fromRGB(255, 208, 0) },
+		{ name = "Pod_RANKED_TIMETRIAL", x = 34.0, color = Color3.fromRGB(255, 46, 76) },
 	}
-	for _, g in ipairs(gates) do
+	for _, g in ipairs(pods) do
 		makePreviewPart(
-			g.name .. "_Pad",
-			Vector3.new(20, 0.6, 14),
-			CFrame.new(g.x, 0.3, gateZ),
+			g.name .. "_Floor",
+			Vector3.new(podW - 0.6, 0.4, podD - 0.6),
+			CFrame.new(g.x, 0.2, podZ),
+			Color3.fromRGB(26, 36, 54),
+			Enum.Material.SmoothPlastic,
+			folder,
+			true
+		)
+		makePreviewPart(
+			g.name .. "_FloorGlow",
+			Vector3.new(podW - 2.6, 0.12, podD - 2.6),
+			CFrame.new(g.x, 0.42, podZ),
 			g.color,
 			Enum.Material.Neon,
 			folder,
 			false,
-			0.25
+			0.42
 		)
 		makePreviewPart(
-			g.name .. "_PillarL",
-			Vector3.new(1.8, 13, 1.8),
-			CFrame.new(g.x - 9.5, 6.5, gateZ + 5.5),
-			Color3.fromRGB(28, 36, 52),
-			Enum.Material.Metal,
+			g.name .. "_LeftGlass",
+			Vector3.new(0.45, podH - 1.6, podD - 1.4),
+			CFrame.new(g.x - halfW + 0.35, podH * 0.5, podZ),
+			Color3.fromRGB(170, 212, 245),
+			Enum.Material.Glass,
+			folder,
+			true,
+			0.65
+		)
+		makePreviewPart(
+			g.name .. "_RightGlass",
+			Vector3.new(0.45, podH - 1.6, podD - 1.4),
+			CFrame.new(g.x + halfW - 0.35, podH * 0.5, podZ),
+			Color3.fromRGB(170, 212, 245),
+			Enum.Material.Glass,
+			folder,
+			true,
+			0.65
+		)
+		makePreviewPart(
+			g.name .. "_BackGlass",
+			Vector3.new(podW - 1.4, podH - 1.6, 0.45),
+			CFrame.new(g.x, podH * 0.5, podZ + halfD - 0.35),
+			Color3.fromRGB(170, 212, 245),
+			Enum.Material.Glass,
+			folder,
+			true,
+			0.65
+		)
+		makePreviewPart(
+			g.name .. "_RoofCap",
+			Vector3.new(podW + 0.4, 1.1, podD + 0.4),
+			CFrame.new(g.x, podH + 0.25, podZ),
+			Color3.fromRGB(232, 238, 248),
+			Enum.Material.SmoothPlastic,
 			folder,
 			true
 		)
 		makePreviewPart(
-			g.name .. "_PillarR",
-			Vector3.new(1.8, 13, 1.8),
-			CFrame.new(g.x + 9.5, 6.5, gateZ + 5.5),
-			Color3.fromRGB(28, 36, 52),
-			Enum.Material.Metal,
-			folder,
-			true
-		)
-		makePreviewPart(
-			g.name .. "_ArchHeader",
-			Vector3.new(21, 2.2, 2.0),
-			CFrame.new(g.x, 13.5, gateZ + 5.5),
+			g.name .. "_HeaderBar",
+			Vector3.new(podW, 1.5, 1.4),
+			CFrame.new(g.x, podH - 0.4, podZ - halfD + 0.5),
 			g.color,
 			Enum.Material.Neon,
 			folder,
-			false
+			false,
+			0.22
 		)
 	end
 
@@ -346,10 +401,11 @@ local function bakeSprintTrackPreview(ws: any): any
 	local segSpec = AssetRegistry.GetModelSpec("arena_sprint_track_segment")
 	local segLen = segSpec.sizeStuds.z
 	local segColor = Color3.fromRGB(segSpec.colorRgb[1], segSpec.colorRgb[2], segSpec.colorRgb[3])
-	local totalDeckLen = segLen * 7
-	local totalDeckCenterZ = segLen * 3
+	local segCount = math.ceil((trackLen + 128) / segLen)
+	local totalDeckLen = segLen * segCount
+	local totalDeckCenterZ = (segCount - 1) * segLen * 0.5
 
-	for i = 0, 6 do
+	for i = 0, segCount - 1 do
 		makePreviewPart(
 			string.format("TrackSegment_%02d", i + 1),
 			Vector3.new(segSpec.sizeStuds.x, segSpec.sizeStuds.y, segSpec.sizeStuds.z),
@@ -385,16 +441,16 @@ local function bakeSprintTrackPreview(ws: any): any
 		folder,
 		false
 	)
-	for _, distM in ipairs({ 25, 50, 75 }) do
+	for distM = 10, 90, 10 do
 		makePreviewPart(
 			string.format("DistanceBar_%dm", distM),
-			Vector3.new(54, 0.12, 0.75),
+			Vector3.new(54, 0.12, 0.65),
 			CFrame.new(0, 0.07, trackLen * (distM / 100)),
 			Color3.fromRGB(220, 238, 255),
 			Enum.Material.Neon,
 			folder,
 			false,
-			0.15
+			0.2
 		)
 	end
 	makePreviewPart(
@@ -426,14 +482,15 @@ local function bakeSprintTrackPreview(ws: any): any
 			Color3.fromRGB(0, 175, 255),
 			Enum.Material.Neon,
 			folder,
-			false
+			false,
+			0.25
 		)
 	end
 
-	-- Hyperloop Speed Arches every 45 studs
+	-- High-Density Hyperloop Speed Arches every 36 studs across full trackLen
 	local archIdx = 1
-	local archZ = 30
-	while archZ <= 345 do
+	local archZ = 24.0
+	while archZ <= trackLen - 20.0 do
 		local isOd = (archZ >= trackLen * overdriveNorm)
 		local accent = if isOd then Color3.fromRGB(255, 208, 0) else Color3.fromRGB(0, 170, 255)
 		makePreviewPart(
@@ -470,10 +527,11 @@ local function bakeSprintTrackPreview(ws: any): any
 			accent,
 			Enum.Material.Neon,
 			folder,
-			false
+			false,
+			0.22
 		)
 		archIdx += 1
-		archZ += 45
+		archZ += 36.0
 	end
 
 	-- 8 Starting Blocks

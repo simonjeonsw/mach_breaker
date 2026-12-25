@@ -14,7 +14,7 @@
     "aiBotBackfill": true,
     "lobbyWaitSec": 12,
     "queueCountdownSec": 5,
-    "autoQueueSoloAfterSec": 10,
+    "autoQueueSoloAfterSec": 0,
     "serverHypeDurationSec": 900,
     "serverHypeCoinBonusPct": 20,
     "partyCoinBonusPct": 15,
@@ -45,8 +45,8 @@
     "singleButtonRepeatPenaltyMult": 0.125,
     "mobileThumbLayoutVerified": false,
     "cameraFovBaseDeg": 70,
-    "cameraFovOverdriveMaxDeg": 88,
-    "strideCycleTriggerStuds": 0.4246
+    "cameraFovOverdriveMaxDeg": 90,
+    "strideCycleTriggerStuds": 1.0700
   },
   "rendaPhysicsDefaults": {
     "quadDragRatePerSec": 1.4937,
@@ -296,7 +296,7 @@
       "qualifyingMediumByLevel": [15.8, 15.0, 14.2, 13.5, 12.8, 12.8, 12.8, 12.8],
       "parameters": {
         "trackLengthMeters": 100.0,
-        "trackLengthStuds": 357.14,
+        "trackLengthStuds": 900.0,
         "overdriveTriggerNorm": 0.6953,
         "homestretchTriggerNorm": 0.9182,
         "launchBurstNorm": 0.62515,

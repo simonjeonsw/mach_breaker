@@ -25,6 +25,12 @@ export type JumbotronRecord = {
 	scoreUnit: string,
 }
 
+export type PodZone = {
+	modeId: GameTypes.GameModeId,
+	center: Vector3,
+	halfSize: Vector3,
+}
+
 local HUB_CENTER_Z = -220.0
 local PLAZA_SIZE_X = 140.0
 local PLAZA_SIZE_Z = 140.0
@@ -36,7 +42,11 @@ local LOBBY_JUMP_HEIGHT = 7.2
 local WARMUP_WALK_SPEED = 34
 local HUB_SAFE_RADIUS_STUDS = 85.0
 
-local GATE_SPECS: {
+local POD_WIDTH = 18.0
+local POD_HEIGHT = 13.0
+local POD_DEPTH = 15.0
+
+local POD_SPECS: {
 	{
 		modeId: GameTypes.GameModeId,
 		name: string,
@@ -49,26 +59,26 @@ local GATE_SPECS: {
 	{
 		{
 			modeId = "CASUAL_HEAT",
-			name = "Gate_CASUAL_HEAT",
-			xOffset = -32.0,
+			name = "Pod_CASUAL_HEAT",
+			xOffset = -34.0,
 			color = Color3.fromRGB(0, 102, 255),
-			title = "CASUAL 8P HEAT",
-			subtitle = "STEP TO JOIN",
+			title = "CASUAL 8P SHUTTLE",
+			subtitle = "WALK IN TO BOARD",
 		},
 		{
 			modeId = "KNOCKOUT_TOURNAMENT",
-			name = "Gate_KNOCKOUT_TOURNAMENT",
+			name = "Pod_KNOCKOUT_TOURNAMENT",
 			xOffset = 0.0,
 			color = Color3.fromRGB(255, 208, 0),
-			title = "KNOCKOUT 3-EVENT CUP",
-			subtitle = "STEP TO JOIN",
+			title = "KNOCKOUT CUP SHUTTLE",
+			subtitle = "WALK IN TO BOARD",
 		},
 		{
 			modeId = "RANKED_TIMETRIAL",
-			name = "Gate_RANKED_TIMETRIAL",
-			xOffset = 32.0,
+			name = "Pod_RANKED_TIMETRIAL",
+			xOffset = 34.0,
 			color = Color3.fromRGB(255, 46, 76),
-			title = "RANKED GHOST TRIAL",
+			title = "RANKED GHOST POD",
 			subtitle = "SOLO / PB — 1.00x",
 		},
 	}
@@ -82,6 +92,7 @@ export type EnvironmentServiceInstance = typeof(setmetatable(
 		_remotes: Remotes.RemoteHandles?,
 		_hubFolder: Folder?,
 		_gateTouchParts: { [GameTypes.GameModeId]: BasePart },
+		_podZones: { PodZone },
 		_gateCountLabels: { [GameTypes.GameModeId]: TextLabel },
 		_jumbotronLines: { [string]: TextLabel },
 		_championLabel: TextLabel?,
@@ -129,6 +140,7 @@ function EnvironmentService.new(): EnvironmentServiceInstance
 		_remotes = nil :: Remotes.RemoteHandles?,
 		_hubFolder = nil :: Folder?,
 		_gateTouchParts = {} :: { [GameTypes.GameModeId]: BasePart },
+		_podZones = {} :: { PodZone },
 		_gateCountLabels = {} :: { [GameTypes.GameModeId]: TextLabel },
 		_jumbotronLines = {} :: { [string]: TextLabel },
 		_championLabel = nil :: TextLabel?,
@@ -332,59 +344,241 @@ function EnvironmentService._buildHeliosLobbyHub(self: EnvironmentServiceInstanc
 		)
 	end
 
-	-- 2. Three Physical Walk-In Queue Gates along North Edge (Z = -172)
-	local gateZ = HUB_CENTER_Z + 48.0
-	for _, spec in ipairs(GATE_SPECS) do
-		local gateModel = Instance.new("Model")
-		gateModel.Name = spec.name
-		gateModel.Parent = hub
+	-- 2. Three DOORS-Style Walk-In / Walk-Out Hyperloop Launch Pods along North Edge (Z = -168)
+	table.clear(self._podZones)
+	local podZ = HUB_CENTER_Z + 52.0
+	local halfW = POD_WIDTH * 0.5
+	local halfD = POD_DEPTH * 0.5
 
-		local pad = makePart(
-			spec.name .. "_Pad",
-			Vector3.new(20, 0.6, 14),
-			CFrame.new(spec.xOffset, 0.3, gateZ),
-			spec.color,
-			Enum.Material.Neon,
-			gateModel,
-			false,
-			0.25
-		)
-		pad:SetAttribute("QueueModeId", spec.modeId)
-		self._gateTouchParts[spec.modeId] = pad
+	-- Cantilevered North Terminal Concourse Canopy spanning all 3 Pods (eye-comfortable framing)
+	local canopyFolder = Instance.new("Folder")
+	canopyFolder.Name = "NorthTerminalConcourse"
+	canopyFolder.Parent = hub
 
-		-- Left & Right Pillars + Overhead Arch Bar
+	makePart(
+		"NorthTerminalCanopyRoof",
+		Vector3.new(114, 1.8, 22),
+		CFrame.new(0, 16.5, podZ),
+		Color3.fromRGB(228, 236, 246),
+		Enum.Material.SmoothPlastic,
+		canopyFolder,
+		false
+	)
+	makePart(
+		"NorthTerminalCanopyUnderside",
+		Vector3.new(112, 0.5, 20),
+		CFrame.new(0, 15.4, podZ),
+		Color3.fromRGB(26, 36, 52),
+		Enum.Material.Metal,
+		canopyFolder,
+		false
+	)
+	makePart(
+		"NorthTerminalCanopyAccent",
+		Vector3.new(112, 0.4, 0.7),
+		CFrame.new(0, 15.6, podZ - 10.6),
+		Color3.fromRGB(0, 192, 240),
+		Enum.Material.Neon,
+		canopyFolder,
+		false,
+		0.35
+	)
+	for idx, colX in ipairs({ -54.0, -17.0, 17.0, 54.0 }) do
 		makePart(
-			"PillarL",
-			Vector3.new(1.8, 13, 1.8),
-			CFrame.new(spec.xOffset - 9.5, 6.5, gateZ + 5.5),
-			Color3.fromRGB(28, 36, 52),
+			string.format("ConcourseColumn_%d", idx),
+			Vector3.new(2.2, 16.0, 2.2),
+			CFrame.new(colX, 8.0, podZ + 8.5),
+			Color3.fromRGB(36, 48, 68),
 			Enum.Material.Metal,
-			gateModel,
+			canopyFolder,
 			true
 		)
+	end
+
+	-- 3 Floor Guide Strips leading smoothly from HeliosSpawnLocation (Z=-220) to the 3 Launch Pods
+	local guideFolder = Instance.new("Folder")
+	guideFolder.Name = "ConcourseFloorGuides"
+	guideFolder.Parent = hub
+
+	for _, spec in ipairs(POD_SPECS) do
+		local startPt = Vector3.new(0, 0.08, HUB_CENTER_Z + 8.0)
+		local endPt = Vector3.new(spec.xOffset, 0.08, podZ - halfD - 1.5)
+		local delta = endPt - startPt
+		local len = delta.Magnitude
+		local mid = (startPt + endPt) * 0.5
 		makePart(
-			"PillarR",
-			Vector3.new(1.8, 13, 1.8),
-			CFrame.new(spec.xOffset + 9.5, 6.5, gateZ + 5.5),
-			Color3.fromRGB(28, 36, 52),
+			"GuideStrip_" .. spec.modeId,
+			Vector3.new(1.5, 0.1, len),
+			CFrame.lookAt(mid, endPt),
+			spec.color,
+			Enum.Material.Neon,
+			guideFolder,
+			false,
+			0.45
+		)
+	end
+
+	-- 4 Orbital Concourse Perimeter Arches (East/West/South decorative landmarks, CanCollide = false)
+	local archSpecs = {
+		{ name = "OrbitalArch_West", pos = Vector3.new(-62, 0, HUB_CENTER_Z), yaw = math.rad(90) },
+		{ name = "OrbitalArch_East", pos = Vector3.new(62, 0, HUB_CENTER_Z), yaw = math.rad(90) },
+		{ name = "OrbitalArch_SW", pos = Vector3.new(-36, 0, HUB_CENTER_Z - 58), yaw = 0 },
+		{ name = "OrbitalArch_SE", pos = Vector3.new(36, 0, HUB_CENTER_Z - 58), yaw = 0 },
+	}
+	for _, a in ipairs(archSpecs) do
+		local baseCf = CFrame.new(a.pos) * CFrame.Angles(0, a.yaw, 0)
+		makePart(
+			a.name .. "_PillarL",
+			Vector3.new(1.8, 15.0, 2.0),
+			baseCf * CFrame.new(-12, 7.5, 0),
+			Color3.fromRGB(36, 48, 68),
 			Enum.Material.Metal,
-			gateModel,
+			canopyFolder,
+			false
+		)
+		makePart(
+			a.name .. "_PillarR",
+			Vector3.new(1.8, 15.0, 2.0),
+			baseCf * CFrame.new(12, 7.5, 0),
+			Color3.fromRGB(36, 48, 68),
+			Enum.Material.Metal,
+			canopyFolder,
+			false
+		)
+		makePart(
+			a.name .. "_Span",
+			Vector3.new(26.0, 1.5, 2.2),
+			baseCf * CFrame.new(0, 15.5, 0),
+			Color3.fromRGB(224, 232, 245),
+			Enum.Material.SmoothPlastic,
+			canopyFolder,
+			false
+		)
+		makePart(
+			a.name .. "_Trim",
+			Vector3.new(23.5, 0.35, 0.6),
+			baseCf * CFrame.new(0, 14.55, 0),
+			Color3.fromRGB(0, 192, 240),
+			Enum.Material.Neon,
+			canopyFolder,
+			false,
+			0.4
+		)
+	end
+
+	for _, spec in ipairs(POD_SPECS) do
+		local podModel = Instance.new("Model")
+		podModel.Name = spec.name
+		podModel.Parent = hub
+
+		-- Elevated eye-comfortable boarding deck + soft glowing inner trim
+		local floorBase = makePart(
+			"PodFloor",
+			Vector3.new(POD_WIDTH - 0.6, 0.4, POD_DEPTH - 0.6),
+			CFrame.new(spec.xOffset, 0.2, podZ),
+			Color3.fromRGB(26, 36, 54),
+			Enum.Material.SmoothPlastic,
+			podModel,
+			true,
+			0
+		)
+		floorBase:SetAttribute("QueueModeId", spec.modeId)
+		self._gateTouchParts[spec.modeId] = floorBase
+
+		makePart(
+			"PodFloorGlow",
+			Vector3.new(POD_WIDTH - 2.6, 0.12, POD_DEPTH - 2.6),
+			CFrame.new(spec.xOffset, 0.42, podZ),
+			spec.color,
+			Enum.Material.Neon,
+			podModel,
+			false,
+			0.42
+		)
+
+		-- 4 Corner Structural Frame Ribs (Dark Slate Metal)
+		for _, sx in ipairs({ -1, 1 }) do
+			for _, sz in ipairs({ -1, 1 }) do
+				local tag = (if sx < 0 then "L" else "R") .. (if sz < 0 then "F" else "B")
+				makePart(
+					"FramePillar_" .. tag,
+					Vector3.new(1.2, POD_HEIGHT, 1.2),
+					CFrame.new(
+						spec.xOffset + sx * (halfW - 0.6),
+						POD_HEIGHT * 0.5,
+						podZ + sz * (halfD - 0.6)
+					),
+					Color3.fromRGB(28, 38, 56),
+					Enum.Material.Metal,
+					podModel,
+					true
+				)
+			end
+		end
+
+		-- Translucent Glass Side & Rear Walls (CanCollide = true, wide open -Z front entrance!)
+		makePart(
+			"LeftGlassWall",
+			Vector3.new(0.45, POD_HEIGHT - 1.6, POD_DEPTH - 1.4),
+			CFrame.new(spec.xOffset - halfW + 0.35, POD_HEIGHT * 0.5, podZ),
+			Color3.fromRGB(170, 212, 245),
+			Enum.Material.Glass,
+			podModel,
+			true,
+			0.65
+		)
+		makePart(
+			"RightGlassWall",
+			Vector3.new(0.45, POD_HEIGHT - 1.6, POD_DEPTH - 1.4),
+			CFrame.new(spec.xOffset + halfW - 0.35, POD_HEIGHT * 0.5, podZ),
+			Color3.fromRGB(170, 212, 245),
+			Enum.Material.Glass,
+			podModel,
+			true,
+			0.65
+		)
+		makePart(
+			"BackGlassWall",
+			Vector3.new(POD_WIDTH - 1.4, POD_HEIGHT - 1.6, 0.45),
+			CFrame.new(spec.xOffset, POD_HEIGHT * 0.5, podZ + halfD - 0.35),
+			Color3.fromRGB(170, 212, 245),
+			Enum.Material.Glass,
+			podModel,
+			true,
+			0.65
+		)
+
+		-- Orbital White Roof Shell + Front Boarding Header Bar
+		makePart(
+			"PodRoofCap",
+			Vector3.new(POD_WIDTH + 0.4, 1.1, POD_DEPTH + 0.4),
+			CFrame.new(spec.xOffset, POD_HEIGHT + 0.25, podZ),
+			Color3.fromRGB(232, 238, 248),
+			Enum.Material.SmoothPlastic,
+			podModel,
 			true
 		)
 		local archBar = makePart(
-			"ArchHeader",
-			Vector3.new(21, 2.2, 2.0),
-			CFrame.new(spec.xOffset, 13.5, gateZ + 5.5),
+			"PodHeaderBar",
+			Vector3.new(POD_WIDTH, 1.5, 1.4),
+			CFrame.new(spec.xOffset, POD_HEIGHT - 0.4, podZ - halfD + 0.5),
 			spec.color,
 			Enum.Material.Neon,
-			gateModel,
-			false
+			podModel,
+			false,
+			0.22
 		)
 
+		table.insert(self._podZones, {
+			modeId = spec.modeId,
+			center = Vector3.new(spec.xOffset, 0, podZ),
+			halfSize = Vector3.new(halfW - 0.4, POD_HEIGHT, halfD - 0.3),
+		})
+
 		local bill = Instance.new("BillboardGui")
-		bill.Name = "GateBillboard"
-		bill.Size = UDim2.fromScale(18, 6.5)
-		bill.StudsOffset = Vector3.new(0, 4.5, 0)
+		bill.Name = "PodBoardingBillboard"
+		bill.Size = UDim2.fromScale(17.5, 6.0)
+		bill.StudsOffset = Vector3.new(0, 4.2, -1.0)
 		bill.MaxDistance = 160
 		bill.AlwaysOnTop = false
 		bill.Parent = archBar
@@ -430,7 +624,7 @@ function EnvironmentService._buildHeliosLobbyHub(self: EnvironmentServiceInstanc
 		countLbl.Font = Enum.Font.RobotoMono
 		countLbl.TextScaled = true
 		countLbl.TextColor3 = Color3.fromRGB(0, 230, 118)
-		countLbl.Text = string.format("QUEUED: 0 / %d", ActiveProfile.session.maxPlayersPerMatch)
+		countLbl.Text = string.format("0 / %d BOARDED", ActiveProfile.session.maxPlayersPerMatch)
 		countLbl.Parent = bg
 		self._gateCountLabels[spec.modeId] = countLbl
 	end
@@ -924,7 +1118,7 @@ function EnvironmentService._buildHeliosLobbyHub(self: EnvironmentServiceInstanc
 	end
 
 	print(
-		"[EnvironmentService] Persistent Workspace.HeliosLobbyHub built at Z=-220 (3 Queue Gates, Jumbotron, Shop Booth, Warmup Pad)"
+		"[EnvironmentService] Persistent Workspace.HeliosLobbyHub built at Z=-220 (3 Hyperloop Launch Pods, Concourse Canopy, Jumbotron, Shop Booth, Apex Training Corner)"
 	)
 end
 
@@ -934,8 +1128,19 @@ function EnvironmentService.GetGateTouchParts(
 	return self._gateTouchParts
 end
 
+function EnvironmentService.GetPodZones(self: EnvironmentServiceInstance): { PodZone }
+	return self._podZones
+end
+
+function EnvironmentService.IsPlayerParked(
+	self: EnvironmentServiceInstance,
+	userId: number
+): boolean
+	return self._parkedUserIds[userId] == true
+end
+
 function EnvironmentService.GetLobbySpawnCFrame(_self: EnvironmentServiceInstance): CFrame
-	return CFrame.new(0, 4.5, HUB_CENTER_Z + 20.0)
+	return CFrame.new(0, 4.5, HUB_CENTER_Z + 12.0) * CFrame.Angles(0, math.pi, 0)
 end
 
 function EnvironmentService.GetRaceParkingCFrame(
@@ -1000,14 +1205,14 @@ function EnvironmentService.UpdateGateDisplays(
 		local cnt = queueCounts[modeId] or 0
 		if countdownModeId == modeId and countdownRemainingSec ~= nil and cnt > 0 then
 			lbl.Text = string.format(
-				"QUEUED: %d / %d  |  START IN %ds!",
+				"%d / %d BOARDED  |  LAUNCH IN %ds!",
 				cnt,
 				maxPlayers,
 				math.max(1, math.ceil(countdownRemainingSec))
 			)
 			lbl.TextColor3 = Color3.fromRGB(255, 208, 0)
 		else
-			lbl.Text = string.format("QUEUED: %d / %d", cnt, maxPlayers)
+			lbl.Text = string.format("%d / %d BOARDED", cnt, maxPlayers)
 			lbl.TextColor3 = Color3.fromRGB(0, 230, 118)
 		end
 	end

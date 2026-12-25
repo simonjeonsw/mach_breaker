@@ -53,6 +53,8 @@ export type ModeAndRetentionUIInstance = typeof(setmetatable(
 		_eventButtons: { [string]: TextButton },
 		_cupLabel: TextLabel?,
 		_queuedBadge: TextLabel?,
+		_walletPill: Frame?,
+		_walletText: TextLabel?,
 		_dailyToggleBtn: TextButton?,
 		_dailyDrawer: Frame?,
 		_streakLabel: TextLabel?,
@@ -65,10 +67,13 @@ export type ModeAndRetentionUIInstance = typeof(setmetatable(
 		_broadcastSub: TextLabel?,
 		_broadcastToken: number,
 		_lobbyAllowed: boolean,
+		_isQueueBoarded: boolean,
 		_verdictOpen: boolean,
 		_dailyOpen: boolean,
 		_activeMode: string,
 		_selectedEventId: string,
+		_coins: number,
+		_medals: number,
 		_dailyStreak: number,
 		_dailyQuests: { [string]: { progress: number, claimed: boolean } },
 		_callbacks: ModeAndRetentionCallbacks?,
@@ -86,6 +91,8 @@ function ModeAndRetentionUI.new(): ModeAndRetentionUIInstance
 		_eventButtons = {} :: { [string]: TextButton },
 		_cupLabel = nil :: TextLabel?,
 		_queuedBadge = nil :: TextLabel?,
+		_walletPill = nil :: Frame?,
+		_walletText = nil :: TextLabel?,
 		_dailyToggleBtn = nil :: TextButton?,
 		_dailyDrawer = nil :: Frame?,
 		_streakLabel = nil :: TextLabel?,
@@ -98,10 +105,13 @@ function ModeAndRetentionUI.new(): ModeAndRetentionUIInstance
 		_broadcastSub = nil :: TextLabel?,
 		_broadcastToken = 0,
 		_lobbyAllowed = true,
+		_isQueueBoarded = false,
 		_verdictOpen = false,
 		_dailyOpen = false,
 		_activeMode = "CASUAL_HEAT",
 		_selectedEventId = "slice_01_turbo_sprint",
+		_coins = 0,
+		_medals = 0,
 		_dailyStreak = 1,
 		_dailyQuests = {} :: { [string]: { progress: number, claimed: boolean } },
 		_callbacks = nil :: ModeAndRetentionCallbacks?,
@@ -245,7 +255,7 @@ function ModeAndRetentionUI.Init(
 	self._janitor:Add(gui, "Destroy")
 	self._gui = gui
 
-	-- 1. Lobby Mode Switcher Bar (cleanly below 66px TopBar)
+	-- 1. Lobby Mode Switcher Bar (hidden in Lobby — modes are chosen via physical Hyperloop Launch Pods!)
 	local modeBar = Instance.new("Frame")
 	modeBar.Name = "LobbyModeBar"
 	modeBar.AnchorPoint = Vector2.new(0.5, 0)
@@ -253,6 +263,7 @@ function ModeAndRetentionUI.Init(
 	modeBar.Size = UDim2.fromOffset(396, 34)
 	modeBar.BackgroundColor3 = COLOR_DARK
 	modeBar.BackgroundTransparency = 0.2
+	modeBar.Visible = false
 	modeBar.Parent = gui
 	self._modeBar = modeBar
 
@@ -289,20 +300,26 @@ function ModeAndRetentionUI.Init(
 		end))
 	end
 
-	-- 1B. Lobby Event Selector Pills (Turbo Sprint | Aero Glider | Tower Breaker) or 3-Event Cup Badge
+	-- 1B. Compact Event Selector Bar (shown ONLY at bottom-center above Boarding Dock when boarded/queued!)
 	local eventBar = Instance.new("Frame")
 	eventBar.Name = "LobbyEventBar"
-	eventBar.AnchorPoint = Vector2.new(0.5, 0)
-	eventBar.Position = UDim2.new(0.5, 0, 0, 114)
-	eventBar.Size = UDim2.fromOffset(396, 32)
+	eventBar.AnchorPoint = Vector2.new(0.5, 1)
+	eventBar.Position = UDim2.new(0.5, 0, 1, -100)
+	eventBar.Size = UDim2.fromOffset(396, 34)
 	eventBar.BackgroundColor3 = COLOR_DARK
-	eventBar.BackgroundTransparency = 0.25
+	eventBar.BackgroundTransparency = 0.14
+	eventBar.Visible = false
 	eventBar.Parent = gui
 	self._eventBar = eventBar
 
 	local ebCorner = Instance.new("UICorner")
 	ebCorner.CornerRadius = UDim.new(0, 8)
 	ebCorner.Parent = eventBar
+
+	local ebStroke = Instance.new("UIStroke")
+	ebStroke.Color = COLOR_COBALT
+	ebStroke.Thickness = 1.5
+	ebStroke.Parent = eventBar
 
 	local ebLayout = Instance.new("UIListLayout")
 	ebLayout.FillDirection = Enum.FillDirection.Horizontal
@@ -345,11 +362,11 @@ function ModeAndRetentionUI.Init(
 	cupLabel.Parent = eventBar
 	self._cupLabel = cupLabel
 
-	-- Fix #6: Queued Mode / Event Badge ("NEXT HEAT: <mode>")
+	-- Queued Mode / Event Badge (kept hidden during free roam to preserve 85% clear Lobby viewport)
 	local queuedBadge = Instance.new("TextLabel")
 	queuedBadge.Name = "QueuedNextHeatBadge"
-	queuedBadge.AnchorPoint = Vector2.new(0.5, 0)
-	queuedBadge.Position = UDim2.new(0.5, 0, 0, 150)
+	queuedBadge.AnchorPoint = Vector2.new(0.5, 1)
+	queuedBadge.Position = UDim2.new(0.5, 0, 1, -138)
 	queuedBadge.Size = UDim2.fromOffset(320, 22)
 	queuedBadge.BackgroundColor3 = COLOR_DARK
 	queuedBadge.BackgroundTransparency = 0.15
@@ -363,6 +380,39 @@ function ModeAndRetentionUI.Init(
 	qbCorner.CornerRadius = UDim.new(0, 6)
 	qbCorner.Parent = queuedBadge
 	self._queuedBadge = queuedBadge
+
+	-- 1C. Compact Lobby Wallet Pill (Bottom-Left cleanly above LOADOUT & SHOP button!)
+	local walletPill = Instance.new("Frame")
+	walletPill.Name = "LobbyWalletPill"
+	walletPill.AnchorPoint = Vector2.new(0, 1)
+	walletPill.Position = UDim2.new(0, 14, 1, -104)
+	walletPill.Size = UDim2.fromOffset(162, 28)
+	walletPill.BackgroundColor3 = COLOR_DARK
+	walletPill.BackgroundTransparency = 0.14
+	walletPill.Parent = gui
+	self._walletPill = walletPill
+
+	local wpCorner = Instance.new("UICorner")
+	wpCorner.CornerRadius = UDim.new(0, 8)
+	wpCorner.Parent = walletPill
+
+	local wpStroke = Instance.new("UIStroke")
+	wpStroke.Color = COLOR_GOLD
+	wpStroke.Thickness = 1.5
+	wpStroke.Parent = walletPill
+
+	local walletText = Instance.new("TextLabel")
+	walletText.Name = "WalletPillText"
+	walletText.Size = UDim2.new(1, -12, 1, 0)
+	walletText.Position = UDim2.fromOffset(6, 0)
+	walletText.BackgroundTransparency = 1
+	walletText.Font = Enum.Font.GothamBlack
+	walletText.TextSize = 11
+	walletText.TextColor3 = COLOR_GOLD
+	walletText.TextXAlignment = Enum.TextXAlignment.Left
+	walletText.Text = "0 COINS  |  0 MEDALS"
+	walletText.Parent = walletPill
+	self._walletText = walletText
 
 	-- 2. Daily Quests & Streak Toggle Button (Bottom-Left Safe Area, 100% clear of top-left CoreGui/Chat!)
 	local dailyBtn = Instance.new("TextButton")
@@ -531,11 +581,11 @@ function ModeAndRetentionUI.Init(
 		callbacks.onCycleSpectator(1)
 	end))
 
-	-- 4. Server-Wide Broadcast Banner (Fix #3: positioned cleanly below LobbyEventBar & QueuedBadge!)
+	-- 4. Server-Wide Broadcast Banner (cleanly below DevInspector / TopBar)
 	local banner = Instance.new("Frame")
 	banner.Name = "ServerBroadcastBanner"
 	banner.AnchorPoint = Vector2.new(0.5, 0)
-	banner.Position = UDim2.new(0.5, 0, 0, 178)
+	banner.Position = UDim2.new(0.5, 0, 0, 78)
 	banner.Size = UDim2.fromOffset(460, 56)
 	banner.BackgroundColor3 = COLOR_DARK
 	banner.BackgroundTransparency = 0.08
@@ -590,18 +640,41 @@ function ModeAndRetentionUI.CloseDrawer(self: ModeAndRetentionUIInstance)
 	end
 end
 
+function ModeAndRetentionUI._syncBarVisibility(self: ModeAndRetentionUIInstance)
+	-- LobbyModeBar stays hidden in Lobby (modes are chosen by walking into physical Hyperloop Launch Pods).
+	if self._modeBar then
+		self._modeBar.Visible = false
+	end
+	-- Compact LobbyEventBar appears ONLY when boarded/queued in Lobby (clean bottom-center above Boarding Dock!).
+	if self._eventBar then
+		self._eventBar.Visible = self._lobbyAllowed
+			and self._isQueueBoarded
+			and not self._verdictOpen
+	end
+	if self._walletPill then
+		self._walletPill.Visible = self._lobbyAllowed
+	end
+end
+
+function ModeAndRetentionUI.SetQueueBoardedState(
+	self: ModeAndRetentionUIInstance,
+	isBoardedOrQueued: boolean,
+	queuedModeId: string?
+)
+	self._isQueueBoarded = isBoardedOrQueued
+	if type(queuedModeId) == "string" and #queuedModeId > 0 then
+		self._activeMode = queuedModeId
+		self:_renderModeButtons()
+	end
+	self:_syncBarVisibility()
+end
+
 function ModeAndRetentionUI.SetBarsHiddenForVerdict(
 	self: ModeAndRetentionUIInstance,
 	hidden: boolean
 )
 	self._verdictOpen = hidden
-	local showBars = self._lobbyAllowed and not self._verdictOpen
-	if self._modeBar then
-		self._modeBar.Visible = showBars
-	end
-	if self._eventBar then
-		self._eventBar.Visible = showBars
-	end
+	self:_syncBarVisibility()
 end
 
 function ModeAndRetentionUI.SetLobbyAllowed(self: ModeAndRetentionUIInstance, allowed: boolean)
@@ -609,13 +682,7 @@ function ModeAndRetentionUI.SetLobbyAllowed(self: ModeAndRetentionUIInstance, al
 	if not allowed then
 		self:CloseDrawer()
 	end
-	local showBars = allowed and not self._verdictOpen
-	if self._modeBar then
-		self._modeBar.Visible = showBars
-	end
-	if self._eventBar then
-		self._eventBar.Visible = showBars
-	end
+	self:_syncBarVisibility()
 	if self._dailyToggleBtn then
 		self._dailyToggleBtn.Visible = allowed
 	end
@@ -673,6 +740,15 @@ end
 function ModeAndRetentionUI.UpdateProfile(self: ModeAndRetentionUIInstance, payload: any)
 	if type(payload) ~= "table" then
 		return
+	end
+	if type(payload.coins) == "number" then
+		self._coins = payload.coins
+	end
+	if type(payload.medals) == "number" then
+		self._medals = payload.medals
+	end
+	if self._walletText then
+		self._walletText.Text = string.format("%d COINS  |  %d MEDALS", self._coins, self._medals)
 	end
 	if type(payload.dailyStreak) == "number" then
 		self._dailyStreak = payload.dailyStreak

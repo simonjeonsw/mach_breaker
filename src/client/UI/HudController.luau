@@ -31,6 +31,9 @@ export type HudControllerInstance = typeof(setmetatable(
 	{} :: {
 		_janitor: any,
 		_gui: ScreenGui?,
+		_topBar: Frame?,
+		_utilityStrip: Frame?,
+		_raceHudVisible: boolean,
 		_timerLabel: TextLabel?,
 		_phaseLabel: TextLabel?,
 		_comboLabel: TextLabel?,
@@ -116,6 +119,9 @@ function HudController.new(): HudControllerInstance
 	return setmetatable({
 		_janitor = Janitor.new(),
 		_gui = nil :: ScreenGui?,
+		_topBar = nil :: Frame?,
+		_utilityStrip = nil :: Frame?,
+		_raceHudVisible = false,
 		_timerLabel = nil :: TextLabel?,
 		_phaseLabel = nil :: TextLabel?,
 		_comboLabel = nil :: TextLabel?,
@@ -217,7 +223,7 @@ function HudController.Init(
 	self._janitor:Add(gui, "Destroy")
 	self._gui = gui
 
-	-- Top Status Bar (constrained cleanly to center so Timer NEVER overlaps top-left CoreGui/Chat!)
+	-- Top Status Bar (hidden in Lobby; shown ONLY during active races & spectating!)
 	local topBar = Instance.new("Frame")
 	topBar.Name = "TopBar"
 	topBar.AnchorPoint = Vector2.new(0.5, 0)
@@ -225,7 +231,9 @@ function HudController.Init(
 	topBar.Size = UDim2.new(0.50, 0, 0, 66)
 	topBar.BackgroundColor3 = COLOR_DARK_BG
 	topBar.BackgroundTransparency = 0.22
+	topBar.Visible = false
 	topBar.Parent = gui
+	self._topBar = topBar
 
 	local topConstraint = Instance.new("UISizeConstraint")
 	topConstraint.MinSize = Vector2.new(430, 66)
@@ -239,7 +247,7 @@ function HudController.Init(
 	local timerLabel = Instance.new("TextLabel")
 	timerLabel.Name = "TimerLabel"
 	timerLabel.Position = UDim2.new(0, 14, 0, 4)
-	timerLabel.Size = UDim2.new(0.24, 0, 0, 26)
+	timerLabel.Size = UDim2.new(0.28, 0, 0, 26)
 	timerLabel.BackgroundTransparency = 1
 	timerLabel.Font = Enum.Font.RobotoMono
 	timerLabel.TextSize = 21
@@ -252,8 +260,8 @@ function HudController.Init(
 	local phaseLabel = Instance.new("TextLabel")
 	phaseLabel.Name = "PhaseLabel"
 	phaseLabel.AnchorPoint = Vector2.new(0.5, 0)
-	phaseLabel.Position = UDim2.new(0.43, 0, 0, 4)
-	phaseLabel.Size = UDim2.new(0.36, 0, 0, 26)
+	phaseLabel.Position = UDim2.new(0.56, 0, 0, 4)
+	phaseLabel.Size = UDim2.new(0.58, 0, 0, 26)
 	phaseLabel.BackgroundTransparency = 1
 	phaseLabel.Font = Enum.Font.GothamBlack
 	phaseLabel.TextSize = 14
@@ -263,19 +271,34 @@ function HudController.Init(
 	phaseLabel.Parent = topBar
 	self._phaseLabel = phaseLabel
 
+	-- Bottom-Left Compact Utility Strip (SFX + VFX toggles, clear of Chat, PlayerList & Shop button!)
+	local utilityStrip = Instance.new("Frame")
+	utilityStrip.Name = "BottomLeftUtilityStrip"
+	utilityStrip.AnchorPoint = Vector2.new(0, 1)
+	utilityStrip.Position = UDim2.new(0, 14, 1, -138)
+	utilityStrip.Size = UDim2.fromOffset(162, 26)
+	utilityStrip.BackgroundTransparency = 1
+	utilityStrip.Parent = gui
+	self._utilityStrip = utilityStrip
+
+	local utilLayout = Instance.new("UIListLayout")
+	utilLayout.FillDirection = Enum.FillDirection.Horizontal
+	utilLayout.HorizontalAlignment = Enum.HorizontalAlignment.Left
+	utilLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+	utilLayout.Padding = UDim.new(0, 6)
+	utilLayout.Parent = utilityStrip
+
 	-- Audio Mute Toggle Pill (TASK-041 [P1-6])
 	local muteBtn = Instance.new("TextButton")
 	muteBtn.Name = "AudioMutePill"
-	muteBtn.AnchorPoint = Vector2.new(1, 0)
-	muteBtn.Position = UDim2.new(1, -104, 0, 5)
-	muteBtn.Size = UDim2.fromOffset(74, 24)
+	muteBtn.Size = UDim2.fromOffset(72, 24)
 	muteBtn.BackgroundColor3 = COLOR_GREEN
 	muteBtn.Font = Enum.Font.GothamBlack
 	muteBtn.TextSize = 11
 	muteBtn.TextColor3 = COLOR_DARK_BG
 	muteBtn.Text = "SFX: ON"
 	muteBtn.Selectable = true
-	muteBtn.Parent = topBar
+	muteBtn.Parent = utilityStrip
 	local muteCorner = Instance.new("UICorner")
 	muteCorner.CornerRadius = UDim.new(0, 8)
 	muteCorner.Parent = muteBtn
@@ -291,16 +314,14 @@ function HudController.Init(
 	-- 4-Level VFX Quality Toggle Pill
 	local vfxBtn = Instance.new("TextButton")
 	vfxBtn.Name = "VfxQualityPill"
-	vfxBtn.AnchorPoint = Vector2.new(1, 0)
-	vfxBtn.Position = UDim2.new(1, -10, 0, 5)
-	vfxBtn.Size = UDim2.fromOffset(88, 24)
+	vfxBtn.Size = UDim2.fromOffset(84, 24)
 	vfxBtn.BackgroundColor3 = COLOR_COBALT
 	vfxBtn.Font = Enum.Font.GothamBold
 	vfxBtn.TextSize = 11
 	vfxBtn.TextColor3 = COLOR_WHITE
 	vfxBtn.Text = "VFX: High"
 	vfxBtn.Selectable = true
-	vfxBtn.Parent = topBar
+	vfxBtn.Parent = utilityStrip
 	local vfxCorner = Instance.new("UICorner")
 	vfxCorner.CornerRadius = UDim.new(0, 8)
 	vfxCorner.Parent = vfxBtn
@@ -710,6 +731,18 @@ function HudController.SetEventId(self: HudControllerInstance, eventId: string)
 			self._maglevTag.Text = "SMASH"
 			self._maglevTag.Visible = true
 		end
+	end
+end
+
+function HudController.SetRaceHudVisible(self: HudControllerInstance, visible: boolean)
+	self._raceHudVisible = visible
+	if self._topBar then
+		self._topBar.Visible = visible
+	end
+	if self._utilityStrip then
+		self._utilityStrip.Position = if visible
+			then UDim2.new(0, 14, 1, -162)
+			else UDim2.new(0, 14, 1, -138)
 	end
 end
 

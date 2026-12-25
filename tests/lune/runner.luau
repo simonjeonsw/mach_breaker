@@ -23,6 +23,8 @@ local ResponsiveScaleMath = require("../../src/shared/MathCore/ResponsiveScaleMa
 -- selene: allow(incorrect_standard_library_use)
 local RunnerAnimPolicy = require("../../src/shared/MathCore/RunnerAnimPolicy")
 -- selene: allow(incorrect_standard_library_use)
+local PodZoneMath = require("../../src/shared/MathCore/PodZoneMath")
+-- selene: allow(incorrect_standard_library_use)
 local GameTypes = require("../../src/shared/Types/GameTypes")
 -- selene: allow(incorrect_standard_library_use)
 local NetworkSchema = require("../../src/shared/Types/NetworkSchema")
@@ -2725,6 +2727,135 @@ table.insert(tests, {
 		return string.format(
 			"Whitelist=OK | Reward=%dCoins(PASS) | Negative=BLOCKED | OverCap=BLOCKED",
 			rewardAmt
+		)
+	end,
+})
+
+-- Test 30: DOORS-Style PodZoneMath Walk-In/Walk-Out & Zero Forced Auto-Start [TASK-045 POD-1/POD-3]
+table.insert(tests, {
+	name = "Test_30_PodZoneMath_WalkIn_WalkOut_And_ZeroAutoStart",
+	fn = function()
+		assert(
+			ActiveProfile.session.autoQueueSoloAfterSec == 0,
+			string.format(
+				"autoQueueSoloAfterSec must be 0 (OFF) to eliminate forced hijack, got %s",
+				tostring(ActiveProfile.session.autoQueueSoloAfterSec)
+			)
+		)
+
+		local zones: { PodZoneMath.PodZoneSpec } = {
+			{
+				modeId = "CASUAL_HEAT",
+				centerX = -34.0,
+				centerY = 0.0,
+				centerZ = -168.0,
+				halfSizeX = 8.6,
+				halfSizeY = 13.0,
+				halfSizeZ = 7.2,
+			},
+			{
+				modeId = "KNOCKOUT_TOURNAMENT",
+				centerX = 0.0,
+				centerY = 0.0,
+				centerZ = -168.0,
+				halfSizeX = 8.6,
+				halfSizeY = 13.0,
+				halfSizeZ = 7.2,
+			},
+			{
+				modeId = "RANKED_TIMETRIAL",
+				centerX = 34.0,
+				centerY = 0.0,
+				centerZ = -168.0,
+				halfSizeX = 8.6,
+				halfSizeY = 13.0,
+				halfSizeZ = 7.2,
+			},
+		}
+
+		-- Walk into each of the 3 Hyperloop Launch Pods
+		assert(
+			PodZoneMath.FindOccupyingMode(-34.0, 3.0, -168.0, zones) == "CASUAL_HEAT",
+			"Player inside Casual Pod must resolve CASUAL_HEAT"
+		)
+		assert(
+			PodZoneMath.FindOccupyingMode(0.0, 3.0, -168.0, zones) == "KNOCKOUT_TOURNAMENT",
+			"Player inside Knockout Pod must resolve KNOCKOUT_TOURNAMENT"
+		)
+		assert(
+			PodZoneMath.FindOccupyingMode(34.0, 3.0, -168.0, zones) == "RANKED_TIMETRIAL",
+			"Player inside Ranked Pod must resolve RANKED_TIMETRIAL"
+		)
+
+		-- Walk out of Pod in front of entrance (Z=-190) -> nil
+		assert(
+			PodZoneMath.FindOccupyingMode(-34.0, 3.0, -190.0, zones) == nil,
+			"Walking out of Casual Pod must return nil"
+		)
+		-- Standing between Casual and Knockout pods (X=-17) -> nil
+		assert(
+			PodZoneMath.FindOccupyingMode(-17.0, 3.0, -168.0, zones) == nil,
+			"Gap between pods must return nil"
+		)
+		-- Parked high up on StadiumViewingDeck (Y=46) -> nil
+		assert(
+			PodZoneMath.FindOccupyingMode(0.0, 46.0, -168.0, zones) == nil,
+			"High Y above pod roof must return nil"
+		)
+
+		return "autoQueueSoloAfterSec=0 | 3PodsWalkIn=PASS | WalkOut/Gap/HighY=nil"
+	end,
+})
+
+-- Test 31: 900-Stud High-Speed Track Parity & Proportional Stride Scale [TASK-045 SPEED-1]
+table.insert(tests, {
+	name = "Test_31_Expanded900Stud_Track_Parity_And_StrideScale",
+	fn = function()
+		local ev00 = getEv00Spec()
+		local trackLen = ev00.parameters.trackLengthStuds :: number
+		local strideTrigger = ActiveProfile.controlsAndFeel.strideCycleTriggerStuds
+		assert(
+			math.abs(trackLen - 900.0) < 1e-6,
+			string.format("Expected trackLengthStuds == 900.0, got %.4f", trackLen)
+		)
+		local expectedStrides = trackLen / strideTrigger
+		assert(
+			expectedStrides >= 830 and expectedStrides <= 855,
+			string.format(
+				"Expected 900 / strideCycleTriggerStuds in [830, 855], got %.2f",
+				expectedStrides
+			)
+		)
+		assert(
+			ActiveProfile.controlsAndFeel.cameraFovOverdriveMaxDeg == 90,
+			"Expected cameraFovOverdriveMaxDeg == 90"
+		)
+
+		local sched12 = generateAlternatingSchedule(12.0, 20.0, 0)
+		local sched14 = generateAlternatingSchedule(14.0, 20.0, 0)
+		local run12 = simulateEv00Sprint(60, sched12, false, false)
+		local run14 = simulateEv00Sprint(60, sched14, false, false)
+		local err12 = math.abs(run12.finishTimeSec - 9.58)
+		local err14 = math.abs(run14.finishTimeSec - 8.90)
+		assert(
+			err12 <= 0.15 and err14 <= 0.15,
+			string.format(
+				"900-stud ROM parity drifted! 12Hz=%.3fs (err=%.3fs), 14Hz=%.3fs (err=%.3fs)",
+				run12.finishTimeSec,
+				err12,
+				run14.finishTimeSec,
+				err14
+			)
+		)
+
+		return string.format(
+			"track=%.1f | strides=%.1f | 12Hz=%.3fs(Δ%.3fs) | 14Hz=%.3fs(Δ%.3fs) | maxFov=90",
+			trackLen,
+			expectedStrides,
+			run12.finishTimeSec,
+			err12,
+			run14.finishTimeSec,
+			err14
 		)
 	end,
 })

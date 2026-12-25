@@ -1,7 +1,8 @@
 --!strict
--- Lobby Queue Controls, Same-Server Party Room & SocialService Friend Invite Widget
+-- Lobby Queue Controls, DOORS-Style Pod Boarding Dock & Same-Server Party Widget
 -- DisplayOrder = 20 (above RetentionUI=15, below VerdictUI=25 & ShopUI=30).
--- Anchored cleanly in Bottom-Right during Lobby (auto-hides during active races).
+-- Idle Lobby: Sleek minimal Bottom-Right Action Dock (Party + Quick Join + Invite).
+-- Boarded / Queued: Crisp Bottom-Center DOORS-Style Boarding Dock (LAUNCH NOW! + EXIT POD).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -29,6 +30,12 @@ local COLOR_CRIMSON = Color3.fromRGB(255, 46, 76)
 local COLOR_SLATE_MUTED = Color3.fromRGB(88, 102, 126)
 local COLOR_WHITE = Color3.fromRGB(255, 255, 255)
 
+local POD_DISPLAY_NAMES: { [string]: string } = {
+	CASUAL_HEAT = "CASUAL 8P SHUTTLE",
+	KNOCKOUT_TOURNAMENT = "KNOCKOUT CUP SHUTTLE",
+	RANKED_TIMETRIAL = "RANKED GHOST POD",
+}
+
 local QueueAndPartyUI = {}
 QueueAndPartyUI.__index = QueueAndPartyUI
 
@@ -37,9 +44,11 @@ export type QueueAndPartyUIInstance = typeof(setmetatable(
 		_janitor: any,
 		_gui: ScreenGui?,
 		_panel: Frame?,
-		_queueStatusLabel: TextLabel?,
+		_boardingDock: Frame?,
+		_boardingTitleLabel: TextLabel?,
+		_boardingLaunchBtn: TextButton?,
+		_boardingExitBtn: TextButton?,
 		_primaryBtn: TextButton?,
-		_leaveQueueBtn: TextButton?,
 		_partyStatusLabel: TextLabel?,
 		_partyActionBtn: TextButton?,
 		_joinRowFrame: Frame?,
@@ -66,9 +75,11 @@ function QueueAndPartyUI.new(): QueueAndPartyUIInstance
 		_janitor = Janitor.new(),
 		_gui = nil :: ScreenGui?,
 		_panel = nil :: Frame?,
-		_queueStatusLabel = nil :: TextLabel?,
+		_boardingDock = nil :: Frame?,
+		_boardingTitleLabel = nil :: TextLabel?,
+		_boardingLaunchBtn = nil :: TextButton?,
+		_boardingExitBtn = nil :: TextButton?,
 		_primaryBtn = nil :: TextButton?,
-		_leaveQueueBtn = nil :: TextButton?,
 		_partyStatusLabel = nil :: TextLabel?,
 		_partyActionBtn = nil :: TextButton?,
 		_joinRowFrame = nil :: Frame?,
@@ -82,6 +93,15 @@ function QueueAndPartyUI.new(): QueueAndPartyUIInstance
 		_inParty = false,
 		_lobbyAllowed = true,
 	}, QueueAndPartyUI)
+end
+
+function QueueAndPartyUI._syncVisibility(self: QueueAndPartyUIInstance)
+	if self._panel then
+		self._panel.Visible = self._lobbyAllowed
+	end
+	if self._boardingDock then
+		self._boardingDock.Visible = self._lobbyAllowed and self._isQueued
+	end
 end
 
 function QueueAndPartyUI.Init(self: QueueAndPartyUIInstance, callbacks: QueueAndPartyCallbacks)
@@ -103,11 +123,78 @@ function QueueAndPartyUI.Init(self: QueueAndPartyUIInstance, callbacks: QueueAnd
 	self._janitor:Add(gui, "Destroy")
 	self._gui = gui
 
+	-- 1. Bottom-Center DOORS-Style Boarding Dock (visible ONLY when inside a Launch Pod / queued!)
+	local dock = Instance.new("Frame")
+	dock.Name = "PodBoardingDock"
+	dock.AnchorPoint = Vector2.new(0.5, 1)
+	dock.Position = UDim2.new(0.5, 0, 1, -16)
+	dock.Size = UDim2.fromOffset(396, 78)
+	dock.BackgroundColor3 = COLOR_DARK
+	dock.BackgroundTransparency = 0.1
+	dock.Visible = false
+	dock.Parent = gui
+	self._boardingDock = dock
+
+	local dCorner = Instance.new("UICorner")
+	dCorner.CornerRadius = UDim.new(0, 12)
+	dCorner.Parent = dock
+
+	local dStroke = Instance.new("UIStroke")
+	dStroke.Color = COLOR_GOLD
+	dStroke.Thickness = 2.2
+	dStroke.Parent = dock
+
+	local dockTitle = Instance.new("TextLabel")
+	dockTitle.Name = "BoardingStatusLabel"
+	dockTitle.BackgroundTransparency = 1
+	dockTitle.Position = UDim2.fromOffset(12, 8)
+	dockTitle.Size = UDim2.new(1, -24, 0, 22)
+	dockTitle.Font = Enum.Font.GothamBlack
+	dockTitle.TextSize = 13
+	dockTitle.TextColor3 = COLOR_GOLD
+	dockTitle.Text = "BOARDED: CASUAL 8P SHUTTLE (1/8) — LAUNCH IN 5s"
+	dockTitle.Parent = dock
+	self._boardingTitleLabel = dockTitle
+
+	local launchBtn = Instance.new("TextButton")
+	launchBtn.Name = "LaunchNowButton"
+	launchBtn.Position = UDim2.fromOffset(12, 36)
+	launchBtn.Size = UDim2.fromOffset(182, 32)
+	launchBtn.BackgroundColor3 = COLOR_GOLD
+	launchBtn.Font = Enum.Font.GothamBlack
+	launchBtn.TextSize = 13
+	launchBtn.TextColor3 = COLOR_DARK
+	launchBtn.Text = "LAUNCH NOW!"
+	launchBtn.Selectable = true
+	launchBtn.Parent = dock
+	local lnCorner = Instance.new("UICorner")
+	lnCorner.CornerRadius = UDim.new(0, 8)
+	lnCorner.Parent = launchBtn
+	self._boardingLaunchBtn = launchBtn
+
+	local exitBtn = Instance.new("TextButton")
+	exitBtn.Name = "ExitPodButton"
+	exitBtn.AnchorPoint = Vector2.new(1, 0)
+	exitBtn.Position = UDim2.new(1, -12, 0, 36)
+	exitBtn.Size = UDim2.fromOffset(182, 32)
+	exitBtn.BackgroundColor3 = COLOR_CRIMSON
+	exitBtn.Font = Enum.Font.GothamBlack
+	exitBtn.TextSize = 13
+	exitBtn.TextColor3 = COLOR_WHITE
+	exitBtn.Text = "EXIT POD"
+	exitBtn.Selectable = true
+	exitBtn.Parent = dock
+	local exCorner = Instance.new("UICorner")
+	exCorner.CornerRadius = UDim.new(0, 8)
+	exCorner.Parent = exitBtn
+	self._boardingExitBtn = exitBtn
+
+	-- 2. Sleek Minimal Bottom-Right Action Dock (Party + Quick Join + Invite)
 	local panel = Instance.new("Frame")
 	panel.Name = "LobbyQueuePartyPanel"
 	panel.AnchorPoint = Vector2.new(1, 1)
 	panel.Position = UDim2.new(1, -14, 1, -16)
-	panel.Size = UDim2.fromOffset(282, 184)
+	panel.Size = UDim2.fromOffset(266, 136)
 	panel.BackgroundColor3 = COLOR_DARK
 	panel.BackgroundTransparency = 0.14
 	panel.Parent = gui
@@ -119,60 +206,14 @@ function QueueAndPartyUI.Init(self: QueueAndPartyUIInstance, callbacks: QueueAnd
 
 	local pStroke = Instance.new("UIStroke")
 	pStroke.Color = COLOR_COBALT
-	pStroke.Thickness = 2
+	pStroke.Thickness = 1.8
 	pStroke.Parent = panel
-
-	local qStatus = Instance.new("TextLabel")
-	qStatus.Name = "QueueStatusLabel"
-	qStatus.BackgroundTransparency = 1
-	qStatus.Position = UDim2.fromOffset(10, 8)
-	qStatus.Size = UDim2.new(1, -20, 0, 20)
-	qStatus.Font = Enum.Font.GothamBlack
-	qStatus.TextSize = 12
-	qStatus.TextXAlignment = Enum.TextXAlignment.Left
-	qStatus.TextColor3 = COLOR_GOLD
-	qStatus.Text = "WALK TO A GATE OR QUICK JOIN"
-	qStatus.Parent = panel
-	self._queueStatusLabel = qStatus
-
-	local primaryBtn = Instance.new("TextButton")
-	primaryBtn.Name = "QueuePrimaryButton"
-	primaryBtn.Position = UDim2.fromOffset(10, 32)
-	primaryBtn.Size = UDim2.fromOffset(152, 30)
-	primaryBtn.BackgroundColor3 = COLOR_GREEN
-	primaryBtn.Font = Enum.Font.GothamBlack
-	primaryBtn.TextSize = 12
-	primaryBtn.TextColor3 = COLOR_DARK
-	primaryBtn.Text = "QUICK JOIN"
-	primaryBtn.Selectable = true
-	primaryBtn.Parent = panel
-	local prCorner = Instance.new("UICorner")
-	prCorner.CornerRadius = UDim.new(0, 8)
-	prCorner.Parent = primaryBtn
-	self._primaryBtn = primaryBtn
-
-	local leaveQBtn = Instance.new("TextButton")
-	leaveQBtn.Name = "LeaveQueueButton"
-	leaveQBtn.Position = UDim2.fromOffset(168, 32)
-	leaveQBtn.Size = UDim2.fromOffset(104, 30)
-	leaveQBtn.BackgroundColor3 = COLOR_CARD
-	leaveQBtn.Font = Enum.Font.GothamBold
-	leaveQBtn.TextSize = 11
-	leaveQBtn.TextColor3 = COLOR_WHITE
-	leaveQBtn.Text = "LEAVE QUEUE"
-	leaveQBtn.Visible = false
-	leaveQBtn.Selectable = true
-	leaveQBtn.Parent = panel
-	local lqCorner = Instance.new("UICorner")
-	lqCorner.CornerRadius = UDim.new(0, 8)
-	lqCorner.Parent = leaveQBtn
-	self._leaveQueueBtn = leaveQBtn
 
 	local partyStatus = Instance.new("TextLabel")
 	partyStatus.Name = "PartyStatusLabel"
 	partyStatus.BackgroundTransparency = 1
-	partyStatus.Position = UDim2.fromOffset(10, 68)
-	partyStatus.Size = UDim2.new(0.55, 0, 0, 26)
+	partyStatus.Position = UDim2.fromOffset(10, 8)
+	partyStatus.Size = UDim2.new(0.54, 0, 0, 26)
 	partyStatus.Font = Enum.Font.GothamBold
 	partyStatus.TextSize = 11
 	partyStatus.TextXAlignment = Enum.TextXAlignment.Left
@@ -185,11 +226,11 @@ function QueueAndPartyUI.Init(self: QueueAndPartyUIInstance, callbacks: QueueAnd
 	local partyBtn = Instance.new("TextButton")
 	partyBtn.Name = "PartyActionButton"
 	partyBtn.AnchorPoint = Vector2.new(1, 0)
-	partyBtn.Position = UDim2.new(1, -10, 0, 68)
+	partyBtn.Position = UDim2.new(1, -10, 0, 8)
 	partyBtn.Size = UDim2.fromOffset(104, 26)
 	partyBtn.BackgroundColor3 = COLOR_COBALT
 	partyBtn.Font = Enum.Font.GothamBlack
-	partyBtn.TextSize = 11
+	partyBtn.TextSize = 10
 	partyBtn.TextColor3 = COLOR_WHITE
 	partyBtn.Text = "CREATE PARTY"
 	partyBtn.Selectable = true
@@ -203,8 +244,8 @@ function QueueAndPartyUI.Init(self: QueueAndPartyUIInstance, callbacks: QueueAnd
 	local joinRow = Instance.new("Frame")
 	joinRow.Name = "JoinRowFrame"
 	joinRow.BackgroundTransparency = 1
-	joinRow.Position = UDim2.fromOffset(10, 100)
-	joinRow.Size = UDim2.new(1, -20, 0, 30)
+	joinRow.Position = UDim2.fromOffset(10, 40)
+	joinRow.Size = UDim2.new(1, -20, 0, 28)
 	joinRow.Visible = true
 	joinRow.Parent = panel
 	self._joinRowFrame = joinRow
@@ -212,14 +253,14 @@ function QueueAndPartyUI.Init(self: QueueAndPartyUIInstance, callbacks: QueueAnd
 	local codeInput = Instance.new("TextBox")
 	codeInput.Name = "RoomCodeInput"
 	codeInput.Position = UDim2.fromOffset(0, 0)
-	codeInput.Size = UDim2.fromOffset(184, 30)
+	codeInput.Size = UDim2.fromOffset(172, 28)
 	codeInput.BackgroundColor3 = COLOR_CARD
 	codeInput.ClearTextOnFocus = false
 	codeInput.Font = Enum.Font.RobotoMono
 	codeInput.TextSize = 12
 	codeInput.TextColor3 = COLOR_WHITE
 	codeInput.PlaceholderColor3 = Color3.fromRGB(140, 156, 180)
-	codeInput.PlaceholderText = "APX-101"
+	codeInput.PlaceholderText = "ROOM CODE"
 	codeInput.Text = ""
 	codeInput.Parent = joinRow
 	local ciCorner = Instance.new("UICorner")
@@ -233,8 +274,8 @@ function QueueAndPartyUI.Init(self: QueueAndPartyUIInstance, callbacks: QueueAnd
 
 	local joinBtn = Instance.new("TextButton")
 	joinBtn.Name = "JoinPartyButton"
-	joinBtn.Position = UDim2.fromOffset(190, 0)
-	joinBtn.Size = UDim2.fromOffset(72, 30)
+	joinBtn.Position = UDim2.fromOffset(178, 0)
+	joinBtn.Size = UDim2.fromOffset(68, 28)
 	joinBtn.BackgroundColor3 = COLOR_COBALT
 	joinBtn.Font = Enum.Font.GothamBlack
 	joinBtn.TextSize = 11
@@ -249,8 +290,8 @@ function QueueAndPartyUI.Init(self: QueueAndPartyUIInstance, callbacks: QueueAnd
 
 	local quickJoinRoomBtn = Instance.new("TextButton")
 	quickJoinRoomBtn.Name = "QuickJoinRoomButton"
-	quickJoinRoomBtn.Position = UDim2.fromOffset(148, 0)
-	quickJoinRoomBtn.Size = UDim2.fromOffset(114, 30)
+	quickJoinRoomBtn.Position = UDim2.fromOffset(140, 0)
+	quickJoinRoomBtn.Size = UDim2.fromOffset(106, 28)
 	quickJoinRoomBtn.BackgroundColor3 = COLOR_GREEN
 	quickJoinRoomBtn.Font = Enum.Font.GothamBlack
 	quickJoinRoomBtn.TextSize = 10
@@ -264,23 +305,50 @@ function QueueAndPartyUI.Init(self: QueueAndPartyUIInstance, callbacks: QueueAnd
 	qjrCorner.Parent = quickJoinRoomBtn
 	self._quickJoinRoomBtn = quickJoinRoomBtn
 
+	local primaryBtn = Instance.new("TextButton")
+	primaryBtn.Name = "QueuePrimaryButton"
+	primaryBtn.Position = UDim2.fromOffset(10, 74)
+	primaryBtn.Size = UDim2.fromOffset(120, 28)
+	primaryBtn.BackgroundColor3 = COLOR_GREEN
+	primaryBtn.Font = Enum.Font.GothamBlack
+	primaryBtn.TextSize = 11
+	primaryBtn.TextColor3 = COLOR_DARK
+	primaryBtn.Text = "QUICK JOIN"
+	primaryBtn.Selectable = true
+	primaryBtn.Parent = panel
+	local prCorner = Instance.new("UICorner")
+	prCorner.CornerRadius = UDim.new(0, 8)
+	prCorner.Parent = primaryBtn
+	self._primaryBtn = primaryBtn
+
 	local inviteBtn = Instance.new("TextButton")
 	inviteBtn.Name = "InviteFriendsButton"
-	inviteBtn.AnchorPoint = Vector2.new(0.5, 1)
-	inviteBtn.Position = UDim2.new(0.5, 0, 1, -10)
-	inviteBtn.Size = UDim2.new(1, -20, 0, 30)
+	inviteBtn.AnchorPoint = Vector2.new(1, 0)
+	inviteBtn.Position = UDim2.new(1, -10, 0, 74)
+	inviteBtn.Size = UDim2.fromOffset(120, 28)
 	inviteBtn.BackgroundColor3 = COLOR_GOLD
 	inviteBtn.Font = Enum.Font.GothamBlack
-	inviteBtn.TextSize = 11
+	inviteBtn.TextSize = 10
 	inviteBtn.TextColor3 = COLOR_DARK
-	inviteBtn.Text =
-		string.format("INVITE FRIENDS (+%d%% PARTY COINS)", ActiveProfile.session.partyCoinBonusPct)
+	inviteBtn.Text = string.format("INVITE +%d%%", ActiveProfile.session.partyCoinBonusPct)
 	inviteBtn.Selectable = true
 	inviteBtn.Parent = panel
 	local invCorner = Instance.new("UICorner")
 	invCorner.CornerRadius = UDim.new(0, 8)
 	invCorner.Parent = inviteBtn
 	self._inviteBtn = inviteBtn
+
+	local podHint = Instance.new("TextLabel")
+	podHint.Name = "PodHintLabel"
+	podHint.BackgroundTransparency = 1
+	podHint.AnchorPoint = Vector2.new(0.5, 1)
+	podHint.Position = UDim2.new(0.5, 0, 1, -6)
+	podHint.Size = UDim2.new(1, -16, 0, 18)
+	podHint.Font = Enum.Font.GothamBold
+	podHint.TextSize = 10
+	podHint.TextColor3 = Color3.fromRGB(148, 170, 200)
+	podHint.Text = "WALK INTO NORTH PODS TO BOARD"
+	podHint.Parent = panel
 
 	local function submitTypedRoomCode()
 		if not self._roomCodeInput then
@@ -292,6 +360,16 @@ function QueueAndPartyUI.Init(self: QueueAndPartyUIInstance, callbacks: QueueAnd
 		end
 	end
 
+	self._janitor:Add(launchBtn.Activated:Connect(function()
+		if self._isQueued and self._canStartNow then
+			callbacks.onStartNow()
+		end
+	end))
+
+	self._janitor:Add(exitBtn.Activated:Connect(function()
+		callbacks.onLeaveQueue()
+	end))
+
 	self._janitor:Add(primaryBtn.Activated:Connect(function()
 		if self._isQueued then
 			if self._canStartNow then
@@ -300,10 +378,6 @@ function QueueAndPartyUI.Init(self: QueueAndPartyUIInstance, callbacks: QueueAnd
 		else
 			callbacks.onQuickJoin()
 		end
-	end))
-
-	self._janitor:Add(leaveQBtn.Activated:Connect(function()
-		callbacks.onLeaveQueue()
 	end))
 
 	self._janitor:Add(partyBtn.Activated:Connect(function()
@@ -341,9 +415,7 @@ end
 
 function QueueAndPartyUI.SetLobbyAllowed(self: QueueAndPartyUIInstance, allowed: boolean)
 	self._lobbyAllowed = allowed
-	if self._panel then
-		self._panel.Visible = allowed
-	end
+	self:_syncVisibility()
 end
 
 function QueueAndPartyUI.UpdateQueueState(
@@ -358,6 +430,9 @@ function QueueAndPartyUI.UpdateQueueState(
 	local myQueuedMode: string? = if type(payload.queuedByUser) == "table"
 		then payload.queuedByUser[uidStr]
 		else nil
+	local myBoardedPod: string? = if type(payload.boardedPodByUser) == "table"
+		then payload.boardedPodByUser[uidStr]
+		else nil
 
 	self._isQueued = (myQueuedMode ~= nil)
 	local counts = if type(payload.counts) == "table" then payload.counts else {}
@@ -371,42 +446,61 @@ function QueueAndPartyUI.UpdateQueueState(
 	end
 	self._canStartNow = canStartNow
 
-	if self._queueStatusLabel and self._primaryBtn and self._leaveQueueBtn then
+	-- Update bottom-center DOORS-Style Boarding Dock
+	if self._boardingTitleLabel and self._boardingLaunchBtn and self._boardingExitBtn then
 		if myQueuedMode then
 			local cnt = counts[myQueuedMode] or 1
+			local podName = POD_DISPLAY_NAMES[myQueuedMode] or myQueuedMode
+			local prefix = if myBoardedPod ~= nil then "BOARDED" else "QUEUED"
 			local cdStr = ""
 			if
 				payload.countdownModeId == myQueuedMode
 				and type(payload.countdownRemainingSec) == "number"
 			then
-				cdStr =
-					string.format(" (%ds)", math.max(1, math.ceil(payload.countdownRemainingSec)))
+				cdStr = string.format(
+					" — LAUNCH IN %ds",
+					math.max(1, math.ceil(payload.countdownRemainingSec))
+				)
 			end
-			self._queueStatusLabel.Text =
-				string.format("QUEUED: %s %d/%d%s", myQueuedMode, cnt, maxPlayers, cdStr)
-			self._queueStatusLabel.TextColor3 = COLOR_GREEN
+			self._boardingTitleLabel.Text =
+				string.format("%s: %s (%d/%d)%s", prefix, podName, cnt, maxPlayers, cdStr)
+			self._boardingTitleLabel.TextColor3 = if myBoardedPod ~= nil
+				then COLOR_GOLD
+				else COLOR_GREEN
+
 			if canStartNow then
-				self._primaryBtn.Text = "START NOW!"
-				self._primaryBtn.BackgroundColor3 = COLOR_GOLD
-				self._primaryBtn.TextColor3 = COLOR_DARK
-				self._primaryBtn.Active = true
+				self._boardingLaunchBtn.Text = "LAUNCH NOW!"
+				self._boardingLaunchBtn.BackgroundColor3 = COLOR_GOLD
+				self._boardingLaunchBtn.TextColor3 = COLOR_DARK
+				self._boardingLaunchBtn.Active = true
 			else
-				self._primaryBtn.Text = "WAITING..."
-				self._primaryBtn.BackgroundColor3 = COLOR_SLATE_MUTED
-				self._primaryBtn.TextColor3 = COLOR_WHITE
-				self._primaryBtn.Active = false
+				self._boardingLaunchBtn.Text = "WAITING..."
+				self._boardingLaunchBtn.BackgroundColor3 = COLOR_SLATE_MUTED
+				self._boardingLaunchBtn.TextColor3 = COLOR_WHITE
+				self._boardingLaunchBtn.Active = false
 			end
-			self._leaveQueueBtn.Visible = true
+			self._boardingExitBtn.Text = if myBoardedPod ~= nil then "EXIT POD" else "LEAVE QUEUE"
+		end
+	end
+
+	-- Update compact bottom-right Quick Join pill
+	if self._primaryBtn then
+		if myQueuedMode then
+			self._primaryBtn.Text = if canStartNow then "LAUNCH NOW!" else "BOARDED"
+			self._primaryBtn.BackgroundColor3 = if canStartNow
+				then COLOR_GOLD
+				else COLOR_SLATE_MUTED
+			self._primaryBtn.TextColor3 = if canStartNow then COLOR_DARK else COLOR_WHITE
+			self._primaryBtn.Active = canStartNow
 		else
-			self._queueStatusLabel.Text = "WALK TO A GATE OR QUICK JOIN"
-			self._queueStatusLabel.TextColor3 = COLOR_GOLD
 			self._primaryBtn.Text = "QUICK JOIN"
 			self._primaryBtn.BackgroundColor3 = COLOR_GREEN
 			self._primaryBtn.TextColor3 = COLOR_DARK
 			self._primaryBtn.Active = true
-			self._leaveQueueBtn.Visible = false
 		end
 	end
+
+	self:_syncVisibility()
 
 	local myRoomCode: string? = if type(payload.playerRoom) == "table"
 		then payload.playerRoom[uidStr]
@@ -440,19 +534,18 @@ function QueueAndPartyUI.UpdateQueueState(
 			self._roomCodeInput.Text = ""
 			self._quickJoinRoomBtn.Visible = false
 		elseif firstOpenCode ~= nil then
-			self._roomCodeInput.Size = UDim2.fromOffset(88, 30)
-			self._roomCodeInput.PlaceholderText =
-				string.format("JOIN: %s (%d/%d)", firstOpenCode, firstOpenCount, maxPlayers)
-			self._joinPartyBtn.Position = UDim2.fromOffset(92, 0)
-			self._joinPartyBtn.Size = UDim2.fromOffset(52, 30)
+			self._roomCodeInput.Size = UDim2.fromOffset(84, 28)
+			self._roomCodeInput.PlaceholderText = string.format("%s", firstOpenCode)
+			self._joinPartyBtn.Position = UDim2.fromOffset(88, 0)
+			self._joinPartyBtn.Size = UDim2.fromOffset(48, 28)
 			self._quickJoinRoomBtn.Text =
 				string.format("TAP %s (%d/%d)", firstOpenCode, firstOpenCount, maxPlayers)
 			self._quickJoinRoomBtn.Visible = true
 		else
-			self._roomCodeInput.Size = UDim2.fromOffset(184, 30)
-			self._roomCodeInput.PlaceholderText = "APX-101"
-			self._joinPartyBtn.Position = UDim2.fromOffset(190, 0)
-			self._joinPartyBtn.Size = UDim2.fromOffset(72, 30)
+			self._roomCodeInput.Size = UDim2.fromOffset(172, 28)
+			self._roomCodeInput.PlaceholderText = "ROOM CODE"
+			self._joinPartyBtn.Position = UDim2.fromOffset(178, 0)
+			self._joinPartyBtn.Size = UDim2.fromOffset(68, 28)
 			self._quickJoinRoomBtn.Visible = false
 		end
 	end

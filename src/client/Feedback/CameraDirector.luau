@@ -1,6 +1,6 @@
 --!strict
 -- Dynamic Athletic Camera Director
--- Drives dramatic track-side chase framing and speed-coupled FOV warp (70 -> 88 deg, scaled by VFX Quality).
+-- Drives tight low behind-shoulder chase framing and speed-coupled FOV warp (70 -> 90 deg, scaled by VFX Quality).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -18,6 +18,9 @@ export type CameraDirectorInstance = typeof(setmetatable(
 		_maxFov: number,
 		_quality: VfxQualityLevel,
 		_currentFov: number,
+		_bobClock: number,
+		_smoothedOffset: Vector3?,
+		_needsSnap: boolean,
 		_spectating: boolean,
 		_spectatorLanes: { number },
 		_spectatorCursor: number,
@@ -27,7 +30,7 @@ export type CameraDirectorInstance = typeof(setmetatable(
 ))
 
 local QUALITY_MAX_FOV_OFFSET: { [VfxQualityLevel]: number } = {
-	High = 18, -- 70 -> 88 deg
+	High = 20, -- 70 -> 90 deg
 	Medium = 14, -- 70 -> 84 deg
 	Low = 8, -- 70 -> 78 deg
 	Off = 0, -- Locked 70 deg (zero motion sickness)
@@ -42,6 +45,9 @@ function CameraDirector.new(): CameraDirectorInstance
 		_maxFov = maxFov,
 		_quality = "High" :: VfxQualityLevel,
 		_currentFov = baseFov,
+		_bobClock = 0,
+		_smoothedOffset = nil :: Vector3?,
+		_needsSnap = true,
 		_spectating = false,
 		_spectatorLanes = { 1, 2 },
 		_spectatorCursor = 1,
@@ -105,10 +111,15 @@ function CameraDirector.SetRaceCameraActive(self: CameraDirectorInstance, active
 	end
 	if active then
 		camera.CameraType = Enum.CameraType.Scriptable
+		self._needsSnap = true
+		self._smoothedOffset = nil
+		self._bobClock = 0
 	else
 		camera.CameraType = Enum.CameraType.Custom
 		camera.FieldOfView = self._baseFov
 		self._currentFov = self._baseFov
+		self._smoothedOffset = nil
+		self._needsSnap = true
 	end
 end
 
@@ -130,9 +141,11 @@ function CameraDirector.Step(
 		camera.CameraType = Enum.CameraType.Scriptable
 	end
 
-	-- Dynamic FOV expansion coupled to normalized speed u and Overdrive state
+	self._bobClock += dt
+
+	-- Dynamic FOV expansion coupled to normalized speed u and Overdrive state (70 -> 90 deg on High)
 	local allowedSpan =
-		math.min(self._maxFov - self._baseFov, QUALITY_MAX_FOV_OFFSET[self._quality] or 18)
+		math.min(self._maxFov - self._baseFov, QUALITY_MAX_FOV_OFFSET[self._quality] or 20)
 	local boostFactor = if inOverdrive then 1.0 else math.clamp(speedNorm, 0, 1) * 0.72
 	local targetFov = self._baseFov + allowedSpan * boostFactor
 	local fovAlpha = 1 - math.exp(-dt * 8)
@@ -149,17 +162,41 @@ function CameraDirector.Step(
 		camOffset = Vector3.new(10, 6.5, -15)
 		lookAhead = runnerWorldPos + Vector3.new(0, 10, 6)
 	else
-		-- Deliverable 10: Forward-diagonal Hyperloop chase framing keeping player runner,
-		-- overhead speed arches, AND parallel 3-car Maglev Express rail dramatically in view!
-		camOffset = Vector3.new(15, 9.5, -19)
+		-- TASK-045: Tight low behind-shoulder chase camera (zero Z trailing lag at 127 studs/s!)
+		-- Smooths ONLY the relative offset so camera distance stays strictly 10.3..12.6 studs (< 14 studs).
+		local speedFrac = math.clamp(speedNorm, 0, 1)
+		local desiredOffset = Vector3.new(3.2, 4.2, -11.5)
+			:Lerp(Vector3.new(2.2, 3.4, -9.5), speedFrac)
+		local offAlpha = 1 - math.exp(-dt * 10)
+		local prevOff = self._smoothedOffset or desiredOffset
+		local smoothOff = prevOff:Lerp(desiredOffset, offAlpha)
+		self._smoothedOffset = smoothOff
+		camOffset = smoothOff
+		if inOverdrive and (self._quality == "High" or self._quality == "Medium") then
+			local bobAmp = if self._quality == "High" then 0.14 else 0.08
+			camOffset += Vector3.new(
+				math.sin(self._bobClock * 16.0) * bobAmp * 0.6,
+				math.abs(math.sin(self._bobClock * 20.0)) * bobAmp,
+				0
+			)
+		end
 		lookAhead = Vector3.new(
-			runnerWorldPos.X * 0.55 - 8.5,
-			runnerWorldPos.Y + 2.2,
-			runnerWorldPos.Z + 28
+			runnerWorldPos.X * 0.65 - 2.5,
+			runnerWorldPos.Y + 2.0,
+			runnerWorldPos.Z + 44
 		)
 	end
 	local targetCf = CFrame.lookAt(runnerWorldPos + camOffset, lookAhead)
-	camera.CFrame = camera.CFrame:Lerp(targetCf, 1 - math.exp(-dt * 12))
+	if
+		self._eventId == "slice_01_turbo_sprint"
+		or self._needsSnap
+		or (camera.CFrame.Position - targetCf.Position).Magnitude > 60
+	then
+		self._needsSnap = false
+		camera.CFrame = targetCf
+	else
+		camera.CFrame = camera.CFrame:Lerp(targetCf, 1 - math.exp(-dt * 12))
+	end
 end
 
 return CameraDirector

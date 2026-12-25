@@ -12,6 +12,7 @@ local ActiveProfile = require(ReplicatedStorage.Shared.Profiles.ActiveProfile)
 local GameTypes = require(ReplicatedStorage.Shared.Types.GameTypes)
 local Remotes = require(ReplicatedStorage.Shared.Network.Remotes)
 local QueueManager = require(ReplicatedStorage.Shared.MathCore.QueueManager)
+local PodZoneMath = require(ReplicatedStorage.Shared.MathCore.PodZoneMath)
 local SanityValidator = require(script.Parent.Parent.Security.SanityValidator)
 local EnvironmentService = require(script.Parent.EnvironmentService)
 
@@ -31,7 +32,10 @@ export type LobbyQueueServiceInstance = typeof(setmetatable(
 		_envService: EnvironmentService.EnvironmentServiceInstance?,
 		_sanity: SanityValidator.SanityValidatorInstance,
 		_state: QueueManager.QueueManagerState,
-		_touchDebounce: { [number]: number },
+		_podZones: { PodZoneMath.PodZoneSpec },
+		_playerPodMode: { [number]: GameTypes.GameModeId },
+		_joinedViaPod: { [number]: boolean },
+		_podPollAccumSec: number,
 		_countdownModeId: GameTypes.GameModeId?,
 		_countdownRemainingSec: number,
 		_instantStartRequested: boolean,
@@ -55,7 +59,10 @@ function LobbyQueueService.new(): LobbyQueueServiceInstance
 		_envService = nil :: EnvironmentService.EnvironmentServiceInstance?,
 		_sanity = sanity,
 		_state = QueueManager.New(ActiveProfile.session.maxPlayersPerMatch),
-		_touchDebounce = {} :: { [number]: number },
+		_podZones = {} :: { PodZoneMath.PodZoneSpec },
+		_playerPodMode = {} :: { [number]: GameTypes.GameModeId },
+		_joinedViaPod = {} :: { [number]: boolean },
+		_podPollAccumSec = 0,
 		_countdownModeId = nil :: GameTypes.GameModeId?,
 		_countdownRemainingSec = 0,
 		_instantStartRequested = false,
@@ -155,6 +162,7 @@ function LobbyQueueService.EnqueuePlayerForRetry(
 	if type(eventId) == "string" and #eventId > 0 then
 		self._playerSelectedEvent[player.UserId] = eventId
 	end
+	self._joinedViaPod[player.UserId] = false
 	self:_joinPlayerToMode(player, modeId)
 end
 
@@ -248,6 +256,11 @@ function LobbyQueueService._broadcastQueueSync(self: LobbyQueueServiceInstance)
 		playerRoomStr[tostring(uid)] = code
 	end
 
+	local boardedPodStr: { [string]: string } = {}
+	for uid, podMode in pairs(self._playerPodMode) do
+		boardedPodStr[tostring(uid)] = podMode
+	end
+
 	remotes.QueueSync:FireAllClients({
 		counts = counts,
 		countdownModeId = self._countdownModeId,
@@ -255,12 +268,36 @@ function LobbyQueueService._broadcastQueueSync(self: LobbyQueueServiceInstance)
 			then math.max(0, self._countdownRemainingSec)
 			else nil,
 		queuedByUser = queuedByUserStr,
+		boardedPodByUser = boardedPodStr,
 		canStartNowByUser = canStartNowByUser,
 		rooms = roomsPayload,
 		playerRoom = playerRoomStr,
 		partyCoinBonusPct = ActiveProfile.session.partyCoinBonusPct,
 		maxPlayers = ActiveProfile.session.maxPlayersPerMatch,
 	})
+end
+
+function LobbyQueueService._leavePlayerFromQueue(
+	self: LobbyQueueServiceInstance,
+	player: Player,
+	optOutAutoQueue: boolean
+)
+	if optOutAutoQueue then
+		self._optedOutAutoQueue[player.UserId] = true
+	end
+	self._joinedViaPod[player.UserId] = nil
+	QueueManager.LeaveQueue(self._state, player.UserId)
+	local nextMode: GameTypes.GameModeId? = self:_pickNextCountdownMode()
+	if nextMode ~= self._countdownModeId then
+		self._instantStartRequested = false
+	end
+	self._countdownModeId = nextMode
+	if not self._countdownModeId then
+		self._countdownRemainingSec = 0
+		self._instantStartRequested = false
+	end
+	print(string.format("[LobbyQueueService] %s left queue (browsing Lobby)", player.Name))
+	self:_broadcastQueueSync()
 end
 
 function LobbyQueueService._joinPlayerToMode(
@@ -332,6 +369,10 @@ function LobbyQueueService.ConsumeReadyHeat(self: LobbyQueueServiceInstance): Re
 			modeId,
 			ActiveProfile.session.maxPlayersPerMatch
 		)
+		for _, uid in ipairs(batch) do
+			self._playerPodMode[uid] = nil
+			self._joinedViaPod[uid] = nil
+		end
 		self._instantStartRequested = false
 		self._countdownModeId = self:_pickNextCountdownMode()
 		if self._countdownModeId then
@@ -380,39 +421,27 @@ function LobbyQueueService.GetPartyCoinMultiplier(
 	return 1.0
 end
 
-function LobbyQueueService.Start(self: LobbyQueueServiceInstance)
-	-- 1. Wire Physical Walk-In Queue Gates in HeliosLobbyHub
-	if self._envService then
-		local gateParts = self._envService:GetGateTouchParts()
-		local function bindGate(targetMode: GameTypes.GameModeId)
-			local touchPart = gateParts[targetMode]
-			if not touchPart then
-				return
-			end
-			self._janitor:Add(touchPart.Touched:Connect(function(hit: BasePart)
-				local char = hit.Parent
-				if not char then
-					return
-				end
-				local player = Players:GetPlayerFromCharacter(char)
-				if not player then
-					return
-				end
-				local now = os.clock()
-				if (self._touchDebounce[player.UserId] or 0) > now then
-					return
-				end
-				self._touchDebounce[player.UserId] = now + 1.0
-				if self._state.playerQueuedMode[player.UserId] == targetMode then
-					return
-				end
-				self:_joinPlayerToMode(player, targetMode)
-			end))
-		end
-		bindGate("CASUAL_HEAT")
-		bindGate("KNOCKOUT_TOURNAMENT")
-		bindGate("RANKED_TIMETRIAL")
+function LobbyQueueService._refreshPodZones(self: LobbyQueueServiceInstance)
+	table.clear(self._podZones)
+	if not self._envService then
+		return
 	end
+	for _, z in ipairs(self._envService:GetPodZones()) do
+		table.insert(self._podZones, {
+			modeId = z.modeId,
+			centerX = z.center.X,
+			centerY = z.center.Y,
+			centerZ = z.center.Z,
+			halfSizeX = z.halfSize.X,
+			halfSizeY = z.halfSize.Y,
+			halfSizeZ = z.halfSize.Z,
+		})
+	end
+end
+
+function LobbyQueueService.Start(self: LobbyQueueServiceInstance)
+	-- 1. Cache spatial AABB zones for DOORS-style Walk-In / Walk-Out Hyperloop Launch Pods
+	self:_refreshPodZones()
 
 	-- 2. Wire Rem_QueueAction & Rem_PartyAction
 	local remotes = self._remotes
@@ -440,27 +469,21 @@ function LobbyQueueService.Start(self: LobbyQueueServiceInstance)
 						if type(payload.eventId) == "string" and #payload.eventId > 0 then
 							self._playerSelectedEvent[player.UserId] = payload.eventId
 						end
+						self._joinedViaPod[player.UserId] = (
+							self._playerPodMode[player.UserId] == targetMode
+						)
 						self:_joinPlayerToMode(player, targetMode)
 					end
 				elseif payload.action == "leave" then
-					self._optedOutAutoQueue[player.UserId] = true
-					QueueManager.LeaveQueue(self._state, player.UserId)
-					local nextMode: GameTypes.GameModeId? = self:_pickNextCountdownMode()
-					if nextMode ~= self._countdownModeId then
-						self._instantStartRequested = false
+					if self._playerPodMode[player.UserId] ~= nil then
+						self._playerPodMode[player.UserId] = nil
+						local char = player.Character
+						local hrp = if char then char:FindFirstChild("HumanoidRootPart") else nil
+						if hrp and hrp:IsA("BasePart") then
+							hrp.CFrame = CFrame.new(hrp.Position.X, 4.0, -184.0)
+						end
 					end
-					self._countdownModeId = nextMode
-					if not self._countdownModeId then
-						self._countdownRemainingSec = 0
-						self._instantStartRequested = false
-					end
-					print(
-						string.format(
-							"[LobbyQueueService] %s left queue (browsing Lobby)",
-							player.Name
-						)
-					)
-					self:_broadcastQueueSync()
+					self:_leavePlayerFromQueue(player, true)
 				elseif payload.action == "start_now" then
 					local allowed: boolean, reason: string, qMode: GameTypes.GameModeId? =
 						QueueManager.CanTriggerInstantStart(
@@ -553,7 +576,8 @@ function LobbyQueueService.Start(self: LobbyQueueServiceInstance)
 	self._janitor:Add(Players.PlayerRemoving:Connect(function(player: Player)
 		QueueManager.RemovePlayer(self._state, player.UserId)
 		self._sanity:ClearPlayer(player.UserId)
-		self._touchDebounce[player.UserId] = nil
+		self._playerPodMode[player.UserId] = nil
+		self._joinedViaPod[player.UserId] = nil
 		self._playerSelectedEvent[player.UserId] = nil
 		self._playerPreferredMode[player.UserId] = nil
 		self._optedOutAutoQueue[player.UserId] = nil
@@ -563,9 +587,52 @@ function LobbyQueueService.Start(self: LobbyQueueServiceInstance)
 		self:_broadcastQueueSync()
 	end))
 
-	-- 4. Countdown & Configurable Solo Auto-Queue Heartbeat
+	-- 4. 4Hz DOORS-Style Spatial Pod Occupancy Poll + Queue Countdown Heartbeat
 	self._janitor:Add(RunService.Heartbeat:Connect(function(dt: number)
 		local safeDt = math.min(dt, 0.1)
+
+		-- 4Hz Spatial Occupancy Check (Walk IN -> Board Pod; Walk OUT -> Leave Queue Cleanly!)
+		self._podPollAccumSec += safeDt
+		if self._podPollAccumSec >= 0.25 then
+			self._podPollAccumSec = 0
+			if #self._podZones == 0 then
+				self:_refreshPodZones()
+			end
+			if #self._podZones > 0 then
+				for _, player in ipairs(Players:GetPlayers()) do
+					local uid = player.UserId
+					if self._envService and self._envService:IsPlayerParked(uid) then
+						self._playerPodMode[uid] = nil
+						continue
+					end
+					local char = player.Character
+					local hrp = if char then char:FindFirstChild("HumanoidRootPart") else nil
+					local curPod: GameTypes.GameModeId? = nil
+					if hrp and hrp:IsA("BasePart") then
+						local p = hrp.Position
+						curPod = PodZoneMath.FindOccupyingMode(p.X, p.Y, p.Z, self._podZones)
+					end
+					local prevPod = self._playerPodMode[uid]
+					if curPod ~= prevPod then
+						if curPod ~= nil then
+							self._playerPodMode[uid] = curPod
+							self._joinedViaPod[uid] = true
+							self:_joinPlayerToMode(player, curPod)
+						else
+							self._playerPodMode[uid] = nil
+							if prevPod ~= nil then
+								if self._joinedViaPod[uid] == true then
+									self:_leavePlayerFromQueue(player, false)
+								else
+									self:_broadcastQueueSync()
+								end
+							end
+						end
+					end
+				end
+			end
+		end
+
 		local nextMode: GameTypes.GameModeId? = self:_pickNextCountdownMode()
 		if nextMode ~= nil then
 			local activeQMode: GameTypes.GameModeId = nextMode

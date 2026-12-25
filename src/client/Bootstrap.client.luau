@@ -166,6 +166,7 @@ local function reconcileSpectatorAndLobbyState(): boolean
 			inputAdapter:SetRaceActive(false)
 			predictor:SetActive(false)
 			cameraDirector:SetRaceCameraActive(true)
+			hud:SetRaceHudVisible(true)
 			hud:SetPhaseBanner(
 				if currentPhase == "COUNTDOWN"
 					then "SPECTATING KNOCKOUT..."
@@ -188,10 +189,11 @@ local function reconcileSpectatorAndLobbyState(): boolean
 			predictor:SetActive(false)
 			cameraDirector:SetRaceCameraActive(false)
 			vfxManager:ResetHeat()
+			hud:SetRaceHudVisible(false)
 			hud:SetPhaseBanner(
 				if currentPhase == "LOBBY"
-					then "HELIOS LOBBY — STEP INTO A GATE!"
-					else "HEAT IN PROGRESS — BROWSE OR QUEUE!",
+					then "HELIOS LOBBY — BOARD A NORTH LAUNCH POD!"
+					else "HEAT IN PROGRESS — BROWSE OR BOARD A POD!",
 				false
 			)
 		end
@@ -335,6 +337,12 @@ end)
 remotes.QueueSync.OnClientEvent:Connect(function(qPayload: any)
 	if localPlayer then
 		queuePartyUI:UpdateQueueState(localPlayer.UserId, qPayload)
+		local uidStr = tostring(localPlayer.UserId)
+		local myQueuedMode: string? = if type(qPayload) == "table"
+				and type(qPayload.queuedByUser) == "table"
+			then qPayload.queuedByUser[uidStr]
+			else nil
+		retentionUI:SetQueueBoardedState(myQueuedMode ~= nil, myQueuedMode)
 	end
 	if type(qPayload) == "table" and type(qPayload.counts) == "table" then
 		local totalQueued = 0
@@ -422,10 +430,11 @@ remotes.StateSync.OnClientEvent:Connect(function(state: any)
 		cameraDirector:SetRaceCameraActive(false)
 		vfxManager:ResetHeat()
 		runnerAnimator:Reset()
+		hud:SetRaceHudVisible(false)
 		hud:SetPhaseBanner(
 			if currentPhase == "LOBBY"
-				then "HELIOS LOBBY — STEP INTO A GATE!"
-				else "HEAT IN PROGRESS — BROWSE OR QUEUE!",
+				then "HELIOS LOBBY — BOARD A NORTH LAUNCH POD!"
+				else "HEAT IN PROGRESS — BROWSE OR BOARD A POD!",
 			false
 		)
 		return
@@ -450,6 +459,7 @@ remotes.StateSync.OnClientEvent:Connect(function(state: any)
 		inputAdapter:SetRaceActive(false)
 		inputAdapter:SetTouchControlsSuppressed(not isSpectating)
 		cameraDirector:SetRaceCameraActive(true)
+		hud:SetRaceHudVisible(true)
 		hud:SetPhaseBanner(
 			if isSpectating then "SPECTATING KNOCKOUT..." else "READY... SET...",
 			not isSpectating
@@ -474,6 +484,7 @@ remotes.StateSync.OnClientEvent:Connect(function(state: any)
 		if currentPhase == "GO_LAUNCH" then
 			audioHaptics:PlayGoHorn()
 		end
+		hud:SetRaceHudVisible(true)
 		hud:SetPhaseBanner(
 			if isSpectating then "SPECTATOR CAM" else "GO!! MASH L <-> R!",
 			not isSpectating
@@ -489,6 +500,7 @@ remotes.StateSync.OnClientEvent:Connect(function(state: any)
 			vfxManager:TriggerFinishExplosion(localLaneIndex)
 			audioHaptics:PlayFinishChime()
 		end
+		hud:SetRaceHudVisible(true)
 		hud:SetPhaseBanner("FINISH!", false)
 	elseif currentPhase == "JUDGING" then
 		setRaceCoreGuiHidden(false)
@@ -500,6 +512,7 @@ remotes.StateSync.OnClientEvent:Connect(function(state: any)
 		retentionUI:UpdateSpectatorState(false, 1, nil, nil)
 		inputAdapter:SetRaceActive(false)
 		vfxManager:ResetHeat()
+		hud:SetRaceHudVisible(false)
 		hud:SetPhaseBanner("VERDICT", false)
 	elseif currentPhase == "RESET" then
 		setRaceCoreGuiHidden(false)
@@ -513,6 +526,7 @@ remotes.StateSync.OnClientEvent:Connect(function(state: any)
 		cameraDirector:SetRaceCameraActive(false)
 		vfxManager:ResetHeat()
 		runnerAnimator:Reset()
+		hud:SetRaceHudVisible(false)
 		hud:SetPhaseBanner("RETURNING TO HELIOS LOBBY...", false)
 	end
 end)

@@ -219,12 +219,13 @@ function TurboSprintServer._spawnGreyboxArena(self: TurboSprintServerInstance)
 	self._janitor:Add(arena, "Destroy")
 	self._arenaFolder = arena
 
-	-- 7 stud-snapped 64x2x64 track modules covering -32 .. +416 studs along +Z
+	-- Dynamic stud-snapped 64x2x64 track modules covering full trackLengthStuds (900+ studs!)
 	local segSpec = AssetRegistry.GetModelSpec("arena_sprint_track_segment")
 	local segLen = segSpec.sizeStuds.z
-	local totalDeckLen = segLen * 7
-	local totalDeckCenterZ = segLen * 3
-	for i = 0, 6 do
+	local segCount = math.ceil((self._trackLengthStuds + 128) / segLen)
+	local totalDeckLen = segLen * segCount
+	local totalDeckCenterZ = (segCount - 1) * segLen * 0.5
+	for i = 0, segCount - 1 do
 		local zCenter = i * segLen
 		local seg = makeGreyboxPart(
 			string.format("TrackSegment_%02d", i + 1),
@@ -258,20 +259,47 @@ function TurboSprintServer._spawnGreyboxArena(self: TurboSprintServerInstance)
 		Color3.fromRGB(255, 255, 255),
 		Enum.Material.Neon,
 		arena,
-		0
+		0.1
 	)
 
-	-- 25m / 50m / 75m transverse distance bars + illuminated side distance pylons
-	for _, distM in ipairs({ 25, 50, 75 }) do
+	local overdriveZ = self._trackLengthStuds * self._baseSprintCfg.overdriveTriggerNorm
+
+	-- High-Frequency Ground Speed Chevrons every 20 studs along both outer curbs (4-6 per sec optical flow!)
+	local chevronIdx = 1
+	local chevronZ = 10.0
+	while chevronZ <= self._trackLengthStuds - 10.0 do
+		local isOd = (chevronZ >= overdriveZ)
+		local chevColor = if isOd then Color3.fromRGB(255, 208, 0) else Color3.fromRGB(0, 212, 255)
+		for _, side in ipairs({ -1, 1 }) do
+			local tag = if side < 0 then "L" else "R"
+			makePart(
+				string.format("SpeedChevron_%02d_%s", chevronIdx, tag),
+				Vector3.new(2.6, 0.08, 1.1),
+				CFrame.new(side * 26.2, 0.08, chevronZ) * CFrame.Angles(0, side * math.rad(28), 0),
+				chevColor,
+				Enum.Material.Neon,
+				arena,
+				0.28
+			)
+		end
+		chevronIdx += 1
+		chevronZ += 20.0
+	end
+
+	-- Distance Markers every 10m (10m .. 90m) with crisp transverse bars & illuminated side pylons
+	for distM = 10, 90, 10 do
 		local zDist = self._trackLengthStuds * (distM / 100)
+		local isMajor = (distM % 20 == 0 or distM == 50)
 		makePart(
 			string.format("DistanceBar_%dm", distM),
-			Vector3.new(54, 0.12, 0.75),
+			Vector3.new(54, 0.1, if isMajor then 0.85 else 0.45),
 			CFrame.new(0, 0.07, zDist),
-			Color3.fromRGB(220, 238, 255),
+			if zDist >= overdriveZ
+				then Color3.fromRGB(255, 224, 102)
+				else Color3.fromRGB(220, 238, 255),
 			Enum.Material.Neon,
 			arena,
-			0.15
+			0.22
 		)
 		local pylon = makePart(
 			string.format("DistancePylon_%dm", distM),
@@ -285,7 +313,7 @@ function TurboSprintServer._spawnGreyboxArena(self: TurboSprintServerInstance)
 		local bill = Instance.new("BillboardGui")
 		bill.Size = UDim2.fromScale(5.5, 2.2)
 		bill.StudsOffset = Vector3.new(0, 4.8, 0)
-		bill.MaxDistance = 180
+		bill.MaxDistance = 220
 		bill.AlwaysOnTop = false
 		bill.Parent = pylon
 		local lbl = Instance.new("TextLabel")
@@ -294,7 +322,9 @@ function TurboSprintServer._spawnGreyboxArena(self: TurboSprintServerInstance)
 		lbl.BackgroundTransparency = 0.15
 		lbl.Font = Enum.Font.GothamBlack
 		lbl.TextScaled = true
-		lbl.TextColor3 = Color3.fromRGB(0, 212, 255)
+		lbl.TextColor3 = if zDist >= overdriveZ
+			then Color3.fromRGB(255, 208, 0)
+			else Color3.fromRGB(0, 212, 255)
 		lbl.Text = string.format("%dm", distM)
 		lbl.Parent = bill
 	end
@@ -318,17 +348,15 @@ function TurboSprintServer._spawnGreyboxArena(self: TurboSprintServerInstance)
 			Color3.fromRGB(0, 175, 255),
 			Enum.Material.Neon,
 			arena,
-			0
+			0.25
 		)
 	end
 
-	-- Sleek Curved/Trussed Hollow Hyperloop Speed Arches every 45 studs (strong peripheral optical flow!)
+	-- High-Density Hollow Hyperloop Speed Arches every 36 studs (~24 arches over 900 studs!)
 	local archIdx = 1
-	local archZ = 30
-	while archZ <= 345 do
-		local isOverdriveZone = (
-			archZ >= self._trackLengthStuds * self._baseSprintCfg.overdriveTriggerNorm
-		)
+	local archZ = 24.0
+	while archZ <= self._trackLengthStuds - 20.0 do
+		local isOverdriveZone = (archZ >= overdriveZ)
 		local accentColor = if isOverdriveZone
 			then Color3.fromRGB(255, 208, 0)
 			else Color3.fromRGB(0, 170, 255)
@@ -371,7 +399,7 @@ function TurboSprintServer._spawnGreyboxArena(self: TurboSprintServerInstance)
 			arena,
 			0
 		)
-		-- Overhead truss span + glowing cobalt/gold optical-flow rib
+		-- Overhead truss span + eye-comfortable glowing cobalt/gold optical-flow rib
 		makePart(
 			string.format("HyperloopArch_%02d_Top", archIdx),
 			Vector3.new(43.0, 1.8, 2.2),
@@ -388,11 +416,11 @@ function TurboSprintServer._spawnGreyboxArena(self: TurboSprintServerInstance)
 			accentColor,
 			Enum.Material.Neon,
 			arena,
-			0
+			0.22
 		)
 
 		archIdx += 1
-		archZ += 45
+		archZ += 36.0
 	end
 
 	-- Parallel Maglev Express rail deck + glowing cobalt magnetic guide rail strip
@@ -412,7 +440,7 @@ function TurboSprintServer._spawnGreyboxArena(self: TurboSprintServerInstance)
 		Color3.fromRGB(0, 212, 255),
 		Enum.Material.Neon,
 		arena,
-		0
+		0.25
 	)
 
 	-- 8 starting blocks resolved via AssetTemplateResolver (hot-swappable)
@@ -425,7 +453,6 @@ function TurboSprintServer._spawnGreyboxArena(self: TurboSprintServerInstance)
 	end
 
 	-- 70% Overdrive gate marker line
-	local overdriveZ = self._trackLengthStuds * self._baseSprintCfg.overdriveTriggerNorm
 	makePart(
 		"OverdriveLineMarker",
 		Vector3.new(54, 0.2, 1.4),
@@ -436,7 +463,7 @@ function TurboSprintServer._spawnGreyboxArena(self: TurboSprintServerInstance)
 		0.25
 	)
 
-	-- HOLLOW Finish Gate Arch at exact 100m (357.14 studs) via AssetTemplateResolver
+	-- HOLLOW Finish Gate Arch at exact 100m (trackLengthStuds) via AssetTemplateResolver
 	local finishZ = self._trackLengthStuds
 	local finishArch = AssetTemplateResolver.SpawnModel("prop_finish_gate_arch")
 	finishArch.Name = "FinishGateArch"
@@ -454,14 +481,16 @@ function TurboSprintServer._spawnGreyboxArena(self: TurboSprintServerInstance)
 		0.45
 	)
 
-	-- Side Stadium Bleachers flanking the East grandstand via AssetTemplateResolver
-	for bIdx = 0, 4 do
+	-- Dynamically spaced East-side Stadium Bleachers spanning full trackLengthStuds
+	local bleacherSpacing = 72.0
+	local bleacherCount = math.max(5, math.floor(self._trackLengthStuds / bleacherSpacing))
+	for bIdx = 0, bleacherCount - 1 do
 		local bleacher = AssetTemplateResolver.SpawnModel("prop_stadium_bleacher_kit")
 		bleacher.Name = string.format("StadiumBleacher_R%d", bIdx + 1)
 		bleacher.Parent = arena
 		EntityVisualAdapter.SetWorldPose(
 			bleacher,
-			Vector3.new(52.0, 0, 32.0 + bIdx * 68.0),
+			Vector3.new(52.0, 0, 36.0 + bIdx * bleacherSpacing),
 			math.rad(90)
 		)
 	end

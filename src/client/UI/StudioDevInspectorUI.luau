@@ -1,6 +1,7 @@
 --!strict
 -- Studio-Only Dev Inspector Toolbar (`RunService:IsStudio()` guarded)
--- DisplayOrder = 35, compact top-right toolbar wrapped with ResponsiveUIScaler.
+-- DisplayOrder = 35, compact single-row Top-Center toolbar (34px tall) with `[DEV ▾]` collapse/expand
+-- toggle so it NEVER overlaps Roblox's PlayerList (top-right) or Chat (top-left).
 -- Completely inert and mounts ZERO UI in live published player servers.
 
 local Players = game:GetService("Players")
@@ -24,6 +25,9 @@ local COLOR_GREEN = Color3.fromRGB(0, 230, 118)
 local COLOR_CRIMSON = Color3.fromRGB(255, 46, 76)
 local COLOR_WHITE = Color3.fromRGB(255, 255, 255)
 
+local EXPANDED_WIDTH = 472
+local COLLAPSED_WIDTH = 96
+
 local StudioDevInspectorUI = {}
 StudioDevInspectorUI.__index = StudioDevInspectorUI
 
@@ -31,11 +35,15 @@ export type StudioDevInspectorUIInstance = typeof(setmetatable(
 	{} :: {
 		_janitor: any,
 		_gui: ScreenGui?,
+		_bar: Frame?,
+		_collapseBtn: TextButton?,
+		_contentGroup: Frame?,
 		_telemetryLabel: TextLabel?,
 		_autoQueueBtn: TextButton?,
 		_phase: string,
 		_queueCount: number,
 		_autoQueuePaused: boolean,
+		_collapsed: boolean,
 	},
 	StudioDevInspectorUI
 ))
@@ -44,26 +52,39 @@ function StudioDevInspectorUI.new(): StudioDevInspectorUIInstance
 	return setmetatable({
 		_janitor = Janitor.new(),
 		_gui = nil :: ScreenGui?,
+		_bar = nil :: Frame?,
+		_collapseBtn = nil :: TextButton?,
+		_contentGroup = nil :: Frame?,
 		_telemetryLabel = nil :: TextLabel?,
 		_autoQueueBtn = nil :: TextButton?,
 		_phase = "LOBBY",
 		_queueCount = 0,
-		_autoQueuePaused = false,
+		_autoQueuePaused = (ActiveProfile.session.autoQueueSoloAfterSec <= 0),
+		_collapsed = false,
 	}, StudioDevInspectorUI)
 end
 
 function StudioDevInspectorUI._render(self: StudioDevInspectorUIInstance)
+	if self._bar then
+		self._bar.Size =
+			UDim2.fromOffset(if self._collapsed then COLLAPSED_WIDTH else EXPANDED_WIDTH, 34)
+	end
+	if self._contentGroup then
+		self._contentGroup.Visible = not self._collapsed
+	end
+	if self._collapseBtn then
+		self._collapseBtn.Text = if self._collapsed then "DEV ▸" else "DEV ▾"
+	end
 	if self._telemetryLabel then
-		self._telemetryLabel.Text = string.format(
-			"PHASE: %s | MODE: %s | Q: %d",
-			self._phase,
-			string.upper(ActiveProfile.assetMode),
-			self._queueCount
-		)
+		self._telemetryLabel.Text = string.format("%s | Q:%d", self._phase, self._queueCount)
 	end
 	local btn = self._autoQueueBtn
 	if btn then
-		if self._autoQueuePaused then
+		if ActiveProfile.session.autoQueueSoloAfterSec <= 0 then
+			btn.Text = "AUTO-Q: OFF"
+			btn.BackgroundColor3 = Color3.fromRGB(70, 82, 102)
+			btn.TextColor3 = COLOR_WHITE
+		elseif self._autoQueuePaused then
 			btn.Text = "AUTO-Q: PAUSED"
 			btn.BackgroundColor3 = COLOR_CRIMSON
 			btn.TextColor3 = COLOR_WHITE
@@ -101,14 +122,16 @@ function StudioDevInspectorUI.Init(
 	self._janitor:Add(gui, "Destroy")
 	self._gui = gui
 
+	-- Compact single-row Top-Center bar (zero overlap with PlayerList or Chat!)
 	local bar = Instance.new("Frame")
 	bar.Name = "DevInspectorBar"
-	bar.AnchorPoint = Vector2.new(1, 0)
-	bar.Position = UDim2.new(1, -12, 0, 6)
-	bar.Size = UDim2.fromOffset(336, 62)
+	bar.AnchorPoint = Vector2.new(0.5, 0)
+	bar.Position = UDim2.new(0.5, 0, 0, 6)
+	bar.Size = UDim2.fromOffset(EXPANDED_WIDTH, 34)
 	bar.BackgroundColor3 = COLOR_DARK
 	bar.BackgroundTransparency = 0.14
 	bar.Parent = gui
+	self._bar = bar
 
 	local corner = Instance.new("UICorner")
 	corner.CornerRadius = UDim.new(0, 10)
@@ -116,35 +139,52 @@ function StudioDevInspectorUI.Init(
 
 	local stroke = Instance.new("UIStroke")
 	stroke.Color = COLOR_CYAN
-	stroke.Thickness = 1.8
+	stroke.Thickness = 1.6
 	stroke.Parent = bar
 
-	local telemetry = Instance.new("TextLabel")
-	telemetry.Name = "TelemetryPill"
-	telemetry.Position = UDim2.fromOffset(8, 4)
-	telemetry.Size = UDim2.new(1, -16, 0, 20)
-	telemetry.BackgroundTransparency = 1
-	telemetry.Font = Enum.Font.RobotoMono
-	telemetry.TextSize = 11
-	telemetry.TextXAlignment = Enum.TextXAlignment.Left
-	telemetry.TextColor3 = COLOR_GOLD
-	telemetry.Text = "PHASE: LOBBY | MODE: GREYBOX | Q: 0"
-	telemetry.Parent = bar
-	self._telemetryLabel = telemetry
+	local collapseBtn = Instance.new("TextButton")
+	collapseBtn.Name = "BtnCollapseDev"
+	collapseBtn.Position = UDim2.fromOffset(6, 5)
+	collapseBtn.Size = UDim2.fromOffset(82, 24)
+	collapseBtn.BackgroundColor3 = Color3.fromRGB(32, 44, 66)
+	collapseBtn.Font = Enum.Font.GothamBlack
+	collapseBtn.TextSize = 10
+	collapseBtn.TextColor3 = COLOR_CYAN
+	collapseBtn.Text = "DEV ▾"
+	collapseBtn.Selectable = true
+	collapseBtn.Parent = bar
+	local cCorner = Instance.new("UICorner")
+	cCorner.CornerRadius = UDim.new(0, 6)
+	cCorner.Parent = collapseBtn
+	self._collapseBtn = collapseBtn
 
-	local btnRow = Instance.new("Frame")
-	btnRow.Name = "ButtonRow"
-	btnRow.BackgroundTransparency = 1
-	btnRow.Position = UDim2.fromOffset(8, 28)
-	btnRow.Size = UDim2.new(1, -16, 0, 28)
-	btnRow.Parent = bar
+	local contentGroup = Instance.new("Frame")
+	contentGroup.Name = "ButtonRow"
+	contentGroup.BackgroundTransparency = 1
+	contentGroup.Position = UDim2.fromOffset(94, 4)
+	contentGroup.Size = UDim2.new(1, -100, 0, 26)
+	contentGroup.Parent = bar
+	self._contentGroup = contentGroup
 
 	local rowLayout = Instance.new("UIListLayout")
 	rowLayout.FillDirection = Enum.FillDirection.Horizontal
 	rowLayout.HorizontalAlignment = Enum.HorizontalAlignment.Left
 	rowLayout.VerticalAlignment = Enum.VerticalAlignment.Center
 	rowLayout.Padding = UDim.new(0, 5)
-	rowLayout.Parent = btnRow
+	rowLayout.Parent = contentGroup
+
+	local telemetry = Instance.new("TextLabel")
+	telemetry.Name = "TelemetryPill"
+	telemetry.Size = UDim2.fromOffset(102, 24)
+	telemetry.BackgroundTransparency = 1
+	telemetry.Font = Enum.Font.RobotoMono
+	telemetry.TextSize = 10
+	telemetry.TextTruncate = Enum.TextTruncate.AtEnd
+	telemetry.TextXAlignment = Enum.TextXAlignment.Left
+	telemetry.TextColor3 = COLOR_GOLD
+	telemetry.Text = "LOBBY | Q:0"
+	telemetry.Parent = contentGroup
+	self._telemetryLabel = telemetry
 
 	local function makeBtn(
 		name: string,
@@ -155,26 +195,30 @@ function StudioDevInspectorUI.Init(
 	): TextButton
 		local b = Instance.new("TextButton")
 		b.Name = name
-		b.Size = UDim2.fromOffset(width, 26)
+		b.Size = UDim2.fromOffset(width, 24)
 		b.BackgroundColor3 = bgColor
 		b.Font = Enum.Font.GothamBlack
 		b.TextSize = 10
 		b.TextColor3 = txtColor
 		b.Text = text
 		b.Selectable = true
-		b.Parent = btnRow
+		b.Parent = contentGroup
 		local bc = Instance.new("UICorner")
 		bc.CornerRadius = UDim.new(0, 6)
 		bc.Parent = b
 		return b
 	end
 
-	local btnLobby = makeBtn("BtnLobby", "LOBBY", 58, COLOR_COBALT, COLOR_WHITE)
-	local btnDpHall = makeBtn("BtnDpHall", "DP HALL", 68, COLOR_CYAN, COLOR_DARK)
-	local btnArena = makeBtn("BtnArena", "ARENA", 58, COLOR_GOLD, COLOR_DARK)
-	local btnAutoQ = makeBtn("BtnAutoQueue", "AUTO-Q: ON", 120, COLOR_GREEN, COLOR_DARK)
+	local btnLobby = makeBtn("BtnLobby", "LOBBY", 52, COLOR_COBALT, COLOR_WHITE)
+	local btnDpHall = makeBtn("BtnDpHall", "DP HALL", 60, COLOR_CYAN, COLOR_DARK)
+	local btnArena = makeBtn("BtnArena", "ARENA", 52, COLOR_GOLD, COLOR_DARK)
+	local btnAutoQ = makeBtn("BtnAutoQueue", "AUTO-Q: OFF", 92, COLOR_GREEN, COLOR_DARK)
 	self._autoQueueBtn = btnAutoQ
 
+	self._janitor:Add(collapseBtn.Activated:Connect(function()
+		self._collapsed = not self._collapsed
+		self:_render()
+	end))
 	self._janitor:Add(btnLobby.Activated:Connect(function()
 		callbacks.onTeleport("LOBBY")
 	end))
