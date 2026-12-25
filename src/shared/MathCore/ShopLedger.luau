@@ -199,6 +199,65 @@ function ShopLedger.TryEquipItem(
 	}
 end
 
+function ShopLedger.TrySetAvatarDisplayMode(
+	profile: ProfileMigration.ProfileData,
+	mode: string
+): TransactionResult
+	if mode ~= "NATIVE_AVATAR" and mode ~= "CHARACTER_SKIN" then
+		return {
+			success = false,
+			reason = "INVALID_AVATAR_MODE",
+			costDeducted = 0,
+			newCoinBalance = profile.coins,
+		}
+	end
+	profile.avatarDisplayMode = mode :: ProfileMigration.AvatarDisplayMode
+	return {
+		success = true,
+		reason = "OK",
+		costDeducted = 0,
+		newCoinBalance = profile.coins,
+	}
+end
+
+function ShopLedger.TrySetEquippedCompanion(
+	profile: ProfileMigration.ProfileData,
+	archetypeId: string?
+): TransactionResult
+	if archetypeId == nil or archetypeId == "" then
+		profile.equippedCompanionId = nil
+		return {
+			success = true,
+			reason = "OK",
+			costDeducted = 0,
+			newCoinBalance = profile.coins,
+		}
+	end
+	if type(archetypeId) ~= "string" or findArchetype(archetypeId) == nil then
+		return {
+			success = false,
+			reason = "UNWHITELISTED_ITEM_ID",
+			costDeducted = 0,
+			newCoinBalance = profile.coins,
+		}
+	end
+	if not profile.unlockedArchetypes[archetypeId] then
+		return {
+			success = false,
+			reason = "ITEM_NOT_OWNED",
+			costDeducted = 0,
+			newCoinBalance = profile.coins,
+		}
+	end
+	profile.equippedCompanionId = archetypeId
+	return {
+		success = true,
+		reason = "OK",
+		costDeducted = 0,
+		newCoinBalance = profile.coins,
+	}
+end
+
 function ShopLedger.FindDevProductByCatalogOrAssetId(
 	productIdOrKey: number | string
 ): ActiveProfile.DevProductCatalogItem?

@@ -22,6 +22,7 @@ local CameraDirector = require(script.Parent.Feedback.CameraDirector)
 local VfxManager = require(script.Parent.Feedback.VfxManager)
 local AudioHapticsManager = require(script.Parent.Feedback.AudioHapticsManager)
 local RunnerAnimator = require(script.Parent.Feedback.RunnerAnimator)
+local MiniCompanionController = require(script.Parent.Feedback.MiniCompanionController)
 local HudController = require(script.Parent.UI.HudController)
 local PodiumAndVerdictUI = require(script.Parent.UI.PodiumAndVerdictUI)
 local ShopAndLoadoutUI = require(script.Parent.UI.ShopAndLoadoutUI)
@@ -40,6 +41,7 @@ local cameraDirector = CameraDirector.new()
 local vfxManager = VfxManager.new()
 local audioHaptics = AudioHapticsManager.new()
 local runnerAnimator = RunnerAnimator.new()
+local miniCompanion = MiniCompanionController.new()
 local hud = HudController.new()
 local verdictUI = PodiumAndVerdictUI.new()
 local shopUI = ShopAndLoadoutUI.new()
@@ -555,6 +557,11 @@ remotes.ProfileSync.OnClientEvent:Connect(function(profilePayload: any)
 		audioHaptics:SetMuted(audioMuted)
 		hud:SetAudioMuted(audioMuted)
 	end
+	miniCompanion:SetEquippedCompanion(
+		if type(profilePayload.equippedCompanionId) == "string"
+			then profilePayload.equippedCompanionId
+			else nil
+	)
 end)
 
 remotes.PolicySync.OnClientEvent:Connect(function(policyPayload: any)
@@ -613,6 +620,7 @@ RunService.RenderStepped:Connect(function(dt: number)
 	local isParticipating = localInHeat or isSpectating
 
 	if not isParticipating then
+		miniCompanion:Step(safeDt, currentPhase, activeModeId, false, false, localLaneIndex, 0)
 		return
 	end
 
@@ -664,6 +672,16 @@ RunService.RenderStepped:Connect(function(dt: number)
 			return laneSpd
 		end)
 	end
+
+	miniCompanion:Step(
+		safeDt,
+		currentPhase,
+		activeModeId,
+		isParticipating,
+		isSpectating,
+		localLaneIndex,
+		speedNorm
+	)
 
 	if isActive then
 		local elapsed = math.max(0, os.clock() - phaseStartClock)

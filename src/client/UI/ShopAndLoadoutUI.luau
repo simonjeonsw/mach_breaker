@@ -23,6 +23,8 @@ export type ProfileSyncState = {
 	equippedAura: string,
 	equippedFinishVfx: string,
 	ownedGamePasses: { [string]: boolean },
+	avatarDisplayMode: "NATIVE_AVATAR" | "CHARACTER_SKIN",
+	equippedCompanionId: string?,
 }
 
 export type PurchaseCallback = (action: string, category: string, itemId: string) -> ()
@@ -101,6 +103,8 @@ function ShopAndLoadoutUI.new(): ShopAndLoadoutUIInstance
 			equippedAura = "aura_cobalt_pulse",
 			equippedFinishVfx = "finish_classic_spark",
 			ownedGamePasses = {},
+			avatarDisplayMode = "NATIVE_AVATAR" :: "NATIVE_AVATAR" | "CHARACTER_SKIN",
+			equippedCompanionId = nil :: string?,
 		},
 		_policyFlags = PolicyRules.ConservativeFallback(),
 		_onPurchaseAction = nil :: PurchaseCallback?,
@@ -178,6 +182,56 @@ function ShopAndLoadoutUI._renderItems(self: ShopAndLoadoutUIInstance)
 
 	local order = 1
 	if self._activeTab == "archetypes" then
+		-- Compact Avatar Display Mode toggle strip (NATIVE_AVATAR <-> CHARACTER_SKIN)
+		local modeBar = Instance.new("Frame")
+		modeBar.Name = "AvatarModeBar"
+		modeBar.Size = UDim2.new(1, -12, 0, 36)
+		modeBar.BackgroundColor3 = COLOR_CARD
+		modeBar.LayoutOrder = 0
+		modeBar.Parent = scroll
+
+		local mbCorner = Instance.new("UICorner")
+		mbCorner.CornerRadius = UDim.new(0, 8)
+		mbCorner.Parent = modeBar
+
+		local modeHint = Instance.new("TextLabel")
+		modeHint.BackgroundTransparency = 1
+		modeHint.Position = UDim2.fromOffset(12, 0)
+		modeHint.Size = UDim2.new(0.46, 0, 1, 0)
+		modeHint.Font = Enum.Font.GothamBold
+		modeHint.TextSize = 11
+		modeHint.TextXAlignment = Enum.TextXAlignment.Left
+		modeHint.TextColor3 = Color3.fromRGB(210, 224, 242)
+		modeHint.Text = "RACE APPEARANCE (COSMETIC ONLY)"
+		modeHint.Parent = modeBar
+
+		local isNative = (self._profile.avatarDisplayMode ~= "CHARACTER_SKIN")
+		local modeToggle = Instance.new("TextButton")
+		modeToggle.Name = "AvatarModeToggleBtn"
+		modeToggle.AnchorPoint = Vector2.new(1, 0.5)
+		modeToggle.Position = UDim2.new(1, -8, 0.5, 0)
+		modeToggle.Size = UDim2.fromOffset(214, 26)
+		modeToggle.Font = Enum.Font.GothamBlack
+		modeToggle.TextSize = 11
+		modeToggle.Selectable = true
+		modeToggle.Text = if isNative then "RACE AS: MY ROBLOX AVATAR" else "RACE AS: EXOSUIT SKIN"
+		modeToggle.BackgroundColor3 = if isNative then COLOR_COBALT else COLOR_GOLD
+		modeToggle.TextColor3 = if isNative
+			then Color3.fromRGB(255, 255, 255)
+			else Color3.fromRGB(16, 22, 34)
+		modeToggle.Parent = modeBar
+
+		local mtCorner = Instance.new("UICorner")
+		mtCorner.CornerRadius = UDim.new(0, 6)
+		mtCorner.Parent = modeToggle
+
+		modeToggle.Activated:Connect(function()
+			local nextMode = if isNative then "CHARACTER_SKIN" else "NATIVE_AVATAR"
+			if self._onPurchaseAction then
+				self._onPurchaseAction("set_avatar_mode", "avatar", nextMode)
+			end
+		end)
+
 		for _, arch in ipairs(ActiveProfile.archetypes) do
 			local card = Instance.new("Frame")
 			card.Name = "Card_" .. arch.id
@@ -239,11 +293,13 @@ function ShopAndLoadoutUI._renderItems(self: ShopAndLoadoutUIInstance)
 
 			local isOwned = self._profile.unlockedArchetypes[arch.id] == true
 			local isEquipped = self._profile.equippedArchetype == arch.id
+			local isMiniEquipped = self._profile.equippedCompanionId == arch.id
 
 			local btn = Instance.new("TextButton")
-			btn.AnchorPoint = Vector2.new(1, 0.5)
-			btn.Position = UDim2.new(1, -10, 0.5, 0)
-			btn.Size = UDim2.fromOffset(118, 36)
+			btn.Name = "EquipOrUnlockBtn"
+			btn.AnchorPoint = Vector2.new(1, 0)
+			btn.Position = if isOwned then UDim2.new(1, -10, 0, 8) else UDim2.new(1, -10, 0, 23)
+			btn.Size = if isOwned then UDim2.fromOffset(118, 30) else UDim2.fromOffset(118, 36)
 			btn.Font = Enum.Font.GothamBlack
 			btn.TextSize = 12
 			btn.TextColor3 = Color3.fromRGB(255, 255, 255)
@@ -274,6 +330,39 @@ function ShopAndLoadoutUI._renderItems(self: ShopAndLoadoutUIInstance)
 				btn.Activated:Connect(function()
 					if self._onPurchaseAction then
 						self._onPurchaseAction("unlock", "archetype", arch.id)
+					end
+				end)
+			end
+
+			if isOwned then
+				local miniBtn = Instance.new("TextButton")
+				miniBtn.Name = "MiniCompanionBtn"
+				miniBtn.AnchorPoint = Vector2.new(1, 1)
+				miniBtn.Position = UDim2.new(1, -10, 1, -8)
+				miniBtn.Size = UDim2.fromOffset(118, 26)
+				miniBtn.Font = Enum.Font.GothamBlack
+				miniBtn.TextSize = 11
+				miniBtn.Selectable = true
+				miniBtn.Text = if isMiniEquipped then "MINI: ON" else "MINI: OFF"
+				miniBtn.BackgroundColor3 = if isMiniEquipped then COLOR_GREEN else COLOR_DARK
+				miniBtn.TextColor3 = if isMiniEquipped
+					then Color3.fromRGB(16, 22, 34)
+					else Color3.fromRGB(210, 232, 255)
+				miniBtn.Parent = card
+
+				local mcCorner = Instance.new("UICorner")
+				mcCorner.CornerRadius = UDim.new(0, 6)
+				mcCorner.Parent = miniBtn
+
+				local mcStroke = Instance.new("UIStroke")
+				mcStroke.Color = if isMiniEquipped then COLOR_GREEN else COLOR_COBALT
+				mcStroke.Thickness = 1.5
+				mcStroke.Parent = miniBtn
+
+				miniBtn.Activated:Connect(function()
+					if self._onPurchaseAction then
+						local nextTarget = if isMiniEquipped then "" else arch.id
+						self._onPurchaseAction("set_companion", "companion", nextTarget)
 					end
 				end)
 			end
@@ -847,6 +936,17 @@ function ShopAndLoadoutUI.UpdateProfile(self: ShopAndLoadoutUIInstance, payload:
 	end
 	if type(payload.ownedGamePasses) == "table" then
 		self._profile.ownedGamePasses = payload.ownedGamePasses
+	end
+	if
+		payload.avatarDisplayMode == "NATIVE_AVATAR"
+		or payload.avatarDisplayMode == "CHARACTER_SKIN"
+	then
+		self._profile.avatarDisplayMode = payload.avatarDisplayMode
+	end
+	if type(payload.equippedCompanionId) == "string" and #payload.equippedCompanionId > 0 then
+		self._profile.equippedCompanionId = payload.equippedCompanionId
+	else
+		self._profile.equippedCompanionId = nil
 	end
 	self:_renderItems()
 end

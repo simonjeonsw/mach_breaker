@@ -21,6 +21,8 @@ local DpShowcaseLayout = require("../../src/shared/MathCore/DpShowcaseLayout")
 -- selene: allow(incorrect_standard_library_use)
 local ResponsiveScaleMath = require("../../src/shared/MathCore/ResponsiveScaleMath")
 -- selene: allow(incorrect_standard_library_use)
+local RunnerAnimPolicy = require("../../src/shared/MathCore/RunnerAnimPolicy")
+-- selene: allow(incorrect_standard_library_use)
 local GameTypes = require("../../src/shared/Types/GameTypes")
 -- selene: allow(incorrect_standard_library_use)
 local NetworkSchema = require("../../src/shared/Types/NetworkSchema")
@@ -2554,6 +2556,175 @@ table.insert(tests, {
 		return string.format(
 			"9/9 Models in Handoff & ConceptRegistry | ConceptAssets=%d | Docs(09,10)=NON_EMPTY PASS",
 			#concept.assets
+		)
+	end,
+})
+
+-- Test 27: RunnerAnimPolicy Event-Aware Animation Guard (No Idle Slide, No Ev02 In-Place Sprint) [TASK-044 AUDIT-1]
+table.insert(tests, {
+	name = "Test_27_RunnerAnimPolicy_NoIdleSlide_NoEv02Run",
+	fn = function()
+		local floor = ActiveProfile.rendaPhysicsDefaults.minSpeedFloorNorm
+		local sprintZero =
+			RunnerAnimPolicy.Evaluate("ACTIVE", "slice_01_turbo_sprint", 0.0, nil, floor)
+		assert(
+			sprintZero.mode == "RUN" and sprintZero.playbackSpeed >= 1.2,
+			string.format(
+				"Sprint ACTIVE at 0.0 speedNorm must RUN at floor speed (got %s, %.2f)",
+				sprintZero.mode,
+				sprintZero.playbackSpeed
+			)
+		)
+
+		local sprintFull =
+			RunnerAnimPolicy.Evaluate("ACTIVE", "slice_01_turbo_sprint", 1.0, nil, floor)
+		assert(
+			sprintFull.mode == "RUN" and sprintFull.playbackSpeed > sprintZero.playbackSpeed,
+			"Sprint ACTIVE at 1.0 speedNorm must run faster than floor speed"
+		)
+
+		local ev02Max = RunnerAnimPolicy.Evaluate("ACTIVE", "ev02_tower_breaker", 1.0, nil, floor)
+		assert(
+			ev02Max.mode == "IDLE",
+			"Tower Breaker must NEVER play RUN cycle even when smash gauge == 1.0"
+		)
+
+		local ev01Runway =
+			RunnerAnimPolicy.Evaluate("ACTIVE", "ev01_aero_glider", 0.0, "RUNWAY", floor)
+		assert(ev01Runway.mode == "RUN", "Ev01 RUNWAY must play RUN cycle")
+
+		local ev01Gliding =
+			RunnerAnimPolicy.Evaluate("ACTIVE", "ev01_aero_glider", 0.9, "GLIDING", floor)
+		assert(ev01Gliding.mode == "IDLE", "Ev01 GLIDING must play IDLE (never sprint mid-air)")
+
+		local countdown =
+			RunnerAnimPolicy.Evaluate("COUNTDOWN", "slice_01_turbo_sprint", 1.0, nil, floor)
+		assert(countdown.mode == "IDLE", "COUNTDOWN must stay IDLE")
+
+		return string.format(
+			"SprintFloor=RUN(%.2fx) | SprintFull=RUN(%.2fx) | Ev02=IDLE | Ev01Runway=RUN | Ev01Glide=IDLE PASS",
+			sprintZero.playbackSpeed,
+			sprintFull.playbackSpeed
+		)
+	end,
+})
+
+-- Test 28: ShopLedger Avatar Display Mode Toggle & Mini-Avatar Companion Ownership Rules [TASK-044 FEAT-2]
+table.insert(tests, {
+	name = "Test_28_ShopLedger_AvatarMode_And_MiniCompanion",
+	fn = function()
+		local prof = ProfileMigration.CreateTemplate()
+		assert(
+			prof.avatarDisplayMode == "NATIVE_AVATAR" and prof.equippedCompanionId == nil,
+			"Fresh profile must start NATIVE_AVATAR with nil companion"
+		)
+
+		local rSkin = ShopLedger.TrySetAvatarDisplayMode(prof, "CHARACTER_SKIN")
+		assert(
+			rSkin.success and (prof.avatarDisplayMode :: string) == "CHARACTER_SKIN",
+			"Must switch cleanly to CHARACTER_SKIN"
+		)
+		local rNative = ShopLedger.TrySetAvatarDisplayMode(prof, "NATIVE_AVATAR")
+		assert(
+			rNative.success and (prof.avatarDisplayMode :: string) == "NATIVE_AVATAR",
+			"Must switch cleanly back to NATIVE_AVATAR"
+		)
+		local rBadMode = ShopLedger.TrySetAvatarDisplayMode(prof, "INVALID_MESH_MODE")
+		assert(
+			not rBadMode.success
+				and rBadMode.reason == "INVALID_AVATAR_MODE"
+				and (prof.avatarDisplayMode :: string) == "NATIVE_AVATAR",
+			"Invalid mode must be rejected without mutating profile"
+		)
+
+		-- Equip starter owned archetype as Mini-Companion
+		local rOwn = ShopLedger.TrySetEquippedCompanion(prof, "archetype_allrounder")
+		assert(
+			rOwn.success and prof.equippedCompanionId == "archetype_allrounder",
+			"Owned starter archetype must equip cleanly as Mini-Companion"
+		)
+
+		-- Reject unowned archetype
+		local rUnowned = ShopLedger.TrySetEquippedCompanion(prof, "archetype_heavy_titan")
+		assert(
+			not rUnowned.success
+				and rUnowned.reason == "ITEM_NOT_OWNED"
+				and prof.equippedCompanionId == "archetype_allrounder",
+			"Unowned archetype must reject with ITEM_NOT_OWNED"
+		)
+
+		-- Reject bogus unwhitelisted archetype
+		local rBogus = ShopLedger.TrySetEquippedCompanion(prof, "archetype_fake_999")
+		assert(
+			not rBogus.success and rBogus.reason == "UNWHITELISTED_ITEM_ID",
+			"Unknown companion ID must reject with UNWHITELISTED_ITEM_ID"
+		)
+
+		-- Unequip via "" and nil
+		local rUnequipEmpty = ShopLedger.TrySetEquippedCompanion(prof, "")
+		assert(
+			rUnequipEmpty.success and prof.equippedCompanionId == nil,
+			"Empty string must unequip Mini-Companion to nil"
+		)
+		local rUnequipNil = ShopLedger.TrySetEquippedCompanion(prof, nil)
+		assert(
+			rUnequipNil.success and prof.equippedCompanionId == nil,
+			"nil must unequip Mini-Companion cleanly"
+		)
+
+		return "AvatarMode(NATIVE<->SKIN,Invalid=REJECT) | Companion(Owned=OK,Unowned=ITEM_NOT_OWNED,Unequip=OK)"
+	end,
+})
+
+-- Test 29: Training Warmup Reward Whitelist & Anti-Exploit Sanity Cap [TASK-044 FEAT-5]
+table.insert(tests, {
+	name = "Test_29_TrainingWarmup_Whitelist_And_SanityCap",
+	fn = function()
+		local found = false
+		for _, src in ipairs(ActiveProfile.economy.rewardWhitelists) do
+			if src == "training_warmup" then
+				found = true
+				break
+			end
+		end
+		assert(
+			found,
+			"training_warmup must be whitelisted in ActiveProfile.economy.rewardWhitelists"
+		)
+
+		local maxPerMin: { [string]: number } = {}
+		local maxSoftCap: { [string]: number } = {}
+		for _, cur in ipairs(ActiveProfile.economy.currencies) do
+			maxPerMin[cur.id] = cur.maxGainPerMinuteSanityCap
+			maxSoftCap[cur.id] = cur.maxSoftCap
+		end
+		local validator = SanityValidator.new(ActiveProfile.security.remoteRateLimitsPerSec, {
+			rewardWhitelists = ActiveProfile.economy.rewardWhitelists,
+			maxGainPerMinuteByCurrency = maxPerMin,
+			maxSoftCapByCurrency = maxSoftCap,
+		})
+
+		local rewardAmt = ActiveProfile.visualsAndTraining.trainingWarmupRewardCoins
+		assert(
+			rewardAmt > 0 and rewardAmt <= 25,
+			"trainingWarmupRewardCoins must be small positive"
+		)
+
+		local okGrant =
+			validator:ValidateCurrencyGrant("training_warmup", rewardAmt, {}, 10, "soft_coin", 0)
+		assert(okGrant.allowed, "Valid training_warmup grant must pass SanityValidator")
+
+		local negGrant =
+			validator:ValidateCurrencyGrant("training_warmup", -5, {}, 10, "soft_coin", 0)
+		assert(not negGrant.allowed, "Negative training_warmup grant must be blocked")
+
+		local overCap =
+			validator:ValidateCurrencyGrant("training_warmup", 999999, {}, 10, "soft_coin", 0)
+		assert(not overCap.allowed, "Over-cap training_warmup grant must be blocked")
+
+		return string.format(
+			"Whitelist=OK | Reward=%dCoins(PASS) | Negative=BLOCKED | OverCap=BLOCKED",
+			rewardAmt
 		)
 	end,
 })

@@ -328,6 +328,14 @@ export type ActiveProfileType = {
 		bloomIntensity: number,
 		bloomSize: number,
 		bloomThreshold: number,
+		companionHideInRanked: boolean,
+		companionLobbyOffset: {
+			x: number,
+			y: number,
+			z: number,
+		},
+		companionRaceOffsetX: number,
+		companionScaleFactor: number,
 		defaultIdleAnimId: string,
 		defaultRunAnimId: string,
 		lightingBrightness: number,
@@ -340,6 +348,8 @@ export type ActiveProfileType = {
 		trainingLeapVelocityY: number,
 		trainingSprintDurationSec: number,
 		trainingSprintWalkSpeed: number,
+		trainingWarmupRewardCoins: number,
+		trainingWarmupRewardCooldownSec: number,
 	},
 }
 ]]

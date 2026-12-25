@@ -366,10 +366,14 @@ function MatchService._buildRoster(
 			break
 		end
 		local persistedArch: string? = nil
+		local avatarDisplayMode: "NATIVE_AVATAR" | "CHARACTER_SKIN" = "NATIVE_AVATAR"
+		local equippedCompanionId: string? = nil
 		if self._dataService then
 			local prof = self._dataService:GetProfileData(player)
 			if prof then
 				persistedArch = prof.equippedArchetype
+				avatarDisplayMode = prof.avatarDisplayMode
+				equippedCompanionId = prof.equippedCompanionId
 				if prof.racesCompleted < 2 then
 					useFtueBotMix = true
 				end
@@ -388,6 +392,8 @@ function MatchService._buildRoster(
 			archetypeId = archId,
 			isBot = false,
 			botSkillTier = nil,
+			avatarDisplayMode = avatarDisplayMode,
+			equippedCompanionId = equippedCompanionId,
 		})
 		laneIdx += 1
 	end

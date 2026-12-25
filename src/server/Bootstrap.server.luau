@@ -5,6 +5,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Remotes = require(ReplicatedStorage.Shared.Network.Remotes)
+local ActiveProfile = require(ReplicatedStorage.Shared.Profiles.ActiveProfile)
 local GameTypes = require(ReplicatedStorage.Shared.Types.GameTypes)
 local QueueManager = require(ReplicatedStorage.Shared.MathCore.QueueManager)
 local DataService = require(script.Parent.Persistence.DataService)
@@ -39,6 +40,15 @@ local matchService = MatchService.new()
 environmentService:Init(remoteHandles)
 environmentService:SetShopBoothTriggeredCallback(function(player: Player)
 	lobbyQueueService:TouchPlayerActivity(player.UserId)
+end)
+environmentService:SetTrainingWarmupRewardCallback(function(player: Player, _stationName: string)
+	lobbyQueueService:TouchPlayerActivity(player.UserId)
+	economyService:GrantCurrencyByUserId(
+		player.UserId,
+		"soft_coin",
+		"training_warmup",
+		ActiveProfile.visualsAndTraining.trainingWarmupRewardCoins
+	)
 end)
 lobbyQueueService:Init(remoteHandles, environmentService)
 dpShowcaseService:Init(remoteHandles, environmentService, lobbyQueueService)

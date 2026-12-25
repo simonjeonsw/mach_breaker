@@ -87,10 +87,12 @@ export type EnvironmentServiceInstance = typeof(setmetatable(
 		_championLabel: TextLabel?,
 		_warmupCooldown: { [number]: number },
 		_trainingCooldown: { [number]: number },
+		_trainingRewardCooldown: { [number]: number },
 		_parkedUserIds: { [number]: boolean },
 		_warmupTokenByUser: { [number]: number },
 		_charConnections: { [number]: RBXScriptConnection },
 		_onShopBoothTriggered: ((player: Player) -> ())?,
+		_onTrainingWarmupReward: ((player: Player, stationName: string) -> ())?,
 		_voidCheckAccumSec: number,
 	},
 	EnvironmentService
@@ -132,10 +134,12 @@ function EnvironmentService.new(): EnvironmentServiceInstance
 		_championLabel = nil :: TextLabel?,
 		_warmupCooldown = {} :: { [number]: number },
 		_trainingCooldown = {} :: { [number]: number },
+		_trainingRewardCooldown = {} :: { [number]: number },
 		_parkedUserIds = {} :: { [number]: boolean },
 		_warmupTokenByUser = {} :: { [number]: number },
 		_charConnections = {} :: { [number]: RBXScriptConnection },
 		_onShopBoothTriggered = nil :: ((player: Player) -> ())?,
+		_onTrainingWarmupReward = nil :: ((player: Player, stationName: string) -> ())?,
 		_voidCheckAccumSec = 0,
 	}, EnvironmentService)
 end
@@ -145,6 +149,33 @@ function EnvironmentService.SetShopBoothTriggeredCallback(
 	cb: (player: Player) -> ()
 )
 	self._onShopBoothTriggered = cb
+end
+
+function EnvironmentService.SetTrainingWarmupRewardCallback(
+	self: EnvironmentServiceInstance,
+	cb: (
+		player: Player,
+		stationName: string
+	) -> ()
+)
+	self._onTrainingWarmupReward = cb
+end
+
+function EnvironmentService._tryAwardTrainingWarmup(
+	self: EnvironmentServiceInstance,
+	player: Player,
+	stationName: string
+): boolean
+	local now = os.clock()
+	if (self._trainingRewardCooldown[player.UserId] or 0) > now then
+		return false
+	end
+	self._trainingRewardCooldown[player.UserId] = now
+		+ ActiveProfile.visualsAndTraining.trainingWarmupRewardCooldownSec
+	if self._onTrainingWarmupReward then
+		self._onTrainingWarmupReward(player, stationName)
+	end
+	return true
 end
 
 function EnvironmentService.Init(self: EnvironmentServiceInstance, remotes: Remotes.RemoteHandles)
@@ -691,12 +722,15 @@ function EnvironmentService._buildHeliosLobbyHub(self: EnvironmentServiceInstanc
 			return
 		end
 		self._trainingCooldown[player.UserId] = now + 2.2
+		local awarded = self:_tryAwardTrainingWarmup(player, "TrainingPad_Sprint")
 		local hum = char:FindFirstChildOfClass("Humanoid")
 		if hum then
 			local token = (self._warmupTokenByUser[player.UserId] or 0) + 1
 			self._warmupTokenByUser[player.UserId] = token
 			hum.WalkSpeed = vt.trainingSprintWalkSpeed
-			sprintLbl.Text = "WARMUP: SPRINT RHYTHM READY!"
+			sprintLbl.Text = if awarded
+				then string.format("WARMUP READY! +%d COINS", vt.trainingWarmupRewardCoins)
+				else "WARMUP: SPRINT RHYTHM READY!"
 			sprintLbl.TextColor3 = Color3.fromRGB(255, 208, 0)
 			task.delay(vt.trainingSprintDurationSec, function()
 				if
@@ -767,7 +801,8 @@ function EnvironmentService._buildHeliosLobbyHub(self: EnvironmentServiceInstanc
 	smashLbl.Text = "KINETIC POWER BAG [E]"
 	smashLbl.Parent = smashBill
 
-	self._janitor:Add(smashPrompt.Triggered:Connect(function()
+	self._janitor:Add(smashPrompt.Triggered:Connect(function(player: Player)
+		local awarded = self:_tryAwardTrainingWarmup(player, "TrainingPad_Smash")
 		local ring = Instance.new("Part")
 		ring.Name = "TrainingSmashPulse"
 		ring.Shape = Enum.PartType.Cylinder
@@ -780,7 +815,9 @@ function EnvironmentService._buildHeliosLobbyHub(self: EnvironmentServiceInstanc
 		ring.CFrame = smashBand.CFrame * CFrame.Angles(0, 0, math.rad(90))
 		ring.Parent = trainingFolder
 
-		smashLbl.Text = "POWER SMASH HIT!"
+		smashLbl.Text = if awarded
+			then string.format("POWER SMASH! +%d COINS", vt.trainingWarmupRewardCoins)
+			else "POWER SMASH HIT!"
 		local tw = TweenService:Create(
 			ring,
 			TweenInfo.new(0.4, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
@@ -848,6 +885,7 @@ function EnvironmentService._buildHeliosLobbyHub(self: EnvironmentServiceInstanc
 			return
 		end
 		self._trainingCooldown[player.UserId] = now + 1.2
+		self:_tryAwardTrainingWarmup(player, "TrainingPad_Glide")
 		local hrp = char:FindFirstChild("HumanoidRootPart")
 		if hrp and hrp:IsA("BasePart") then
 			local curVel = hrp.AssemblyLinearVelocity
@@ -1067,6 +1105,8 @@ function EnvironmentService.Start(self: EnvironmentServiceInstance)
 			self._charConnections[uid] = nil
 		end
 		self._warmupCooldown[uid] = nil
+		self._trainingCooldown[uid] = nil
+		self._trainingRewardCooldown[uid] = nil
 		self._warmupTokenByUser[uid] = nil
 		self._parkedUserIds[uid] = nil
 	end))

@@ -36,6 +36,8 @@ export type LaneRosterEntry = {
 	archetypeId: string,
 	isBot: boolean,
 	botSkillTier: string?, -- "rookie" | "pro" | "champion"
+	avatarDisplayMode: ("NATIVE_AVATAR" | "CHARACTER_SKIN")?,
+	equippedCompanionId: string?,
 }
 
 export type LaneSnapshot = {

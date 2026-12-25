@@ -222,6 +222,14 @@ export type ActiveProfileType = {
 		bloomIntensity: number,
 		bloomSize: number,
 		bloomThreshold: number,
+		companionHideInRanked: boolean,
+		companionLobbyOffset: {
+			x: number,
+			y: number,
+			z: number,
+		},
+		companionRaceOffsetX: number,
+		companionScaleFactor: number,
 		defaultIdleAnimId: string,
 		defaultRunAnimId: string,
 		lightingBrightness: number,
@@ -234,6 +242,8 @@ export type ActiveProfileType = {
 		trainingLeapVelocityY: number,
 		trainingSprintDurationSec: number,
 		trainingSprintWalkSpeed: number,
+		trainingWarmupRewardCoins: number,
+		trainingWarmupRewardCooldownSec: number,
 	},
 }
 
@@ -589,6 +599,7 @@ local ActiveProfile: ActiveProfileType = {
 			"tournament_champion_bonus",
 			"cheer_prediction_bonus",
 			"daily_streak_bonus",
+			"training_warmup",
 		},
 	},
 	finishExplosions = {
@@ -1014,6 +1025,14 @@ local ActiveProfile: ActiveProfileType = {
 		bloomIntensity = 0.14,
 		bloomSize = 14,
 		bloomThreshold = 1.45,
+		companionHideInRanked = true,
+		companionLobbyOffset = {
+			x = 3.2,
+			y = 0.4,
+			z = 2.4,
+		},
+		companionRaceOffsetX = 2.2,
+		companionScaleFactor = 0.38,
 		defaultIdleAnimId = "rbxassetid://507766388",
 		defaultRunAnimId = "rbxassetid://507767714",
 		lightingBrightness = 2.1,
@@ -1026,6 +1045,8 @@ local ActiveProfile: ActiveProfileType = {
 		trainingLeapVelocityY = 48,
 		trainingSprintDurationSec = 2,
 		trainingSprintWalkSpeed = 28,
+		trainingWarmupRewardCoins = 5,
+		trainingWarmupRewardCooldownSec = 30,
 	},
 }
 

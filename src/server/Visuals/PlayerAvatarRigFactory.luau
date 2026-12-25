@@ -173,29 +173,54 @@ function PlayerAvatarRigFactory.CreateRunnerModel(
 	archetypeHex: string,
 	displayName: string,
 	isBot: boolean,
-	npcLogicalKey: string
+	npcLogicalKey: string,
+	avatarDisplayMode: ("NATIVE_AVATAR" | "CHARACTER_SKIN")?,
+	equippedCompanionId: string?
 ): Model
 	local accentColor = parseHexColor(archetypeHex, Color3.fromRGB(0, 102, 255))
+	local resolvedMode = if avatarDisplayMode == "CHARACTER_SKIN"
+		then "CHARACTER_SKIN"
+		else "NATIVE_AVATAR"
 
-	-- Human Player Default: Native Roblox R15 User Avatar!
-	if not isBot and player ~= nil then
+	local model: Model
+	-- Human Player Default: Native Roblox R15 User Avatar (unless explicitly toggled to CHARACTER_SKIN)
+	if not isBot and player ~= nil and resolvedMode == "NATIVE_AVATAR" then
 		local runAnimId, idleAnimId = extractAnimIdsFromCharacter(player.Character)
 		local nativeClone = clonePlayerCharacterSafely(player)
 		if nativeClone then
-			return sanitizeAndConfigureNativeAvatar(nativeClone, accentColor, runAnimId, idleAnimId)
+			model =
+				sanitizeAndConfigureNativeAvatar(nativeClone, accentColor, runAnimId, idleAnimId)
+			model:SetAttribute("AvatarDisplayMode", "NATIVE_AVATAR")
+		else
+			model = AssetTemplateResolver.SpawnModel(npcLogicalKey, {
+				colorOverride = accentColor,
+				displayName = displayName,
+				isBot = false,
+				canCollide = false,
+			})
+			model:SetAttribute("IsNativeAvatar", false)
+			model:SetAttribute("IsBot", false)
+			model:SetAttribute("AvatarDisplayMode", "CHARACTER_SKIN")
 		end
+	else
+		-- Human CHARACTER_SKIN OR AI Bot: Stylized Futuristic Exosuit (respects ServerStorage.AssetTemplates hot-swap!)
+		local isBotFlag: boolean = isBot == true
+		model = AssetTemplateResolver.SpawnModel(npcLogicalKey, {
+			colorOverride = if isBotFlag then nil else accentColor,
+			displayName = displayName,
+			isBot = isBotFlag,
+			canCollide = false,
+		})
+		model:SetAttribute("IsNativeAvatar", false)
+		model:SetAttribute("IsBot", isBotFlag)
+		model:SetAttribute("AvatarDisplayMode", if isBotFlag then "AI_BOT" else resolvedMode)
 	end
 
-	-- AI Bot (or offline fallback): Stylized Futuristic Exosuit NPC Model via AssetTemplateResolver
-	local npcModel = AssetTemplateResolver.SpawnModel(npcLogicalKey, {
-		colorOverride = if isBot then nil else accentColor,
-		displayName = displayName,
-		isBot = isBot,
-		canCollide = false,
-	})
-	npcModel:SetAttribute("IsNativeAvatar", false)
-	npcModel:SetAttribute("IsBot", isBot)
-	return npcModel
+	if not isBot and type(equippedCompanionId) == "string" and #equippedCompanionId > 0 then
+		model:SetAttribute("CompanionArchetypeId", equippedCompanionId)
+	end
+
+	return model
 end
 
 return PlayerAvatarRigFactory

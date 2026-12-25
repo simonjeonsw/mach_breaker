@@ -102,7 +102,8 @@
       "tournament_advance_bonus",
       "tournament_champion_bonus",
       "cheer_prediction_bonus",
-      "daily_streak_bonus"
+      "daily_streak_bonus",
+      "training_warmup"
     ],
     "matchRewards": {
       "participationCoins": 25,
@@ -713,7 +714,13 @@
     "trainingCornerOriginZ": -252.0,
     "trainingSprintWalkSpeed": 28.0,
     "trainingSprintDurationSec": 2.0,
-    "trainingLeapVelocityY": 48.0
+    "trainingLeapVelocityY": 48.0,
+    "companionScaleFactor": 0.38,
+    "companionLobbyOffset": { "x": 3.2, "y": 0.4, "z": 2.4 },
+    "companionRaceOffsetX": 2.2,
+    "companionHideInRanked": true,
+    "trainingWarmupRewardCoins": 5,
+    "trainingWarmupRewardCooldownSec": 30.0
   },
   "assetMode": "greybox"
 }

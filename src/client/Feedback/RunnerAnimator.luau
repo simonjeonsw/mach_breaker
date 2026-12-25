@@ -9,6 +9,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Janitor = require(ReplicatedStorage.Packages.Janitor)
 local ActiveProfile = require(ReplicatedStorage.Shared.Profiles.ActiveProfile)
 local GameTypes = require(ReplicatedStorage.Shared.Types.GameTypes)
+local RunnerAnimPolicy = require(ReplicatedStorage.Shared.MathCore.RunnerAnimPolicy)
 
 type RunnerTrackEntry = {
 	model: Model,
@@ -130,7 +131,7 @@ function RunnerAnimator.Step(
 		return
 	end
 
-	local isRunningPhase = (phase == "ACTIVE" or phase == "GO_LAUNCH")
+	local minFloor = ActiveProfile.rendaPhysicsDefaults.minSpeedFloorNorm
 	for laneIndex = 1, GameTypes.MAX_LANES do
 		local inst = arena:FindFirstChild(string.format("LaneRunner_%d", laneIndex))
 		if inst and inst:IsA("Model") then
@@ -138,13 +139,18 @@ function RunnerAnimator.Step(
 			if entry then
 				local speedNorm = math.clamp(getLaneSpeed(laneIndex), 0, 1.2)
 				local gliderPhaseAttr = inst:GetAttribute("GliderPhase")
-				local isGlidingAirborne = (
-					activeEventId == "ev01_aero_glider"
-					and (gliderPhaseAttr == "GLIDING" or gliderPhaseAttr == "LANDED")
+				local gliderPhaseStr = if type(gliderPhaseAttr) == "string"
+					then gliderPhaseAttr
+					else nil
+				local decision = RunnerAnimPolicy.Evaluate(
+					phase,
+					activeEventId,
+					speedNorm,
+					gliderPhaseStr,
+					minFloor
 				)
-				local shouldRun = isRunningPhase and not isGlidingAirborne and speedNorm >= 0.05
 
-				if shouldRun then
+				if decision.mode == "RUN" then
 					if entry.mode ~= "RUN" then
 						if entry.idleTrack and entry.idleTrack.IsPlaying then
 							entry.idleTrack:Stop(0.1)
@@ -155,7 +161,7 @@ function RunnerAnimator.Step(
 						entry.mode = "RUN"
 					end
 					if entry.runTrack then
-						entry.runTrack:AdjustSpeed(math.clamp(0.7 + speedNorm * 2.1, 0.7, 3.0))
+						entry.runTrack:AdjustSpeed(decision.playbackSpeed)
 					end
 				else
 					if entry.mode ~= "IDLE" then

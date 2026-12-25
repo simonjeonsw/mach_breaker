@@ -572,7 +572,9 @@ function TurboSprintServer.Prepare(
 			accentHex,
 			entry.displayName,
 			entry.isBot,
-			modelKey
+			modelKey,
+			entry.avatarDisplayMode,
+			entry.equippedCompanionId
 		)
 		rigModel.Name = string.format("LaneRunner_%d", entry.laneIndex)
 		rigModel:SetAttribute("LaneIndex", entry.laneIndex)

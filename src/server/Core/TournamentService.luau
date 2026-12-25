@@ -205,6 +205,15 @@ function TournamentService.PrepareRoundRoster(
 			tier = tierPool[((botCursor - 1) % #tierPool) + 1]
 			botCursor += 1
 		end
+		local avatarDisplayMode: ("NATIVE_AVATAR" | "CHARACTER_SKIN")? = nil
+		local equippedCompanionId: string? = nil
+		if not c.isBot and c.userId and self._dataService then
+			local prof = self._dataService:GetProfileDataByUserId(c.userId)
+			if prof then
+				avatarDisplayMode = prof.avatarDisplayMode
+				equippedCompanionId = prof.equippedCompanionId
+			end
+		end
 		self._laneToContestantId[idx] = c.id
 		table.insert(roster, {
 			laneIndex = idx,
@@ -213,6 +222,8 @@ function TournamentService.PrepareRoundRoster(
 			archetypeId = c.archetypeId,
 			isBot = c.isBot,
 			botSkillTier = tier,
+			avatarDisplayMode = avatarDisplayMode,
+			equippedCompanionId = equippedCompanionId,
 		})
 	end
 

@@ -213,7 +213,9 @@ function TowerBreakerServer.Prepare(
 			accentHex,
 			entry.displayName,
 			entry.isBot,
-			modelKey
+			modelKey,
+			entry.avatarDisplayMode,
+			entry.equippedCompanionId
 		)
 		rig.Name = string.format("LaneRunner_%d", entry.laneIndex)
 		rig:SetAttribute("LaneIndex", entry.laneIndex)

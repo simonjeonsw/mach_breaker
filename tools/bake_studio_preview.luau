@@ -270,6 +270,60 @@ local function bakeHeliosLobbyPreview(ws: any): any
 		true
 	)
 
+	-- Shared Apex Training Corner Preview (South-West Corner, synced 1:1 with EnvironmentService)
+	local vt = ActiveProfile.visualsAndTraining
+	local tcX = vt.trainingCornerOriginX
+	local tcZ = vt.trainingCornerOriginZ
+	local tcFolder = Instance.new("Folder")
+	tcFolder.Name = "ApexTrainingCorner"
+	tcFolder.Parent = folder
+
+	makePreviewPart(
+		"TrainingCornerDeck",
+		Vector3.new(34, 0.3, 22),
+		CFrame.new(tcX, 0.15, tcZ),
+		Color3.fromRGB(36, 46, 66),
+		Enum.Material.SmoothPlastic,
+		tcFolder,
+		true
+	)
+	makePreviewPart(
+		"TrainingPad_Sprint",
+		Vector3.new(8.5, 0.45, 12.0),
+		CFrame.new(tcX - 11.0, 0.4, tcZ),
+		Color3.fromRGB(0, 145, 255),
+		Enum.Material.SmoothPlastic,
+		tcFolder,
+		false
+	)
+	makePreviewPart(
+		"TrainingPad_Smash",
+		Vector3.new(7.5, 0.45, 7.5),
+		CFrame.new(tcX, 0.4, tcZ),
+		Color3.fromRGB(235, 48, 76),
+		Enum.Material.SmoothPlastic,
+		tcFolder,
+		false
+	)
+	makePreviewPart(
+		"KineticPowerBag",
+		Vector3.new(2.8, 6.2, 2.8),
+		CFrame.new(tcX, 3.7, tcZ),
+		Color3.fromRGB(48, 58, 76),
+		Enum.Material.Metal,
+		tcFolder,
+		true
+	)
+	makePreviewPart(
+		"TrainingPad_Glide",
+		Vector3.new(8.0, 0.45, 8.0),
+		CFrame.new(tcX + 11.0, 0.4, tcZ),
+		Color3.fromRGB(0, 210, 125),
+		Enum.Material.SmoothPlastic,
+		tcFolder,
+		false
+	)
+
 	return folder
 end
 
@@ -698,9 +752,9 @@ local lobbyFolder = bakeHeliosLobbyPreview(ws)
 local trackFolder = bakeSprintTrackPreview(ws)
 local dpFolder = bakeDpShowcasePreview(ws)
 
--- Configure Studio Edit-mode daytime Lighting & initial Camera framing both HeliosLobbyHub & DP_Showcase
-lighting.ClockTime = 10.5
-lighting.Brightness = 2.4
+-- Configure Studio Edit-mode eye-comfort daytime Lighting (synced 1:1 with ActiveProfile.visualsAndTraining)
+lighting.ClockTime = ActiveProfile.visualsAndTraining.lightingClockTime
+lighting.Brightness = ActiveProfile.visualsAndTraining.lightingBrightness
 lighting.Ambient = Color3.fromRGB(115, 132, 160)
 lighting.OutdoorAmbient = Color3.fromRGB(145, 165, 195)
 lighting.GlobalShadows = true

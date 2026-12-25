@@ -213,6 +213,59 @@ function EconomyService._handlePurchaseRequest(
 		return
 	end
 
+	if payload.action == "set_avatar_mode" then
+		local modeVal = if type(payload.mode) == "string"
+			then payload.mode
+			elseif type(payload.itemId) == "string" then payload.itemId
+			else ""
+		local modeRes = ShopLedger.TrySetAvatarDisplayMode(profile, modeVal)
+		if modeRes.success then
+			print(
+				string.format(
+					"[EconomyService] %s set_avatar_mode -> %s",
+					player.Name,
+					profile.avatarDisplayMode
+				)
+			)
+			dataService:SyncPlayer(player)
+		else
+			print(
+				string.format(
+					"[EconomyService] Rejected set_avatar_mode=%s for %s (%s)",
+					modeVal,
+					player.Name,
+					modeRes.reason
+				)
+			)
+		end
+		return
+	end
+
+	if payload.action == "set_companion" then
+		local targetId: string? = if type(payload.itemId) == "string" then payload.itemId else nil
+		local compRes = ShopLedger.TrySetEquippedCompanion(profile, targetId)
+		if compRes.success then
+			print(
+				string.format(
+					"[EconomyService] %s set_companion -> %s",
+					player.Name,
+					tostring(profile.equippedCompanionId or "NONE")
+				)
+			)
+			dataService:SyncPlayer(player)
+		else
+			print(
+				string.format(
+					"[EconomyService] Rejected set_companion=%s for %s (%s)",
+					tostring(targetId),
+					player.Name,
+					compRes.reason
+				)
+			)
+		end
+		return
+	end
+
 	local category = payload.category
 	local itemId = payload.itemId
 	if
