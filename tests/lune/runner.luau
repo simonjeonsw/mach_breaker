@@ -9,7 +9,13 @@ local process = require("@lune/process")
 -- selene: allow(incorrect_standard_library_use)
 local ActiveProfile = require("../../src/shared/Profiles/ActiveProfile")
 -- selene: allow(incorrect_standard_library_use)
+local AssetRegistry = require("../../src/shared/AssetRegistry")
+-- selene: allow(incorrect_standard_library_use)
 local ArchetypePassives = require("../../src/shared/MathCore/ArchetypePassives")
+-- selene: allow(incorrect_standard_library_use)
+local DpShowcaseLayout = require("../../src/shared/MathCore/DpShowcaseLayout")
+-- selene: allow(incorrect_standard_library_use)
+local ResponsiveScaleMath = require("../../src/shared/MathCore/ResponsiveScaleMath")
 -- selene: allow(incorrect_standard_library_use)
 local GameTypes = require("../../src/shared/Types/GameTypes")
 -- selene: allow(incorrect_standard_library_use)
@@ -2290,6 +2296,117 @@ table.insert(tests, {
 		)
 
 		return "RisingEdge(1st=1,held=1,reset+2nd=2) PASS | RetryReadiness(0.4s=HOLD,2.0s=GO) PASS"
+	end,
+})
+
+-- Test 23: Virtual-Canvas ResponsiveUIScaler Math (Zero Double-Shrink Invariant) [TASK-041B FIX-1]
+table.insert(tests, {
+	name = "Test_23_ResponsiveUIScaler_VirtualCanvas_Math",
+	fn = function()
+		local cases: { { label: string, vpY: number, refH: number?, minS: number?, maxS: number?, expS: number } } =
+			{
+				{ label = "1080p", vpY = 1080, refH = nil, minS = nil, maxS = nil, expS = 1.0 },
+				{ label = "720p", vpY = 720, refH = nil, minS = nil, maxS = nil, expS = 1.0 },
+				{ label = "640x360", vpY = 360, refH = nil, minS = nil, maxS = nil, expS = 0.55 },
+				{ label = "240p", vpY = 240, refH = nil, minS = nil, maxS = nil, expS = 0.55 },
+				{
+					label = "540p_custom",
+					vpY = 540,
+					refH = 1080,
+					minS = 0.5,
+					maxS = 1.25,
+					expS = 0.5,
+				},
+			}
+
+		for _, c in ipairs(cases) do
+			local s, invS =
+				ResponsiveScaleMath.ComputeCanvasScaleFactor(c.vpY, c.refH, c.minS, c.maxS)
+			assert(
+				math.abs(s - c.expS) < 1e-6,
+				string.format("%s scale mismatch: got %.6f, expected %.6f", c.label, s, c.expS)
+			)
+			local product = s * invS
+			assert(
+				math.abs(product - 1.0) < 1e-6,
+				string.format("%s s*invS must equal 1.0 (got %.9f)", c.label, product)
+			)
+		end
+
+		local s360, inv360 = ResponsiveScaleMath.ComputeCanvasScaleFactor(360)
+		return string.format(
+			"1080p=1.0 | 720p=1.0 | 360p=(%.2f, inv=%.4f, prod=%.6f) | 240p=clamp(0.55) PASS",
+			s360,
+			inv360,
+			s360 * inv360
+		)
+	end,
+})
+
+-- Test 24: DP Showcase AssetRegistry 9/9 Coverage, Non-Overlap Layout & Auto-Queue Pause [TASK-041B DP-1/DP-2]
+table.insert(tests, {
+	name = "Test_24_DpShowcase_AssetRegistry_Coverage",
+	fn = function()
+		local expectedCount = 0
+		for key, spec in pairs(AssetRegistry.Models) do
+			expectedCount += 1
+			assert(
+				spec.sizeStuds.x > 0 and spec.sizeStuds.y > 0 and spec.sizeStuds.z > 0,
+				"Invalid non-positive sizeStuds for " .. key
+			)
+			assert(#spec.colorRgb == 3, "Invalid colorRgb tuple length for " .. key)
+			for _, ch in ipairs(spec.colorRgb) do
+				assert(ch >= 0 and ch <= 255, "Out-of-range color channel for " .. key)
+			end
+		end
+		assert(
+			expectedCount == 9,
+			string.format("Expected 9 AssetRegistry.Models, got %d", expectedCount)
+		)
+
+		local layout = DpShowcaseLayout.ComputeLayout(AssetRegistry.Models)
+		assert(
+			#layout.pedestals == expectedCount,
+			string.format("Expected %d pedestals, got %d", expectedCount, #layout.pedestals)
+		)
+
+		-- Pairwise XZ overlap check across all 9 pedestals (must be 0 overlaps!)
+		for i = 1, #layout.pedestals do
+			for j = i + 1, #layout.pedestals do
+				local a = layout.pedestals[i]
+				local b = layout.pedestals[j]
+				assert(
+					not DpShowcaseLayout.PedestalsOverlapXZ(a, b),
+					string.format("Pedestal overlap between %s and %s!", a.logicalKey, b.logicalKey)
+				)
+			end
+		end
+
+		-- Deck must be strictly clear of HeliosLobbyHub (X=-70..+70)
+		assert(
+			layout.deck.minX >= 96.0,
+			string.format(
+				"DP_Showcase deck minX=%.1f too close to HeliosLobbyHub (+70)",
+				layout.deck.minX
+			)
+		)
+
+		-- Verify QueueManager auto-queue pause guard leaves non-paused behavior intact
+		local qm = QueueManager.New(8)
+		local pausedOk, pausedReason = QueueManager.CanAutoQueuePlayer(qm, 801, true)
+		assert(
+			not pausedOk and pausedReason == "AUTO_QUEUE_PAUSED",
+			"Auto-queue pause must block auto-queue with AUTO_QUEUE_PAUSED"
+		)
+		local resumedOk, resumedReason = QueueManager.CanAutoQueuePlayer(qm, 801, false)
+		assert(resumedOk and resumedReason == "OK", "Unpaused solo player must remain eligible")
+
+		return string.format(
+			"Models=%d/%d | PedestalOverlaps=0 | DeckMinX=%.1f(>70) | AutoQueuePause=PASS",
+			#layout.pedestals,
+			expectedCount,
+			layout.deck.minX
+		)
 	end,
 })
 

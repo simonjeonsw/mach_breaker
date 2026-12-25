@@ -678,6 +678,7 @@ local ActiveProfile: ActiveProfileType = {
 		remoteRateLimitsPerSec = {
 			ActionCommit = 15,
 			CheerPick = 2,
+			DevInspect = 5,
 			EventSelect = 3,
 			MashPulse = 20,
 			ModeSelect = 3,

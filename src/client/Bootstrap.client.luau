@@ -26,6 +26,7 @@ local PodiumAndVerdictUI = require(script.Parent.UI.PodiumAndVerdictUI)
 local ShopAndLoadoutUI = require(script.Parent.UI.ShopAndLoadoutUI)
 local ModeAndRetentionUI = require(script.Parent.UI.ModeAndRetentionUI)
 local QueueAndPartyUI = require(script.Parent.UI.QueueAndPartyUI)
+local StudioDevInspectorUI = require(script.Parent.UI.StudioDevInspectorUI)
 
 local remotes = Remotes.WaitForClient()
 local localPlayer = Players.LocalPlayer
@@ -42,6 +43,7 @@ local verdictUI = PodiumAndVerdictUI.new()
 local shopUI = ShopAndLoadoutUI.new()
 local retentionUI = ModeAndRetentionUI.new()
 local queuePartyUI = QueueAndPartyUI.new()
+local devInspectorUI = StudioDevInspectorUI.new()
 
 local localLaneIndex = 1
 local localInHeat = false
@@ -303,7 +305,25 @@ queuePartyUI:Init({
 	end,
 })
 
+devInspectorUI:Init({
+	onTeleport = function(target: "LOBBY" | "DP_SHOWCASE" | "ARENA")
+		remotes.DevInspect:FireServer({ action = "teleport", target = target })
+	end,
+	onToggleAutoQueue = function(nextPaused: boolean)
+		remotes.DevInspect:FireServer({ action = "set_auto_queue_paused", paused = nextPaused })
+	end,
+})
+
 -- 2. Remote Subscriptions (Start Phase)
+remotes.DevInspect.OnClientEvent:Connect(function(payload: any)
+	if type(payload) ~= "table" then
+		return
+	end
+	if type(payload.autoQueuePaused) == "boolean" then
+		devInspectorUI:SetAutoQueuePaused(payload.autoQueuePaused)
+	end
+end)
+
 remotes.OpenShop.OnClientEvent:Connect(function()
 	shopUI:OpenDrawer()
 end)
@@ -311,6 +331,15 @@ end)
 remotes.QueueSync.OnClientEvent:Connect(function(qPayload: any)
 	if localPlayer then
 		queuePartyUI:UpdateQueueState(localPlayer.UserId, qPayload)
+	end
+	if type(qPayload) == "table" and type(qPayload.counts) == "table" then
+		local totalQueued = 0
+		for _, cnt in pairs(qPayload.counts) do
+			if type(cnt) == "number" then
+				totalQueued += cnt
+			end
+		end
+		devInspectorUI:UpdateQueueCount(totalQueued)
 	end
 end)
 
@@ -326,6 +355,7 @@ remotes.StateSync.OnClientEvent:Connect(function(state: any)
 	local phaseChanged = (state.phase ~= prevPhase) or (nextRound ~= lastRoundNumber)
 	currentPhase = state.phase
 	lastRoundNumber = nextRound
+	devInspectorUI:UpdatePhase(currentPhase)
 	if phaseChanged then
 		phaseStartClock = os.clock()
 	end

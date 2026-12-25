@@ -783,6 +783,13 @@ function EnvironmentService._ensureCharacterInHub(
 end
 
 function EnvironmentService.Start(self: EnvironmentServiceInstance)
+	-- TASK-041B [DP-1]: Strip any Edit-mode static preview folders before spawning live geometry (zero duplicates!)
+	for _, child in ipairs(workspace:GetChildren()) do
+		if child:GetAttribute("StudioEditPreviewOnly") == true then
+			child:Destroy()
+		end
+	end
+
 	self:_setupPersistentLighting()
 	self:_buildHeliosLobbyHub()
 

@@ -39,6 +39,7 @@ export type LobbyQueueServiceInstance = typeof(setmetatable(
 		_playerSelectedEvent: { [number]: string },
 		_playerPreferredMode: { [number]: GameTypes.GameModeId },
 		_optedOutAutoQueue: { [number]: boolean },
+		_autoQueuePausedByUser: { [number]: boolean },
 		_idleSinceByUser: { [number]: number },
 		_lastDisplaySec: number,
 		_matchIsBusy: boolean,
@@ -65,6 +66,7 @@ function LobbyQueueService.new(): LobbyQueueServiceInstance
 		_playerSelectedEvent = {} :: { [number]: string },
 		_playerPreferredMode = {} :: { [number]: GameTypes.GameModeId },
 		_optedOutAutoQueue = {} :: { [number]: boolean },
+		_autoQueuePausedByUser = {} :: { [number]: boolean },
 		_idleSinceByUser = {} :: { [number]: number },
 		_lastDisplaySec = -1,
 		_matchIsBusy = false,
@@ -122,6 +124,26 @@ function LobbyQueueService.SetPlayerPreferredMode(
 		self._playerPreferredMode[userId] = modeId
 	end
 	self:TouchPlayerActivity(userId)
+end
+
+function LobbyQueueService.SetAutoQueuePaused(
+	self: LobbyQueueServiceInstance,
+	userId: number,
+	paused: boolean
+)
+	if paused then
+		self._autoQueuePausedByUser[userId] = true
+	else
+		self._autoQueuePausedByUser[userId] = nil
+		self._idleSinceByUser[userId] = os.clock()
+	end
+end
+
+function LobbyQueueService.IsAutoQueuePaused(
+	self: LobbyQueueServiceInstance,
+	userId: number
+): boolean
+	return self._autoQueuePausedByUser[userId] == true
 end
 
 function LobbyQueueService.EnqueuePlayerForRetry(
@@ -535,6 +557,7 @@ function LobbyQueueService.Start(self: LobbyQueueServiceInstance)
 		self._playerSelectedEvent[player.UserId] = nil
 		self._playerPreferredMode[player.UserId] = nil
 		self._optedOutAutoQueue[player.UserId] = nil
+		self._autoQueuePausedByUser[player.UserId] = nil
 		self._idleSinceByUser[player.UserId] = nil
 		self._countdownModeId = self:_pickNextCountdownMode()
 		self:_broadcastQueueSync()
@@ -568,7 +591,8 @@ function LobbyQueueService.Start(self: LobbyQueueServiceInstance)
 				local now = os.clock()
 				for _, player in ipairs(Players:GetPlayers()) do
 					local uid = player.UserId
-					local canAuto = QueueManager.CanAutoQueuePlayer(self._state, uid)
+					local isPaused = self._autoQueuePausedByUser[uid] == true
+					local canAuto = QueueManager.CanAutoQueuePlayer(self._state, uid, isPaused)
 					if not self._optedOutAutoQueue[uid] and canAuto then
 						local idleStart = self._idleSinceByUser[uid] or now
 						if (now - idleStart) >= autoAfter then

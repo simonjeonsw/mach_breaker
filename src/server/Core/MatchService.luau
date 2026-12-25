@@ -72,6 +72,8 @@ export type MatchServiceInstance = typeof(setmetatable(
 		_roundNumber: number,
 		_phaseElapsedSec: number,
 		_snapshotAccumSec: number,
+		_brakeFinalSnapshotResent: boolean,
+		_brakeFinalSnapshotElapsedSec: number,
 		_snapshotBuf: buffer,
 		_playerLanes: { [number]: number },
 		_activeHeatUserIds: { number },
@@ -145,6 +147,8 @@ function MatchService.new(): MatchServiceInstance
 		_roundNumber = 0,
 		_phaseElapsedSec = 0,
 		_snapshotAccumSec = 0,
+		_brakeFinalSnapshotResent = false,
+		_brakeFinalSnapshotElapsedSec = 0,
 		_snapshotBuf = buffer.create(NetworkSchema.RACE_SNAPSHOT_BYTES),
 		_playerLanes = {} :: { [number]: number },
 		_activeHeatUserIds = {} :: { number },
@@ -218,7 +222,13 @@ function MatchService._areAllParticipantsReadyForRetry(self: MatchServiceInstanc
 			table.insert(connectedIds, uid)
 		end
 	end
-	return QueueManager.IsRetryTransitionReady(2.0, 2.0, connectedIds, self._pendingRetryUsers)
+	-- TASK-041B [FIX-4]: Pass self._phaseElapsedSec directly into pure QueueManager.IsRetryTransitionReady
+	return QueueManager.IsRetryTransitionReady(
+		self._phaseElapsedSec,
+		2.0,
+		connectedIds,
+		self._pendingRetryUsers
+	)
 end
 
 function MatchService._refreshJumbotron(self: MatchServiceInstance)
@@ -644,7 +654,9 @@ function MatchService._transition(
 		self:_broadcastState(self._event.DurationSec)
 	elseif nextPhase == "BRAKE_COAST" then
 		self._event:LockUnfinishedOnTimeout()
-		-- TASK-041 [P1-2]: Emit one final authoritative RaceSnapshot so clients snap cleanly to exact finish positions
+		self._brakeFinalSnapshotResent = false
+		self._brakeFinalSnapshotElapsedSec = prevPhaseElapsedSec
+		-- TASK-041 [P1-2] & TASK-041B [FIX-4]: Emit final authoritative RaceSnapshot immediately (+ redundant confirmation at +0.15s)
 		if self._remotes then
 			self._event:WriteSnapshot(prevPhaseElapsedSec, self._snapshotBuf)
 			self._remotes.RaceSnapshot:FireAllClients(self._snapshotBuf)
@@ -937,7 +949,7 @@ function MatchService.Init(
 					modeId = self._activeMode,
 					eventId = self._event.EventId,
 				}
-				if self._phaseElapsedSec >= 2.0 and self:_areAllParticipantsReadyForRetry() then
+				if self:_areAllParticipantsReadyForRetry() then
 					self:_transition("RESET")
 				end
 			end
@@ -1164,13 +1176,22 @@ function MatchService.Start(self: MatchServiceInstance)
 			end
 		elseif self._phase == "BRAKE_COAST" then
 			self._event:Step(safeDt, self._phaseElapsedSec)
+			if
+				not self._brakeFinalSnapshotResent
+				and self._phaseElapsedSec >= 0.15
+				and self._remotes
+			then
+				self._brakeFinalSnapshotResent = true
+				self._event:WriteSnapshot(self._brakeFinalSnapshotElapsedSec, self._snapshotBuf)
+				self._remotes.RaceSnapshot:FireAllClients(self._snapshotBuf)
+			end
 			if self._phaseElapsedSec >= ActiveProfile.session.finishCoastHoldSec then
 				self:_transition("JUDGING")
 			end
 		elseif self._phase == "JUDGING" then
 			if
 				self._phaseElapsedSec >= ActiveProfile.session.resultScreenSec
-				or (self._phaseElapsedSec >= 2.0 and self:_areAllParticipantsReadyForRetry())
+				or self:_areAllParticipantsReadyForRetry()
 			then
 				self:_transition("RESET")
 			end

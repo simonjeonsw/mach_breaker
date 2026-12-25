@@ -359,6 +359,10 @@ function GhostReplayService.LoadGlobalRankedBestsAsync(
 		else self._onGlobalBestLoaded
 	task.spawn(function()
 		for _, ev in ipairs(ActiveProfile.stagesOrEvents) do
+			-- TASK-041B [FIX-3]: Only query MemoryStoreService for enabled vertical-slice events
+			if not ev.enabledInVerticalSlice then
+				continue
+			end
 			local ok, rec = pcall(function()
 				local map = MemoryStoreService:GetSortedMap("HyperStride_RankedBest_" .. ev.id)
 				return map:GetAsync("server_best")

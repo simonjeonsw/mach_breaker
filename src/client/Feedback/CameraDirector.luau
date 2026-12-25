@@ -89,7 +89,15 @@ function CameraDirector.SetVfxQuality(self: CameraDirectorInstance, quality: Vfx
 	self._quality = quality
 end
 
+function CameraDirector.IsRaceCameraActive(self: CameraDirectorInstance): boolean
+	return self._active
+end
+
 function CameraDirector.SetRaceCameraActive(self: CameraDirectorInstance, active: boolean)
+	-- TASK-041B [FIX-2]: Transition-only camera toggle so non-participant syncs never clobber Studio or Lobby preview cameras
+	if self._active == active then
+		return
+	end
 	self._active = active
 	local camera = workspace.CurrentCamera
 	if not camera then

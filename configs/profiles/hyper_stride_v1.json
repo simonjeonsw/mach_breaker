@@ -684,7 +684,8 @@
       "CheerPick": 2,
       "QuestClaim": 3,
       "QueueAction": 5,
-      "PartyAction": 4
+      "PartyAction": 4,
+      "DevInspect": 5
     },
     "antiMacroSlidingWindowSec": [0.5, 1.0],
     "antiMacroMaxInputsPerSec": 16,

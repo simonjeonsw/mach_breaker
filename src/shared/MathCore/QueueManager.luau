@@ -344,12 +344,16 @@ function QueueManager.CanTriggerInstantStart(
 	return false, "REQUIRES_SOLO_OR_SOLE_PARTY_LEADER", nil
 end
 
--- TASK-041 [P0-2]: Pure auto-queue guard preventing 60Hz party non-leader rejection loops
--- and preventing unwanted auto-queue hijacking of multi-member parties.
+-- TASK-041 [P0-2] & TASK-041B [DP-2]: Pure auto-queue guard preventing 60Hz party non-leader rejection loops,
+-- unwanted auto-queue hijacking of multi-member parties, and honoring Studio/Dev Inspector auto-queue pause.
 function QueueManager.CanAutoQueuePlayer(
 	state: QueueManagerState,
-	userId: number
+	userId: number,
+	autoQueuePaused: boolean?
 ): (boolean, string)
+	if autoQueuePaused == true then
+		return false, "AUTO_QUEUE_PAUSED"
+	end
 	if state.playerQueuedMode[userId] ~= nil then
 		return false, "ALREADY_QUEUED"
 	end

@@ -1,11 +1,14 @@
 --!strict
--- Reusable Viewport-Adaptive Responsive UI Scaler (`UIScale` per root GuiObject child)
--- Generic utility suitable for any Roblox Game Factory title. Dynamically rescales fixed-offset modals
--- and HUD panels on compact mobile viewports (e.g. 640x360) while cleanly handling camera swaps via Janitor.
+-- Reusable Viewport-Adaptive Virtual-Canvas Responsive UI Scaler
+-- Generic utility suitable for any Roblox Game Factory title.
+-- Creates ONE transparent ResponsiveCanvas container (Size = 1/s, 1/s) with a single UIScale (Scale = s)
+-- so logical UDim2.fromScale(1, 1) always fills 100% of the viewport while scaling all pixel offsets
+-- uniformly with zero double-shrink and zero position drift on compact mobile screens (e.g. 640x360).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Janitor = require(ReplicatedStorage.Packages.Janitor)
+local ResponsiveScaleMath = require(ReplicatedStorage.Shared.MathCore.ResponsiveScaleMath)
 
 export type ResponsiveScalerConfig = {
 	referenceHeight: number?,
@@ -13,26 +16,7 @@ export type ResponsiveScalerConfig = {
 	maxScale: number?,
 }
 
-local DEFAULT_REFERENCE_HEIGHT = 720
-local DEFAULT_MIN_SCALE = 0.55
-local DEFAULT_MAX_SCALE = 1.0
-
 local ResponsiveUIScaler = {}
-
-local function ensureScaleOnChild(child: Instance, scaleValue: number)
-	if not child:IsA("GuiObject") then
-		return
-	end
-	local existing = child:FindFirstChild("ResponsiveUIScale")
-	if existing and existing:IsA("UIScale") then
-		existing.Scale = scaleValue
-		return
-	end
-	local uiScale = Instance.new("UIScale")
-	uiScale.Name = "ResponsiveUIScale"
-	uiScale.Scale = scaleValue
-	uiScale.Parent = child
-end
 
 function ResponsiveUIScaler.ComputeScale(
 	viewportY: number,
@@ -40,47 +24,99 @@ function ResponsiveUIScaler.ComputeScale(
 	minScale: number?,
 	maxScale: number?
 ): number
-	local refH = math.max(1, referenceHeight or DEFAULT_REFERENCE_HEIGHT)
-	local minS = minScale or DEFAULT_MIN_SCALE
-	local maxS = maxScale or DEFAULT_MAX_SCALE
-	if viewportY <= 0 then
-		return maxS
-	end
-	return math.clamp(viewportY / refH, minS, maxS)
+	return ResponsiveScaleMath.ComputeScale(viewportY, referenceHeight, minScale, maxScale)
+end
+
+function ResponsiveUIScaler.ComputeCanvasScaleFactor(
+	viewportY: number,
+	referenceHeight: number?,
+	minScale: number?,
+	maxScale: number?
+): (number, number)
+	return ResponsiveScaleMath.ComputeCanvasScaleFactor(
+		viewportY,
+		referenceHeight,
+		minScale,
+		maxScale
+	)
 end
 
 function ResponsiveUIScaler.Attach(gui: ScreenGui, config: ResponsiveScalerConfig?): any
 	local refHeight = if config and config.referenceHeight
 		then config.referenceHeight
-		else DEFAULT_REFERENCE_HEIGHT
-	local minScale = if config and config.minScale then config.minScale else DEFAULT_MIN_SCALE
-	local maxScale = if config and config.maxScale then config.maxScale else DEFAULT_MAX_SCALE
+		else ResponsiveScaleMath.DEFAULT_REFERENCE_HEIGHT
+	local minScale = if config and config.minScale
+		then config.minScale
+		else ResponsiveScaleMath.DEFAULT_MIN_SCALE
+	local maxScale = if config and config.maxScale
+		then config.maxScale
+		else ResponsiveScaleMath.DEFAULT_MAX_SCALE
 
 	local janitor = Janitor.new()
 	local camJanitor = Janitor.new()
 	janitor:Add(camJanitor, "Destroy")
 
-	local currentScale = maxScale
+	local existingCanvas = gui:FindFirstChild("ResponsiveCanvas")
+	local canvas: Frame
+	if existingCanvas and existingCanvas:IsA("Frame") then
+		canvas = existingCanvas
+	else
+		local created = Instance.new("Frame")
+		created.Name = "ResponsiveCanvas"
+		created.AnchorPoint = Vector2.new(0.5, 0.5)
+		created.Position = UDim2.fromScale(0.5, 0.5)
+		created.Size = UDim2.fromScale(1, 1)
+		created.BackgroundTransparency = 1
+		created.BorderSizePixel = 0
+		created.ClipsDescendants = false
+		created.Parent = gui
+		canvas = created
+	end
 
-	local function applyAll()
+	local existingScale = canvas:FindFirstChild("ResponsiveUIScale")
+	local uiScale: UIScale
+	if existingScale and existingScale:IsA("UIScale") then
+		uiScale = existingScale
+	else
+		local createdScale = Instance.new("UIScale")
+		createdScale.Name = "ResponsiveUIScale"
+		createdScale.Scale = maxScale
+		createdScale.Parent = canvas
+		uiScale = createdScale
+	end
+
+	-- Reparent all existing top-level GuiObject children of gui into ResponsiveCanvas
+	for _, child in ipairs(gui:GetChildren()) do
+		if child ~= canvas and child:IsA("GuiObject") then
+			child.Parent = canvas
+		end
+	end
+
+	local function applyScale()
 		local cam = workspace.CurrentCamera
 		local vpY = if cam then cam.ViewportSize.Y else refHeight
-		currentScale = ResponsiveUIScaler.ComputeScale(vpY, refHeight, minScale, maxScale)
-		for _, child in ipairs(gui:GetChildren()) do
-			ensureScaleOnChild(child, currentScale)
-		end
+		local s, invS =
+			ResponsiveScaleMath.ComputeCanvasScaleFactor(vpY, refHeight, minScale, maxScale)
+		uiScale.Scale = s
+		canvas.Size = UDim2.fromScale(invS, invS)
 	end
 
 	local function bindCamera(cam: Camera?)
 		camJanitor:Cleanup()
 		if cam then
-			camJanitor:Add(cam:GetPropertyChangedSignal("ViewportSize"):Connect(applyAll))
+			camJanitor:Add(cam:GetPropertyChangedSignal("ViewportSize"):Connect(applyScale))
 		end
-		applyAll()
+		applyScale()
 	end
 
 	janitor:Add(gui.ChildAdded:Connect(function(child: Instance)
-		ensureScaleOnChild(child, currentScale)
+		if child ~= canvas and child:IsA("GuiObject") then
+			task.defer(function()
+				if child.Parent == gui and canvas.Parent == gui then
+					child.Parent = canvas
+				end
+			end)
+		end
 	end))
 
 	janitor:Add(workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(function()

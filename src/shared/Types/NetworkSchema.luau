@@ -34,6 +34,7 @@ local NetworkSchema = {
 		ServerBroadcast = "Rem_ServerBroadcast",
 		QueueSync = "Rem_QueueSync",
 		OpenShop = "Rem_OpenShop",
+		DevInspect = "Rem_DevInspect",
 		RaceSnapshot = "Rem_RaceSnapshot",
 	},
 }
