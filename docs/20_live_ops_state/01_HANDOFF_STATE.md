@@ -1,14 +1,14 @@
 # Live Project Handoff State — Hyper Stride: Apex Games
 **Document Tier**: Tier 3 (Updated Every Session by Agent, Audited by Brain)  
-**Last Updated**: `2026-12-25 20:50 KST`  
+**Last Updated**: `2026-12-25 21:18 KST`  
 **Updated By**: `Antigravity`
 
 ## 1. Current Roadmap Position
-- **Active Phase**: `Phase_4A_3D_Asset_Turntable_Review` (**TASK-042 Complete — Ready for Brain White-Box Audit & Human Director Gate 3B 3D Turntable Approval**)
+- **Active Phase**: `Phase_4A_3D_Asset_Turntable_Review` (**TASK-042 + TASK-042B Closure Complete — 5/5 Art/UI Skills, SSOT Concept Registry & UI State Matrix, 9/9 Baked `AssetRegistry.Models` Ready for Brain White-Box Audit & Human Director Gate 3B**)
 - **Active Stage Profile (MCPs ON)**: `stage_3_blender_3d_assets` (Blender 5.3.1 headless CLI + `blender-assets` ONLY; `roblox-studio`, `rea-analyzer`, and `motion-tools` OFF; `src/` & `assetMode="greybox"` remain strictly sealed)
 - **Project Identity**: `hyper-stride` / `Hyper Stride: Apex Games` (`configs/profiles/hyper_stride_v1.json`)
-- **Base Commit Prior to TASK-042**: `5434d97` (`v0.6.1-phase3-hardened-dp` sealed)
-- **Last Brain Audit Verdict**: `PHASE_3F_SEALED_DISPATCH_TASK_042_PHASE_4A_BLENDER_ART`
+- **Base Commit Prior to TASK-042B**: `7624d75` (`TASK-042`)
+- **Last Brain Audit Verdict**: `TASK_042B_DISPATCHED_FOR_PHASE_4A_CLOSURE`
 
 ## 2. Gate Status Dashboard
 - `[G-RESEARCH]` (Reference Game DNA + 7 Audit Fixes): `PASS`
@@ -17,7 +17,7 @@
 - `[G-BUILD]` (Rojo Build `dist/build.rbxl` w/ Wally `Janitor`, `Promise`, `ProfileStore 1.0.3` + `source_map_gen`): `PASS` (`Exit code 0`)
 - `[G-PLAYTEST]` (Studio MCP Live Phase 3E Closure Playtest): `PASS` (`HeliosLobbyHub` spawn at `Z=-220` / `CharPos=(0.0,3.8,-200.0)` w/ `WalkSpeed=16, JumpPower=50, JumpHeight=7.2`, `HyperStrideQueuePartyUI` `DisplayOrder=20` mounting `RoomCodeInput` + `JoinPartyButton` + `QuickJoinRoomButton`, Party Create/Leave `APX-101` toggling `JoinRowFrame`, `StadiumViewingDeck` parking w/ `WalkSpeed=0, JumpPower=0, JumpHeight=0.0` and `DeckStrafeDrift=0.000 studs` during 14Hz mash, `RETRY_HEAT` participant guard + auto-requeue returning to `HeliosLobbyHub` w/ `WalkSpeed=16` and `ActiveArenaPresent=false | HeliosLobbyHubPresent=true`, `0` Lua errors, `0` Infinite Yield warnings)
 - `[G-POLICY]` (`PolicyService` conservative fallback + `TextService` filtering + `ProcessReceipt` paid-Robux cap bypass + soft cap guard + `dp_stadium_hype` + Ranked-Only WR +3 Medal isolation + zero hardcoded secrets): `PASS`
-- `[G-ASSET3D]` (Blender Normalization & Turntable QA — TASK-042): `PASS` (`8/8` launch assets passed: `char_vanguard_r15` 6,176 tris, `char_zephyr_r15` 6,348 tris, `char_colossus_r15` 6,976 tris — all `< 10,742` Auto-Setup cap with separated `KineticCore` mesh/material — plus `prop_maglev_express_head` 764 tris, `prop_starting_block` 1,056 tris, `prop_finish_gate_arch` 1,064 tris, `arena_sprint_track_segment` 1,436 tris, `prop_stadium_bleacher_kit` 2,464 tris; all `nonManifoldEdges == 0`, `originCheck == PASS`, `dimensionsWithin1Pct == true`, `forwardAxisExpected == "-Y"`, `32/32` non-empty EEVEE turntable PNGs, 18-point Visual Rubric `16–18/18` with zero `0`s)
+- `[G-ASSET3D]` (Blender Normalization, Texture Baking & Turntable QA — TASK-042B): `PASS` (`9/9` complete `AssetRegistry.Models` passed: `char_vanguard_r15` 6,176 tris / wingspan `5.056 <= 5.3`, `char_zephyr_r15` 6,348 tris / wingspan `4.592 <= 4.9`, `char_colossus_r15` 6,976 tris / wingspan `6.270 <= 6.3` — all `< 10,742` Auto-Setup cap with separated `KineticCore` mesh/material & `heightErrorPct == 0.0` — plus `prop_maglev_express_head` 764 tris, `prop_starting_block` 1,056 tris, `prop_finish_gate_arch` 1,064 tris, `arena_sprint_track_segment` 1,436 tris, `prop_stadium_bleacher_kit` 2,464 tris, `prop_overdrive_sonic_cone_vfx` 608 tris; all `nonManifoldEdges == 0`, `originCheck == PASS`, `dimensionsWithin1Pct == true`, `forwardAxisExpected == "-Y"`, `9/9` Cycles-baked PNG albedo textures saved in `assets_raw/textures/` & embedded in all 9 `.glb` exports, `36/36` non-empty EEVEE turntable PNGs)
 - `[G-MOTION]` (Animation & Markers): `NOT_RUN` (Phase 4B — awaiting Human Director Gate 3B sign-off)
 
 ## 3. Completed Milestones

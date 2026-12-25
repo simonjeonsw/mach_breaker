@@ -1,6 +1,6 @@
 {
   "batchStatus": "PASS",
-  "assetCount": 8,
+  "assetCount": 9,
   "reports": [
     {
       "gate": "G-ASSET3D",
@@ -17,6 +17,10 @@
         "y": 12.139,
         "z": 0.0
       },
+      "heightErrorPct": 0.0,
+      "aPoseWingspanStuds": 5.056,
+      "aPoseMaxWingspanStuds": 5.3,
+      "aPoseWingspanWithinSpec": true,
       "forwardAxisExpected": "-Y",
       "finalDimensionsMeters": {
         "x": 1.4157,
@@ -29,6 +33,13 @@
         "z": 1.757
       },
       "pivotRule": "bottom_center",
+      "embeddedTextures": [
+        {
+          "name": "char_vanguard_r15_albedo",
+          "width": 1024,
+          "height": 1024
+        }
+      ],
       "exportedFile": "C:\\antigravity-ide\\roblox-game-factory\\Mach_Breakers\\assets_raw\\3d_exports\\char_vanguard_r15.glb",
       "previewFiles": [
         "C:\\antigravity-ide\\roblox-game-factory\\Mach_Breakers\\assets_raw\\previews\\char_vanguard_r15_front.png",
@@ -52,6 +63,10 @@
         "y": 22.87,
         "z": 0.0
       },
+      "heightErrorPct": 0.0,
+      "aPoseWingspanStuds": 4.592,
+      "aPoseMaxWingspanStuds": 4.9,
+      "aPoseWingspanWithinSpec": true,
       "forwardAxisExpected": "-Y",
       "finalDimensionsMeters": {
         "x": 1.2858,
@@ -64,6 +79,13 @@
         "z": 2.212
       },
       "pivotRule": "bottom_center",
+      "embeddedTextures": [
+        {
+          "name": "char_zephyr_r15_albedo",
+          "width": 1024,
+          "height": 1024
+        }
+      ],
       "exportedFile": "C:\\antigravity-ide\\roblox-game-factory\\Mach_Breakers\\assets_raw\\3d_exports\\char_zephyr_r15.glb",
       "previewFiles": [
         "C:\\antigravity-ide\\roblox-game-factory\\Mach_Breakers\\assets_raw\\previews\\char_zephyr_r15_front.png",
@@ -87,6 +109,10 @@
         "y": 6.616,
         "z": 0.0
       },
+      "heightErrorPct": 0.0,
+      "aPoseWingspanStuds": 6.27,
+      "aPoseMaxWingspanStuds": 6.3,
+      "aPoseWingspanWithinSpec": true,
       "forwardAxisExpected": "-Y",
       "finalDimensionsMeters": {
         "x": 1.7557,
@@ -99,6 +125,13 @@
         "z": 2.428
       },
       "pivotRule": "bottom_center",
+      "embeddedTextures": [
+        {
+          "name": "char_colossus_r15_albedo",
+          "width": 1024,
+          "height": 1024
+        }
+      ],
       "exportedFile": "C:\\antigravity-ide\\roblox-game-factory\\Mach_Breakers\\assets_raw\\3d_exports\\char_colossus_r15.glb",
       "previewFiles": [
         "C:\\antigravity-ide\\roblox-game-factory\\Mach_Breakers\\assets_raw\\previews\\char_colossus_r15_front.png",
@@ -134,6 +167,13 @@
         "z": 64.0
       },
       "pivotRule": "bottom_center",
+      "embeddedTextures": [
+        {
+          "name": "prop_maglev_express_head_albedo",
+          "width": 1024,
+          "height": 1024
+        }
+      ],
       "exportedFile": "C:\\antigravity-ide\\roblox-game-factory\\Mach_Breakers\\assets_raw\\3d_exports\\prop_maglev_express_head.glb",
       "previewFiles": [
         "C:\\antigravity-ide\\roblox-game-factory\\Mach_Breakers\\assets_raw\\previews\\prop_maglev_express_head_front.png",
@@ -169,6 +209,13 @@
         "z": 3.4
       },
       "pivotRule": "bottom_center",
+      "embeddedTextures": [
+        {
+          "name": "prop_starting_block_albedo",
+          "width": 512,
+          "height": 512
+        }
+      ],
       "exportedFile": "C:\\antigravity-ide\\roblox-game-factory\\Mach_Breakers\\assets_raw\\3d_exports\\prop_starting_block.glb",
       "previewFiles": [
         "C:\\antigravity-ide\\roblox-game-factory\\Mach_Breakers\\assets_raw\\previews\\prop_starting_block_front.png",
@@ -204,6 +251,13 @@
         "z": 8.0
       },
       "pivotRule": "bottom_center",
+      "embeddedTextures": [
+        {
+          "name": "prop_finish_gate_arch_albedo",
+          "width": 1024,
+          "height": 1024
+        }
+      ],
       "exportedFile": "C:\\antigravity-ide\\roblox-game-factory\\Mach_Breakers\\assets_raw\\3d_exports\\prop_finish_gate_arch.glb",
       "previewFiles": [
         "C:\\antigravity-ide\\roblox-game-factory\\Mach_Breakers\\assets_raw\\previews\\prop_finish_gate_arch_front.png",
@@ -239,6 +293,13 @@
         "z": 64.0
       },
       "pivotRule": "bottom_center",
+      "embeddedTextures": [
+        {
+          "name": "arena_sprint_track_segment_albedo",
+          "width": 1024,
+          "height": 1024
+        }
+      ],
       "exportedFile": "C:\\antigravity-ide\\roblox-game-factory\\Mach_Breakers\\assets_raw\\3d_exports\\arena_sprint_track_segment.glb",
       "previewFiles": [
         "C:\\antigravity-ide\\roblox-game-factory\\Mach_Breakers\\assets_raw\\previews\\arena_sprint_track_segment_front.png",
@@ -274,12 +335,61 @@
         "z": 28.0
       },
       "pivotRule": "bottom_center",
+      "embeddedTextures": [
+        {
+          "name": "prop_stadium_bleacher_kit_albedo",
+          "width": 512,
+          "height": 512
+        }
+      ],
       "exportedFile": "C:\\antigravity-ide\\roblox-game-factory\\Mach_Breakers\\assets_raw\\3d_exports\\prop_stadium_bleacher_kit.glb",
       "previewFiles": [
         "C:\\antigravity-ide\\roblox-game-factory\\Mach_Breakers\\assets_raw\\previews\\prop_stadium_bleacher_kit_front.png",
         "C:\\antigravity-ide\\roblox-game-factory\\Mach_Breakers\\assets_raw\\previews\\prop_stadium_bleacher_kit_side.png",
         "C:\\antigravity-ide\\roblox-game-factory\\Mach_Breakers\\assets_raw\\previews\\prop_stadium_bleacher_kit_back.png",
         "C:\\antigravity-ide\\roblox-game-factory\\Mach_Breakers\\assets_raw\\previews\\prop_stadium_bleacher_kit_three_quarter.png"
+      ]
+    },
+    {
+      "gate": "G-ASSET3D",
+      "assetKey": "prop_overdrive_sonic_cone_vfx",
+      "status": "PASS",
+      "triangles": 608,
+      "triangleBudget": 800,
+      "nonManifoldEdges": 0,
+      "watertightStatus": "PASS",
+      "originCheck": "PASS",
+      "dimensionsWithin1Pct": true,
+      "perAxisErrorPct": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0
+      },
+      "forwardAxisExpected": "-Y",
+      "finalDimensionsMeters": {
+        "x": 2.24,
+        "y": 2.8,
+        "z": 2.24
+      },
+      "finalDimensionsStuds": {
+        "x": 8.0,
+        "y": 8.0,
+        "z": 10.0
+      },
+      "pivotRule": "center_of_mass",
+      "embeddedTextures": [
+        {
+          "name": "prop_overdrive_sonic_cone_vfx_albedo",
+          "width": 512,
+          "height": 512
+        }
+      ],
+      "exportedFile": "C:\\antigravity-ide\\roblox-game-factory\\Mach_Breakers\\assets_raw\\3d_exports\\prop_overdrive_sonic_cone_vfx.glb",
+      "previewFiles": [
+        "C:\\antigravity-ide\\roblox-game-factory\\Mach_Breakers\\assets_raw\\previews\\prop_overdrive_sonic_cone_vfx_front.png",
+        "C:\\antigravity-ide\\roblox-game-factory\\Mach_Breakers\\assets_raw\\previews\\prop_overdrive_sonic_cone_vfx_side.png",
+        "C:\\antigravity-ide\\roblox-game-factory\\Mach_Breakers\\assets_raw\\previews\\prop_overdrive_sonic_cone_vfx_back.png",
+        "C:\\antigravity-ide\\roblox-game-factory\\Mach_Breakers\\assets_raw\\previews\\prop_overdrive_sonic_cone_vfx_three_quarter.png"
       ]
     }
   ]

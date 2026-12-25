@@ -49,6 +49,7 @@ from tools.blender_generators.style_palette_lib import (
     get_asset_target_meters,
     load_project_specs,
 )
+from tools.blender_generators.texture_baker import bake_asset_albedo_texture
 
 LAUNCH_ASSET_KEYS: List[str] = [
     "char_vanguard_r15",
@@ -59,6 +60,7 @@ LAUNCH_ASSET_KEYS: List[str] = [
     "prop_finish_gate_arch",
     "arena_sprint_track_segment",
     "prop_stadium_bleacher_kit",
+    "prop_overdrive_sonic_cone_vfx",
 ]
 
 
@@ -769,6 +771,100 @@ def build_stadium_bleacher_kit(specs: Dict[str, Any], asset_key: str) -> List[ob
     return [obj]
 
 
+def build_overdrive_sonic_cone_vfx(specs: Dict[str, Any], asset_key: str) -> List[object]:
+    """Nested beveled concentric Solar Gold & Electric Cyan sonic shockwave cone facing -Y."""
+    tx, ty, tz = get_asset_target_meters(specs, asset_key)
+    mats = build_palette_library(specs)
+    shade = specs["palette"]["shadingDefaults"]
+    ps = specs["palette"]["propSpecs"][asset_key]
+
+    b = StylizedMeshBuilder(asset_key)
+
+    max_r = min(tx, tz) * 0.50
+    segs = int(ps["ringSegments"])
+    radii_ratios = ps["ringRadiiRatios"]
+    y_positions = ps["ringYPositions"]
+    fin_count = int(ps["finCount"])
+
+    # 1. Nested beveled concentric aerodynamic shockwave rings expanding from -Y nose to +Y wake
+    ring_mats = [
+        mats["OrbitalWhite"],
+        mats["ElectricCyan"],
+        mats["EmissiveCyan"],
+        mats["EmissiveGold"],
+    ]
+    for idx, (r_rat, y_rat) in enumerate(zip(radii_ratios, y_positions)):
+        r_out = max_r * float(r_rat) * 2.0
+        # Keep true hollow center passthrough for runner while stepping thickness cleanly
+        r_in = r_out * (0.72 if idx < 2 else 0.80)
+        depth_y = ty * (0.10 if idx == 0 else 0.13)
+        flare_y = ty * (0.04 + idx * 0.025)
+        b.add_concentric_shock_ring(
+            center_y=ty * float(y_rat),
+            radius_inner=r_in,
+            radius_outer=r_out,
+            depth_y=depth_y,
+            flare_y=flare_y,
+            segments=segs,
+            mat=ring_mats[idx % len(ring_mats)],
+            smooth=False,
+        )
+
+    # 2. Inner bright Electric Cyan Mach-lip accent ring at forward leading edge (-Y)
+    b.add_concentric_shock_ring(
+        center_y=ty * float(y_positions[0]) - ty * 0.04,
+        radius_inner=max_r * float(radii_ratios[0]) * 1.45,
+        radius_outer=max_r * float(radii_ratios[0]) * 1.85,
+        depth_y=ty * 0.08,
+        flare_y=ty * 0.02,
+        segments=segs,
+        mat=mats["EmissiveCyan"],
+        smooth=False,
+    )
+
+    # 3. Four swept aerodynamic plasma speed-fin vanes at 45/135/225/315 degrees bridging the shock cone
+    for f_i in range(fin_count):
+        ang = math.radians(45.0 + f_i * (360.0 / float(fin_count)))
+        ca = math.cos(ang)
+        sa = math.sin(ang)
+        tx_dir = -sa
+        tz_dir = ca
+
+        # Closed 4-ring tapered aerodynamic blade swept from -Y inner ring to +Y outer ring
+        stations = [
+            (ty * -0.34, max_r * 0.34, max_r * 0.44, 0.030),
+            (ty * -0.05, max_r * 0.62, max_r * 0.78, 0.042),
+            (ty * 0.24, max_r * 0.80, max_r * 0.98, 0.036),
+            (ty * 0.48, max_r * 0.88, max_r * 1.00, 0.018),
+        ]
+        blade_rings = []
+        for y_p, r_in_f, r_out_f, half_t in stations:
+            blade_rings.append([
+                (ca * r_in_f - tx_dir * half_t, y_p, sa * r_in_f - tz_dir * half_t),
+                (ca * r_out_f - tx_dir * half_t * 0.65, y_p, sa * r_out_f - tz_dir * half_t * 0.65),
+                (ca * r_out_f + tx_dir * half_t * 0.65, y_p, sa * r_out_f + tz_dir * half_t * 0.65),
+                (ca * r_in_f + tx_dir * half_t, y_p, sa * r_in_f + tz_dir * half_t),
+            ])
+        b.add_loft_solid(
+            blade_rings,
+            mat=mats["SolarGold"] if f_i % 2 == 0 else mats["ElectricCyan"],
+            smooth=False,
+        )
+
+    obj = b.build_object(
+        auto_smooth_deg=shade["autoSmoothAngleDeg"],
+        grad_bottom=shade["vertexGradientBottom"],
+        grad_top=shade["vertexGradientTop"],
+        crevice_strength=shade["creviceAoStrength"],
+    )
+    pivot_rule = specs["modelsByKey"][asset_key].get("pivotRule", "center_of_mass")
+    fit_objects_to_target_bounds([obj], (tx, ty, tz), pivot_rule=pivot_rule, per_axis_exact=True)
+    nm = verify_manifold_clean([obj])
+    if nm != 0:
+        raise RuntimeError(f"{asset_key} has {nm} non-manifold edges")
+    return [obj]
+
+
 BUILDERS = {
     "char_vanguard_r15": build_r15_archetype,
     "char_zephyr_r15": build_r15_archetype,
@@ -778,6 +874,7 @@ BUILDERS = {
     "prop_finish_gate_arch": build_finish_gate_arch,
     "arena_sprint_track_segment": build_sprint_track_segment,
     "prop_stadium_bleacher_kit": build_stadium_bleacher_kit,
+    "prop_overdrive_sonic_cone_vfx": build_overdrive_sonic_cone_vfx,
 }
 
 
@@ -786,8 +883,9 @@ def generate_single_raw_asset(
     handoff_path: Path,
     manifest_path: Path,
     raw_dir: Path,
+    texture_dir: Path,
 ) -> Path:
-    """Inside Blender: build asset_key and export raw .glb into raw_dir."""
+    """Inside Blender: build asset_key, bake Roblox-safe diffuse PNG, and export raw .glb."""
     if bpy is None:
         raise RuntimeError("generate_single_raw_asset must run inside Blender")
     if asset_key not in BUILDERS:
@@ -795,7 +893,18 @@ def generate_single_raw_asset(
 
     clear_scene()
     specs = load_project_specs(handoff_path, manifest_path)
-    BUILDERS[asset_key](specs, asset_key)
+    objs = BUILDERS[asset_key](specs, asset_key)
+
+    model_spec = specs["modelsByKey"][asset_key]
+    tex_px = int(model_spec.get("maxTexturePx", 512))
+    shade = specs["palette"]["shadingDefaults"]
+    bake_asset_albedo_texture(
+        objs=objs,
+        asset_key=asset_key,
+        texture_size=tex_px,
+        texture_out_dir=texture_dir,
+        ao_strength=float(shade.get("creviceAoStrength", 0.14)),
+    )
 
     raw_dir.mkdir(parents=True, exist_ok=True)
     raw_path = raw_dir / f"{asset_key}.glb"
@@ -835,6 +944,7 @@ def run_batch_orchestrator(args: argparse.Namespace) -> int:
     handoff_path = Path(args.handoff).resolve()
     manifest_path = Path(args.manifest).resolve()
     raw_dir = Path(args.raw_dir).resolve()
+    texture_dir = Path(args.texture_dir).resolve()
     export_dir = Path(args.export_dir).resolve()
     preview_dir = Path(args.preview_dir).resolve()
     normalizer_script = (REPO_ROOT / "tools" / "blender_normalize_roblox.py").resolve()
@@ -845,7 +955,7 @@ def run_batch_orchestrator(args: argparse.Namespace) -> int:
     all_passed = True
 
     for key in keys:
-        # Step 1: Generate raw .glb in Blender headless
+        # Step 1: Generate raw .glb + baked PNG albedo texture in Blender headless
         gen_cmd = [
             blender_exe,
             "--background",
@@ -861,6 +971,8 @@ def run_batch_orchestrator(args: argparse.Namespace) -> int:
             str(manifest_path),
             "--raw-dir",
             str(raw_dir),
+            "--texture-dir",
+            str(texture_dir),
         ]
         gen_res = subprocess.run(gen_cmd, capture_output=True, text=True, check=False)
         if gen_res.returncode != 0:
@@ -931,6 +1043,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--handoff", default=str(REPO_ROOT / "docs/10_project_blueprints/06_ASSET_HANDOFF.json"))
     parser.add_argument("--manifest", default=str(REPO_ROOT / "PROJECT_MANIFEST.json"))
     parser.add_argument("--raw-dir", default=str(REPO_ROOT / "assets_raw/raw_3d"))
+    parser.add_argument("--texture-dir", default=str(REPO_ROOT / "assets_raw/textures"))
     parser.add_argument("--export-dir", default=str(REPO_ROOT / "assets_raw/3d_exports"))
     parser.add_argument("--preview-dir", default=str(REPO_ROOT / "assets_raw/previews"))
     parser.add_argument("--report-out", default=str(REPO_ROOT / "assets_raw/previews/g_asset3d_launch_report.json"))
@@ -952,6 +1065,7 @@ def main() -> None:
             handoff_path=Path(args.handoff),
             manifest_path=Path(args.manifest),
             raw_dir=Path(args.raw_dir),
+            texture_dir=Path(args.texture_dir),
         )
         print(json.dumps({"generatedRaw": str(raw_path), "assetKey": args.asset_key}))
         return

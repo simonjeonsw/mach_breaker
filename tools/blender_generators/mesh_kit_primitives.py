@@ -304,6 +304,55 @@ class StylizedMeshBuilder:
         self.add_cylinder_between(tuple(collar_a), tuple(collar_b), outer_radius * 1.18, outer_radius * 1.18, segments=10, mat=collar_mat, mirror_x=mirror_x)
         self.add_cylinder_between(tuple(mid), tuple(v1), outer_radius * 0.58, outer_radius * 0.58, segments=10, mat=rod_mat, mirror_x=mirror_x)
 
+    def add_concentric_shock_ring(
+        self,
+        center_y: float,
+        radius_inner: float,
+        radius_outer: float,
+        depth_y: float,
+        flare_y: float = 0.0,
+        segments: int = 12,
+        mat: object | None = None,
+        smooth: bool = False,
+    ) -> None:
+        """Add a closed, watertight hollow aerodynamic shockwave ring facing -Y.
+
+        Builds a closed toroidal loop of 4-point beveled/chamfered cross-section profiles
+        around the Y axis with zero open boundaries and zero non-manifold edges.
+        """
+        m_idx = self.mat_index(mat) if mat is not None else 0
+        tmp = bmesh.new()
+        hy = depth_y * 0.5
+        # 4-point swept diamond/chamfered ring cross-section in (r, y_offset)
+        r_mid = (radius_inner + radius_outer) * 0.5
+        profile = [
+            (radius_inner, -hy),
+            (r_mid, -hy - flare_y * 0.35),
+            (radius_outer, hy + flare_y),
+            (r_mid, hy),
+        ]
+        n_prof = len(profile)
+        rings_v = []
+        for s_i in range(segments):
+            ang = (2.0 * math.pi * s_i) / float(segments)
+            ca = math.cos(ang)
+            sa = math.sin(ang)
+            ring = []
+            for r_val, y_off in profile:
+                ring.append(tmp.verts.new((ca * r_val, center_y + y_off, sa * r_val)))
+            rings_v.append(ring)
+
+        for s_i in range(segments):
+            r0 = rings_v[s_i]
+            r1 = rings_v[(s_i + 1) % segments]
+            for p_i in range(n_prof):
+                p_j = (p_i + 1) % n_prof
+                tmp.faces.new((r0[p_i], r0[p_j], r1[p_j], r1[p_i]))
+
+        bmesh.ops.recalc_face_normals(tmp, faces=tmp.faces)
+        self._append_bmesh(tmp, m_idx, smooth=smooth)
+        tmp.free()
+
     def _append_bmesh(self, src: object, mat_idx: int, smooth: bool = True) -> None:
         vert_map = {}
         for v in src.verts:

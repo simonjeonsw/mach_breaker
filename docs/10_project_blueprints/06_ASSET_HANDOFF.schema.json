@@ -70,6 +70,10 @@
               }
             }
           },
+          "aPoseMaxWingspanStuds": {
+            "type": "number",
+            "description": "Optional maximum A-Pose fingertip-to-fingertip wingspan in studs for rigged player_avatar assets (must stay below lane spacing)."
+          },
           "pivotRule": {
             "type": "string",
             "enum": [

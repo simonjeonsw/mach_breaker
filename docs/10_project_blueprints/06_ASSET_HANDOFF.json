@@ -8,6 +8,7 @@
       "logicalKey": "char_vanguard_r15",
       "category": "player_avatar",
       "boundingBoxStuds": { "x": 3.0, "y": 6.20, "z": 2.0 },
+      "aPoseMaxWingspanStuds": 5.3,
       "pivotRule": "bottom_center",
       "maxTriangles": 12000,
       "maxTexturePx": 1024,
@@ -24,6 +25,7 @@
       "logicalKey": "char_zephyr_r15",
       "category": "player_avatar",
       "boundingBoxStuds": { "x": 2.6, "y": 5.85, "z": 1.8 },
+      "aPoseMaxWingspanStuds": 4.9,
       "pivotRule": "bottom_center",
       "maxTriangles": 12000,
       "maxTexturePx": 1024,
@@ -40,6 +42,7 @@
       "logicalKey": "char_colossus_r15",
       "category": "player_avatar",
       "boundingBoxStuds": { "x": 4.0, "y": 6.80, "z": 2.6 },
+      "aPoseMaxWingspanStuds": 6.3,
       "pivotRule": "bottom_center",
       "maxTriangles": 12000,
       "maxTexturePx": 1024,
@@ -116,6 +119,7 @@
       "rigType": "none",
       "forwardAxisBlender": "-Y",
       "exportFormat": "glb",
+      "conceptSheetPath": "assets_raw/concepts/prop_overdrive_sonic_cone_turnaround.png",
       "robloxPackageId": null
     },
     {

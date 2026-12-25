@@ -277,6 +277,12 @@
       "canopyRibCount": 5,
       "aisleWidthRatio": 0.09,
       "railingHeightRatio": 0.14
+    },
+    "prop_overdrive_sonic_cone_vfx": {
+      "ringSegments": 12,
+      "ringRadiiRatios": [0.16, 0.30, 0.43, 0.50],
+      "ringYPositions": [-0.46, -0.20, 0.10, 0.42],
+      "finCount": 4
     }
   }
 }

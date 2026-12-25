@@ -304,13 +304,44 @@ def main():
     fmt = spec.get("exportFormat", "glb")
     export_path = Path(args.export_dir) / f"{args.asset_key}.{fmt}"
     is_rigged = spec.get("rigType", "none") != "none"
+
+    # Reconcile A-Pose wingspan vs standing height for rigged characters (TASK-042B [ART-FIX-3])
+    final_studs_x = round(final_size_m.x / ratio, 3)
+    final_studs_y = round(final_size_m.z / ratio, 3)
+    final_studs_z = round(final_size_m.y / ratio, 3)
+    rig_metrics = {}
+    rig_checks_ok = True
+    if is_rigged:
+        height_err_pct = round((abs(final_studs_y - float(bbox["y"])) / max(float(bbox["y"]), 1e-6)) * 100.0, 3)
+        max_wingspan = spec.get("aPoseMaxWingspanStuds")
+        wingspan_ok = True if max_wingspan is None else (final_studs_x <= float(max_wingspan) + 1e-3)
+        rig_metrics = {
+            "heightErrorPct": height_err_pct,
+            "aPoseWingspanStuds": final_studs_x,
+            "aPoseMaxWingspanStuds": max_wingspan,
+            "aPoseWingspanWithinSpec": wingspan_ok,
+        }
+        rig_checks_ok = (height_err_pct <= 1.0) and wingspan_ok
+
+    embedded_textures = [
+        {"name": img.name, "width": int(img.size[0]), "height": int(img.size[1])}
+        for img in bpy.data.images
+        if img.size[0] > 0 and img.size[1] > 0
+    ]
+
     export_asset(export_path, fmt, is_rigged)
 
     preview_files = []
     if not args.skip_render:
         preview_files = render_turntable_4_angles(objs, Path(args.preview_dir), args.asset_key)
 
-    passed = (final_tris <= hard_cap) and (non_manifold == 0) and (origin_check == "PASS")
+    passed = (
+        (final_tris <= hard_cap)
+        and (non_manifold == 0)
+        and (origin_check == "PASS")
+        and dims_within_1pct
+        and rig_checks_ok
+    )
     report = {
         "gate": "G-ASSET3D",
         "assetKey": args.asset_key,
@@ -322,10 +353,12 @@ def main():
         "originCheck": origin_check,
         "dimensionsWithin1Pct": dims_within_1pct,
         "perAxisErrorPct": per_axis_error_pct,
+        **rig_metrics,
         "forwardAxisExpected": forward_axis,
         "finalDimensionsMeters": {"x": round(final_size_m.x, 4), "y": round(final_size_m.y, 4), "z": round(final_size_m.z, 4)},
-        "finalDimensionsStuds": {"x": round(final_size_m.x / ratio, 3), "y": round(final_size_m.z / ratio, 3), "z": round(final_size_m.y / ratio, 3)},
+        "finalDimensionsStuds": {"x": final_studs_x, "y": final_studs_y, "z": final_studs_z},
         "pivotRule": pivot_rule,
+        "embeddedTextures": embedded_textures,
         "exportedFile": str(export_path),
         "previewFiles": preview_files,
     }
