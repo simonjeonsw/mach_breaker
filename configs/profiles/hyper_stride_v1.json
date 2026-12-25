@@ -696,5 +696,24 @@
     "enforcePolicyService": true,
     "enforceTextFiltering": true
   },
+  "visualsAndTraining": {
+    "lightingClockTime": 11.0,
+    "lightingBrightness": 2.1,
+    "atmosphereDensity": 0.18,
+    "atmosphereGlare": 0.05,
+    "bloomIntensity": 0.14,
+    "bloomSize": 14,
+    "bloomThreshold": 1.45,
+    "speedLineTransHigh": 0.58,
+    "speedLineTransMedium": 0.76,
+    "shockwaveInitialTransparency": 0.38,
+    "defaultRunAnimId": "rbxassetid://507767714",
+    "defaultIdleAnimId": "rbxassetid://507766388",
+    "trainingCornerOriginX": -38.0,
+    "trainingCornerOriginZ": -252.0,
+    "trainingSprintWalkSpeed": 28.0,
+    "trainingSprintDurationSec": 2.0,
+    "trainingLeapVelocityY": 48.0
+  },
   "assetMode": "greybox"
 }

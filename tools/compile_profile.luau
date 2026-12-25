@@ -322,6 +322,25 @@ export type ActiveProfileType = {
 		eventRotation: { string },
 		rounds: { number },
 	},
+	visualsAndTraining: {
+		atmosphereDensity: number,
+		atmosphereGlare: number,
+		bloomIntensity: number,
+		bloomSize: number,
+		bloomThreshold: number,
+		defaultIdleAnimId: string,
+		defaultRunAnimId: string,
+		lightingBrightness: number,
+		lightingClockTime: number,
+		shockwaveInitialTransparency: number,
+		speedLineTransHigh: number,
+		speedLineTransMedium: number,
+		trainingCornerOriginX: number,
+		trainingCornerOriginZ: number,
+		trainingLeapVelocityY: number,
+		trainingSprintDurationSec: number,
+		trainingSprintWalkSpeed: number,
+	},
 }
 ]]
 

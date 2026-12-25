@@ -7,6 +7,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
+local ActiveProfile = require(ReplicatedStorage.Shared.Profiles.ActiveProfile)
 local AssetRegistry = require(ReplicatedStorage.Shared.AssetRegistry)
 local EntityVisualAdapter = require(ReplicatedStorage.Shared.Visuals.EntityVisualAdapter)
 
@@ -129,14 +130,17 @@ function VfxManager._setSpeedLinesVisible(self: VfxManagerInstance, visible: boo
 
 	gui.Enabled = true
 	self._speedLinesPhase += dt * 16
-	local baseTrans = if self._quality == "High" then 0.35 else 0.62
+	local vt = ActiveProfile.visualsAndTraining
+	local baseTrans = if self._quality == "High"
+		then vt.speedLineTransHigh
+		else vt.speedLineTransMedium
 	for idx, bar in ipairs(self._speedLinesBars) do
 		local pulse = 0.5 + 0.5 * math.sin(self._speedLinesPhase + idx * 1.3)
 		bar.BackgroundColor3 = if idx % 2 == 0
 			then self._auraPrimaryColor
 			else self._auraSecondaryColor
-		bar.BackgroundTransparency = math.clamp(baseTrans + (1 - pulse) * 0.42, 0.2, 0.95)
-		local len = 64 + pulse * 68
+		bar.BackgroundTransparency = math.clamp(baseTrans + (1 - pulse) * 0.28, 0.45, 0.96)
+		local len = 58 + pulse * 52
 		bar.Size = UDim2.fromOffset(len, 4)
 	end
 end
@@ -242,7 +246,7 @@ function VfxManager.TriggerOverdriveShockwave(self: VfxManagerInstance, worldPos
 	ring.CanCollide = false
 	ring.Material = Enum.Material.Neon
 	ring.Color = self._auraPrimaryColor
-	ring.Transparency = 0.15
+	ring.Transparency = ActiveProfile.visualsAndTraining.shockwaveInitialTransparency
 	ring.Size = Vector3.new(0.8, 3.0, 3.0)
 	ring.CFrame = CFrame.new(worldPos) * CFrame.Angles(0, math.rad(90), 0)
 	ring.Parent = arena

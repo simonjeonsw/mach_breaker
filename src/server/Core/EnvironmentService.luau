@@ -9,11 +9,13 @@ local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
 
 local Janitor = require(ReplicatedStorage.Packages.Janitor)
 local ActiveProfile = require(ReplicatedStorage.Shared.Profiles.ActiveProfile)
 local GameTypes = require(ReplicatedStorage.Shared.Types.GameTypes)
 local Remotes = require(ReplicatedStorage.Shared.Network.Remotes)
+local AssetTemplateResolver = require(script.Parent.Parent.Visuals.AssetTemplateResolver)
 
 export type JumbotronRecord = {
 	eventId: string,
@@ -84,6 +86,7 @@ export type EnvironmentServiceInstance = typeof(setmetatable(
 		_jumbotronLines: { [string]: TextLabel },
 		_championLabel: TextLabel?,
 		_warmupCooldown: { [number]: number },
+		_trainingCooldown: { [number]: number },
 		_parkedUserIds: { [number]: boolean },
 		_warmupTokenByUser: { [number]: number },
 		_charConnections: { [number]: RBXScriptConnection },
@@ -128,6 +131,7 @@ function EnvironmentService.new(): EnvironmentServiceInstance
 		_jumbotronLines = {} :: { [string]: TextLabel },
 		_championLabel = nil :: TextLabel?,
 		_warmupCooldown = {} :: { [number]: number },
+		_trainingCooldown = {} :: { [number]: number },
 		_parkedUserIds = {} :: { [number]: boolean },
 		_warmupTokenByUser = {} :: { [number]: number },
 		_charConnections = {} :: { [number]: RBXScriptConnection },
@@ -148,8 +152,9 @@ function EnvironmentService.Init(self: EnvironmentServiceInstance, remotes: Remo
 end
 
 function EnvironmentService._setupPersistentLighting(self: EnvironmentServiceInstance)
-	Lighting.ClockTime = 10.5
-	Lighting.Brightness = 2.4
+	local vt = ActiveProfile.visualsAndTraining
+	Lighting.ClockTime = vt.lightingClockTime
+	Lighting.Brightness = vt.lightingBrightness
 	Lighting.Ambient = Color3.fromRGB(115, 132, 160)
 	Lighting.OutdoorAmbient = Color3.fromRGB(145, 165, 195)
 	Lighting.GlobalShadows = true
@@ -160,12 +165,12 @@ function EnvironmentService._setupPersistentLighting(self: EnvironmentServiceIns
 	end
 	local atmo = Instance.new("Atmosphere")
 	atmo.Name = "HyperStrideAtmosphere"
-	atmo.Density = 0.22
+	atmo.Density = vt.atmosphereDensity
 	atmo.Offset = 0.1
 	atmo.Color = Color3.fromRGB(190, 220, 255)
 	atmo.Decay = Color3.fromRGB(92, 128, 192)
-	atmo.Glare = 0.15
-	atmo.Haze = 1.1
+	atmo.Glare = vt.atmosphereGlare
+	atmo.Haze = 1.0
 	atmo.Parent = Lighting
 	self._janitor:Add(atmo, "Destroy")
 
@@ -175,9 +180,9 @@ function EnvironmentService._setupPersistentLighting(self: EnvironmentServiceIns
 	end
 	local bloom = Instance.new("BloomEffect")
 	bloom.Name = "HyperStrideBloom"
-	bloom.Intensity = 0.32
-	bloom.Size = 18
-	bloom.Threshold = 1.15
+	bloom.Intensity = vt.bloomIntensity
+	bloom.Size = vt.bloomSize
+	bloom.Threshold = vt.bloomThreshold
 	bloom.Parent = Lighting
 	self._janitor:Add(bloom, "Destroy")
 end
@@ -618,6 +623,238 @@ function EnvironmentService._buildHeliosLobbyHub(self: EnvironmentServiceInstanc
 	champLbl.Parent = jBg
 	self._championLabel = champLbl
 
+	-- 5B. Shared Apex Training Corner (South-West Corner, clear of Queue Gates & Warmup Pad)
+	local vt = ActiveProfile.visualsAndTraining
+	local tcX = vt.trainingCornerOriginX
+	local tcZ = vt.trainingCornerOriginZ
+	local trainingFolder = Instance.new("Folder")
+	trainingFolder.Name = "ApexTrainingCorner"
+	trainingFolder.Parent = hub
+
+	-- Clean athletic zone deck pad
+	makePart(
+		"TrainingCornerDeck",
+		Vector3.new(34, 0.3, 22),
+		CFrame.new(tcX, 0.15, tcZ),
+		Color3.fromRGB(36, 46, 66),
+		Enum.Material.SmoothPlastic,
+		trainingFolder,
+		true
+	)
+
+	-- Station 1: Hyper Treadmill Pad (TrainingPad_Sprint)
+	local sprintPad = makePart(
+		"TrainingPad_Sprint",
+		Vector3.new(8.5, 0.45, 12.0),
+		CFrame.new(tcX - 11.0, 0.4, tcZ),
+		Color3.fromRGB(0, 145, 255),
+		Enum.Material.SmoothPlastic,
+		trainingFolder,
+		false
+	)
+	makePart(
+		"TrainingPad_Sprint_Trim",
+		Vector3.new(7.2, 0.14, 10.6),
+		CFrame.new(tcX - 11.0, 0.65, tcZ),
+		Color3.fromRGB(0, 212, 255),
+		Enum.Material.Neon,
+		trainingFolder,
+		false,
+		0.45
+	)
+	local sprintBill = Instance.new("BillboardGui")
+	sprintBill.Size = UDim2.fromScale(10, 2.8)
+	sprintBill.StudsOffset = Vector3.new(0, 4.2, 0)
+	sprintBill.MaxDistance = 95
+	sprintBill.Parent = sprintPad
+	local sprintLbl = Instance.new("TextLabel")
+	sprintLbl.Size = UDim2.fromScale(1, 1)
+	sprintLbl.BackgroundColor3 = Color3.fromRGB(16, 22, 34)
+	sprintLbl.BackgroundTransparency = 0.2
+	sprintLbl.Font = Enum.Font.GothamBlack
+	sprintLbl.TextScaled = true
+	sprintLbl.TextColor3 = Color3.fromRGB(0, 212, 255)
+	sprintLbl.Text = "HYPER TREADMILL"
+	sprintLbl.Parent = sprintBill
+
+	self._janitor:Add(sprintPad.Touched:Connect(function(hit: BasePart)
+		local char = hit.Parent
+		if not char then
+			return
+		end
+		local player = Players:GetPlayerFromCharacter(char)
+		if not player or self._parkedUserIds[player.UserId] == true then
+			return
+		end
+		local now = os.clock()
+		if (self._trainingCooldown[player.UserId] or 0) > now then
+			return
+		end
+		self._trainingCooldown[player.UserId] = now + 2.2
+		local hum = char:FindFirstChildOfClass("Humanoid")
+		if hum then
+			local token = (self._warmupTokenByUser[player.UserId] or 0) + 1
+			self._warmupTokenByUser[player.UserId] = token
+			hum.WalkSpeed = vt.trainingSprintWalkSpeed
+			sprintLbl.Text = "WARMUP: SPRINT RHYTHM READY!"
+			sprintLbl.TextColor3 = Color3.fromRGB(255, 208, 0)
+			task.delay(vt.trainingSprintDurationSec, function()
+				if
+					self._warmupTokenByUser[player.UserId] == token
+					and not self._parkedUserIds[player.UserId]
+					and hum.Parent ~= nil
+				then
+					hum.WalkSpeed = LOBBY_WALK_SPEED
+				end
+				if sprintLbl.Parent ~= nil then
+					sprintLbl.Text = "HYPER TREADMILL"
+					sprintLbl.TextColor3 = Color3.fromRGB(0, 212, 255)
+				end
+			end)
+		end
+	end))
+
+	-- Station 2: Kinetic Power Bag (TrainingPad_Smash) with ProximityPrompt
+	makePart(
+		"TrainingPad_Smash",
+		Vector3.new(7.5, 0.45, 7.5),
+		CFrame.new(tcX, 0.4, tcZ),
+		Color3.fromRGB(235, 48, 76),
+		Enum.Material.SmoothPlastic,
+		trainingFolder,
+		false
+	)
+	local smashBag = makePart(
+		"KineticPowerBag",
+		Vector3.new(2.8, 6.2, 2.8),
+		CFrame.new(tcX, 3.7, tcZ),
+		Color3.fromRGB(48, 58, 76),
+		Enum.Material.Metal,
+		trainingFolder,
+		true
+	)
+	local smashBand = makePart(
+		"KineticPowerBag_Ring",
+		Vector3.new(3.0, 0.9, 3.0),
+		CFrame.new(tcX, 4.2, tcZ),
+		Color3.fromRGB(240, 196, 24),
+		Enum.Material.Neon,
+		trainingFolder,
+		false,
+		0.35
+	)
+	local smashPrompt = Instance.new("ProximityPrompt")
+	smashPrompt.Name = "PowerSmashPrompt"
+	smashPrompt.ActionText = "Practice Power Smash [E]"
+	smashPrompt.ObjectText = "Kinetic Power Bag"
+	smashPrompt.MaxActivationDistance = 12
+	smashPrompt.HoldDuration = 0
+	smashPrompt.RequiresLineOfSight = false
+	smashPrompt.Parent = smashBag
+
+	local smashBill = Instance.new("BillboardGui")
+	smashBill.Size = UDim2.fromScale(10, 2.8)
+	smashBill.StudsOffset = Vector3.new(0, 4.5, 0)
+	smashBill.MaxDistance = 95
+	smashBill.Parent = smashBag
+	local smashLbl = Instance.new("TextLabel")
+	smashLbl.Size = UDim2.fromScale(1, 1)
+	smashLbl.BackgroundColor3 = Color3.fromRGB(16, 22, 34)
+	smashLbl.BackgroundTransparency = 0.2
+	smashLbl.Font = Enum.Font.GothamBlack
+	smashLbl.TextScaled = true
+	smashLbl.TextColor3 = Color3.fromRGB(255, 208, 0)
+	smashLbl.Text = "KINETIC POWER BAG [E]"
+	smashLbl.Parent = smashBill
+
+	self._janitor:Add(smashPrompt.Triggered:Connect(function()
+		local ring = Instance.new("Part")
+		ring.Name = "TrainingSmashPulse"
+		ring.Shape = Enum.PartType.Cylinder
+		ring.Anchored = true
+		ring.CanCollide = false
+		ring.Material = Enum.Material.Neon
+		ring.Color = Color3.fromRGB(240, 196, 24)
+		ring.Transparency = 0.42
+		ring.Size = Vector3.new(0.4, 3.0, 3.0)
+		ring.CFrame = smashBand.CFrame * CFrame.Angles(0, 0, math.rad(90))
+		ring.Parent = trainingFolder
+
+		smashLbl.Text = "POWER SMASH HIT!"
+		local tw = TweenService:Create(
+			ring,
+			TweenInfo.new(0.4, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+			{ Size = Vector3.new(0.6, 11.0, 11.0), Transparency = 1 }
+		)
+		tw.Completed:Connect(function()
+			if ring.Parent then
+				ring:Destroy()
+			end
+		end)
+		tw:Play()
+		task.delay(0.8, function()
+			if smashLbl.Parent then
+				smashLbl.Text = "KINETIC POWER BAG [E]"
+			end
+		end)
+	end))
+
+	-- Station 3: Aero Leap Pad (TrainingPad_Glide) — clean vertical bounce bounded inside 14-stud void walls
+	local glidePad = makePart(
+		"TrainingPad_Glide",
+		Vector3.new(8.0, 0.45, 8.0),
+		CFrame.new(tcX + 11.0, 0.4, tcZ),
+		Color3.fromRGB(0, 210, 125),
+		Enum.Material.SmoothPlastic,
+		trainingFolder,
+		false
+	)
+	makePart(
+		"TrainingPad_Glide_Ring",
+		Vector3.new(6.4, 0.14, 6.4),
+		CFrame.new(tcX + 11.0, 0.65, tcZ),
+		Color3.fromRGB(0, 230, 118),
+		Enum.Material.Neon,
+		trainingFolder,
+		false,
+		0.45
+	)
+	local glideBill = Instance.new("BillboardGui")
+	glideBill.Size = UDim2.fromScale(10, 2.8)
+	glideBill.StudsOffset = Vector3.new(0, 4.2, 0)
+	glideBill.MaxDistance = 95
+	glideBill.Parent = glidePad
+	local glideLbl = Instance.new("TextLabel")
+	glideLbl.Size = UDim2.fromScale(1, 1)
+	glideLbl.BackgroundColor3 = Color3.fromRGB(16, 22, 34)
+	glideLbl.BackgroundTransparency = 0.2
+	glideLbl.Font = Enum.Font.GothamBlack
+	glideLbl.TextScaled = true
+	glideLbl.TextColor3 = Color3.fromRGB(0, 230, 118)
+	glideLbl.Text = "AERO LEAP PAD"
+	glideLbl.Parent = glideBill
+
+	self._janitor:Add(glidePad.Touched:Connect(function(hit: BasePart)
+		local char = hit.Parent
+		if not char then
+			return
+		end
+		local player = Players:GetPlayerFromCharacter(char)
+		if not player or self._parkedUserIds[player.UserId] == true then
+			return
+		end
+		local now = os.clock()
+		if (self._trainingCooldown[player.UserId] or 0) > now then
+			return
+		end
+		self._trainingCooldown[player.UserId] = now + 1.2
+		local hrp = char:FindFirstChild("HumanoidRootPart")
+		if hrp and hrp:IsA("BasePart") then
+			local curVel = hrp.AssemblyLinearVelocity
+			hrp.AssemblyLinearVelocity = Vector3.new(curVel.X, vt.trainingLeapVelocityY, curVel.Z)
+		end
+	end))
+
 	-- 6. Safe Stadium Viewing Deck / Race Parking Platform (Y = 42, Z = -90)
 	-- Keeps active racers' real Roblox characters safely supported during heats (zero void falls!)
 	makePart(
@@ -790,6 +1027,7 @@ function EnvironmentService.Start(self: EnvironmentServiceInstance)
 		end
 	end
 
+	AssetTemplateResolver.EnsureTemplatesFolder()
 	self:_setupPersistentLighting()
 	self:_buildHeliosLobbyHub()
 

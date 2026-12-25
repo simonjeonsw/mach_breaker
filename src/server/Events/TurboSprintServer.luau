@@ -3,6 +3,7 @@
 -- Implements IEventModule; spawns Hyperloop speed-feel Greybox arena & cleans up deterministically via Janitor.
 -- Implements ALL 7 advertised Casual Passives per-lane via ArchetypePassives (never mutates shared configs).
 
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Janitor = require(ReplicatedStorage.Packages.Janitor)
@@ -10,12 +11,15 @@ local ActiveProfile = require(ReplicatedStorage.Shared.Profiles.ActiveProfile)
 local AssetRegistry = require(ReplicatedStorage.Shared.AssetRegistry)
 local GameTypes = require(ReplicatedStorage.Shared.Types.GameTypes)
 local NetworkSchema = require(ReplicatedStorage.Shared.Types.NetworkSchema)
+local EntityVisualAdapter = require(ReplicatedStorage.Shared.Visuals.EntityVisualAdapter)
 local ArchetypePassives = require(ReplicatedStorage.Shared.MathCore.ArchetypePassives)
 local RendaPhysics = require(ReplicatedStorage.Shared.MathCore.RendaPhysics)
 local RhythmCombo = require(ReplicatedStorage.Shared.MathCore.RhythmCombo)
 local SprintKinematics = require(ReplicatedStorage.Shared.MathCore.SprintKinematics)
 local BotController = require(ReplicatedStorage.Shared.MathCore.BotController)
 local VerdictEngine = require(ReplicatedStorage.Shared.MathCore.VerdictEngine)
+local AssetTemplateResolver = require(script.Parent.Parent.Visuals.AssetTemplateResolver)
+local PlayerAvatarRigFactory = require(script.Parent.Parent.Visuals.PlayerAvatarRigFactory)
 
 export type LaneSimState = {
 	roster: GameTypes.LaneRosterEntry,
@@ -29,7 +33,7 @@ export type LaneSimState = {
 	bot: BotController.BotState?,
 	botConfig: BotController.BotConfig?,
 	rankedValid: boolean,
-	rigPart: BasePart?,
+	rigPart: Instance?,
 }
 
 local LANE_SPACING_STUDS = 6.5
@@ -50,8 +54,8 @@ export type TurboSprintServerInstance = typeof(setmetatable(
 		DurationSec: number,
 		_janitor: any,
 		_arenaFolder: Folder?,
-		_maglevPart: BasePart?,
-		_maglevCars: { BasePart },
+		_maglevPart: Instance?,
+		_maglevCars: { Instance },
 		_maglevPosNorm: number,
 		_matchConfig: GameTypes.MatchConfig?,
 		_activeModeId: GameTypes.GameModeId,
@@ -174,8 +178,8 @@ function TurboSprintServer.new(): TurboSprintServerInstance
 		DurationSec = ev00.durationSec,
 		_janitor = Janitor.new(),
 		_arenaFolder = nil :: Folder?,
-		_maglevPart = nil :: BasePart?,
-		_maglevCars = {} :: { BasePart },
+		_maglevPart = nil :: Instance?,
+		_maglevCars = {} :: { Instance },
 		_maglevPosNorm = 0,
 		_matchConfig = nil :: GameTypes.MatchConfig?,
 		_activeModeId = "CASUAL_HEAT" :: GameTypes.GameModeId,
@@ -206,20 +210,6 @@ function TurboSprintServer.SetTelemetryCallbacks(
 )
 	self._onHumanOverdrive = onHumanOverdrive
 	self._onHumanFinish = onHumanFinish
-end
-
-local function colorFromHex(hex: string, fallback: Color3): Color3
-	local clean = string.gsub(hex, "#", "")
-	if #clean ~= 6 then
-		return fallback
-	end
-	local r = tonumber(string.sub(clean, 1, 2), 16)
-	local g = tonumber(string.sub(clean, 3, 4), 16)
-	local b = tonumber(string.sub(clean, 5, 6), 16)
-	if r and g and b then
-		return Color3.fromRGB(r, g, b)
-	end
-	return fallback
 end
 
 function TurboSprintServer._spawnGreyboxArena(self: TurboSprintServerInstance)
@@ -425,17 +415,13 @@ function TurboSprintServer._spawnGreyboxArena(self: TurboSprintServerInstance)
 		0
 	)
 
-	-- 8 starting blocks
-	local blockSpec = AssetRegistry.GetModelSpec("prop_starting_block")
+	-- 8 starting blocks resolved via AssetTemplateResolver (hot-swappable)
 	for laneIdx = 1, GameTypes.MAX_LANES do
 		local lx = TurboSprintServer.LaneX(laneIdx)
-		makeGreyboxPart(
-			string.format("StartingBlock_%d", laneIdx),
-			"prop_starting_block",
-			CFrame.new(lx, blockSpec.sizeStuds.y * 0.5, LANE_START_Z - 2.0),
-			arena,
-			nil
-		)
+		local block = AssetTemplateResolver.SpawnModel("prop_starting_block")
+		block.Name = string.format("StartingBlock_%d", laneIdx)
+		block.Parent = arena
+		EntityVisualAdapter.SetWorldPose(block, Vector3.new(lx, 0, LANE_START_Z - 2.0), math.pi)
 	end
 
 	-- 70% Overdrive gate marker line
@@ -447,53 +433,15 @@ function TurboSprintServer._spawnGreyboxArena(self: TurboSprintServerInstance)
 		Color3.fromRGB(255, 208, 0),
 		Enum.Material.Neon,
 		arena,
-		0
+		0.25
 	)
 
-	-- HOLLOW Finish Gate Arch at exact 100m (357.14 studs) — Left/Right pillars + top crossbar + translucent tape!
+	-- HOLLOW Finish Gate Arch at exact 100m (357.14 studs) via AssetTemplateResolver
 	local finishZ = self._trackLengthStuds
-	makePart(
-		"FinishGatePillar_L",
-		Vector3.new(3.2, 26.0, 4.0),
-		CFrame.new(-30.5, 13.0, finishZ),
-		Color3.fromRGB(255, 208, 0),
-		Enum.Material.SmoothPlastic,
-		arena,
-		0
-	)
-	makePart(
-		"FinishGatePillar_R",
-		Vector3.new(3.2, 26.0, 4.0),
-		CFrame.new(30.5, 13.0, finishZ),
-		Color3.fromRGB(255, 208, 0),
-		Enum.Material.SmoothPlastic,
-		arena,
-		0
-	)
-	local finishBar = makePart(
-		"FinishGateArch",
-		Vector3.new(64.2, 3.6, 4.2),
-		CFrame.new(0, 25.5, finishZ),
-		Color3.fromRGB(255, 208, 0),
-		Enum.Material.Neon,
-		arena,
-		0
-	)
-	local finishBill = Instance.new("BillboardGui")
-	finishBill.Size = UDim2.fromScale(24, 4.5)
-	finishBill.StudsOffset = Vector3.new(0, 4.6, 0)
-	finishBill.MaxDistance = 420
-	finishBill.AlwaysOnTop = false
-	finishBill.Parent = finishBar
-	local finishTxt = Instance.new("TextLabel")
-	finishTxt.Size = UDim2.fromScale(1, 1)
-	finishTxt.BackgroundColor3 = Color3.fromRGB(16, 22, 34)
-	finishTxt.BackgroundTransparency = 0.15
-	finishTxt.Font = Enum.Font.GothamBlack
-	finishTxt.TextScaled = true
-	finishTxt.TextColor3 = Color3.fromRGB(255, 208, 0)
-	finishTxt.Text = "FINISH — 100m"
-	finishTxt.Parent = finishBill
+	local finishArch = AssetTemplateResolver.SpawnModel("prop_finish_gate_arch")
+	finishArch.Name = "FinishGateArch"
+	finishArch.Parent = arena
+	EntityVisualAdapter.SetWorldPose(finishArch, Vector3.new(0, 0, finishZ), 0)
 
 	-- Hanging translucent Solar Gold finish tape (non-solid, runs cleanly across chest height)
 	makePart(
@@ -506,29 +454,24 @@ function TurboSprintServer._spawnGreyboxArena(self: TurboSprintServerInstance)
 		0.45
 	)
 
-	-- 3-Car Maglev Express Bullet Train (Lead head + 2 sleek passenger cars with glowing cobalt stripes)
+	-- Side Stadium Bleachers flanking the East grandstand via AssetTemplateResolver
+	for bIdx = 0, 4 do
+		local bleacher = AssetTemplateResolver.SpawnModel("prop_stadium_bleacher_kit")
+		bleacher.Name = string.format("StadiumBleacher_R%d", bIdx + 1)
+		bleacher.Parent = arena
+		EntityVisualAdapter.SetWorldPose(
+			bleacher,
+			Vector3.new(52.0, 0, 32.0 + bIdx * 68.0),
+			math.rad(90)
+		)
+	end
+
+	-- 3-Car Maglev Express Bullet Train (Lead nose via AssetTemplateResolver + 2 sleek passenger cars)
 	local maglevSpec = AssetRegistry.GetModelSpec("prop_maglev_express_head")
-	local maglev = makeGreyboxPart(
-		"MaglevExpressHead",
-		"prop_maglev_express_head",
-		CFrame.new(MAGLEV_X_OFFSET, maglevSpec.sizeStuds.y * 0.5, LANE_START_Z),
-		arena,
-		Color3.fromRGB(238, 244, 252)
-	)
-	local headGlow = makePart(
-		"MaglevHeadStripe",
-		Vector3.new(maglevSpec.sizeStuds.x + 0.3, 1.4, maglevSpec.sizeStuds.z - 2.0),
-		maglev.CFrame * CFrame.new(0, 1.2, 0),
-		Color3.fromRGB(0, 175, 255),
-		Enum.Material.Neon,
-		maglev,
-		0
-	)
-	headGlow.Anchored = false
-	local headWeld = Instance.new("WeldConstraint")
-	headWeld.Part0 = maglev
-	headWeld.Part1 = headGlow
-	headWeld.Parent = headGlow
+	local maglev = AssetTemplateResolver.SpawnModel("prop_maglev_express_head")
+	maglev.Name = "MaglevExpressHead"
+	maglev.Parent = arena
+	EntityVisualAdapter.SetWorldPose(maglev, Vector3.new(MAGLEV_X_OFFSET, 0, LANE_START_Z), math.pi)
 
 	self._maglevPart = maglev
 	self._maglevCars = {}
@@ -546,12 +489,12 @@ function TurboSprintServer._spawnGreyboxArena(self: TurboSprintServerInstance)
 		)
 		local carGlow = makePart(
 			string.format("MaglevCarStripe_%d", carIdx),
-			Vector3.new(maglevSpec.sizeStuds.x + 0.3, 1.4, 58.0),
+			Vector3.new(maglevSpec.sizeStuds.x + 0.3, 1.2, 58.0),
 			car.CFrame * CFrame.new(0, 1.0, 0),
 			Color3.fromRGB(0, 175, 255),
 			Enum.Material.Neon,
 			car,
-			0
+			0.25
 		)
 		carGlow.Anchored = false
 		local carWeld = Instance.new("WeldConstraint")
@@ -613,36 +556,33 @@ function TurboSprintServer.Prepare(
 			}
 		end
 
-		-- Spawn Greybox lane runner proxy part (client interpolates smoothly; zero Humanoid jitter)
+		-- Spawn Native Roblox R15 User Avatar for humans, Stylized Exosuit NPC for AI Bots
 		local modelKey = if entry.archetypeId == "archetype_agile_sprinter"
 			then "char_zephyr_r15"
 			elseif entry.archetypeId == "archetype_heavy_titan" then "char_colossus_r15"
 			else "char_vanguard_r15"
-		local rigSpec = AssetRegistry.GetModelSpec(modelKey)
 		local lx = TurboSprintServer.LaneX(entry.laneIndex)
-		local fallbackColor =
-			Color3.fromRGB(rigSpec.colorRgb[1], rigSpec.colorRgb[2], rigSpec.colorRgb[3])
-		local rigColor = if entry.isBot
-			then Color3.fromRGB(160, 175, 195)
-			elseif archSpec then colorFromHex(archSpec.accentHex, fallbackColor)
-			else fallbackColor
+		local accentHex = if archSpec then archSpec.accentHex else "#0066FF"
+		local humanPlayer: Player? = if not entry.isBot and entry.userId
+			then Players:GetPlayerByUserId(entry.userId)
+			else nil
 
-		local rigPart = makeGreyboxPart(
-			string.format("LaneRunner_%d", entry.laneIndex),
-			modelKey,
-			CFrame.new(lx, rigSpec.sizeStuds.y * 0.5, LANE_START_Z),
-			arena,
-			rigColor
+		local rigModel = PlayerAvatarRigFactory.CreateRunnerModel(
+			humanPlayer,
+			accentHex,
+			entry.displayName,
+			entry.isBot,
+			modelKey
 		)
-		rigPart:SetAttribute("LaneIndex", entry.laneIndex)
-		rigPart:SetAttribute("IsBot", entry.isBot)
-		rigPart:SetAttribute("DisplayName", entry.displayName)
-		rigPart:SetAttribute("ArchetypeId", entry.archetypeId)
-		rigPart:SetAttribute(
-			"ArchetypeAccentHex",
-			if archSpec then archSpec.accentHex else "#0066FF"
-		)
-		rigPart:SetAttribute("PassiveId", bundle.runtime.passiveId)
+		rigModel.Name = string.format("LaneRunner_%d", entry.laneIndex)
+		rigModel:SetAttribute("LaneIndex", entry.laneIndex)
+		rigModel:SetAttribute("IsBot", entry.isBot)
+		rigModel:SetAttribute("DisplayName", entry.displayName)
+		rigModel:SetAttribute("ArchetypeId", entry.archetypeId)
+		rigModel:SetAttribute("ArchetypeAccentHex", accentHex)
+		rigModel:SetAttribute("PassiveId", bundle.runtime.passiveId)
+		rigModel.Parent = arena
+		EntityVisualAdapter.SetWorldPose(rigModel, Vector3.new(lx, 0, LANE_START_Z), math.pi)
 
 		self._lanes[entry.laneIndex] = {
 			roster = entry,
@@ -656,7 +596,7 @@ function TurboSprintServer.Prepare(
 			bot = botState,
 			botConfig = botCfg,
 			rankedValid = true,
-			rigPart = rigPart,
+			rigPart = rigModel,
 		}
 	end
 end

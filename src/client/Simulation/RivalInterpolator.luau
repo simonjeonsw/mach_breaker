@@ -114,32 +114,24 @@ function RivalInterpolator.Step(
 		return
 	end
 
-	-- Smooth 3-Car Maglev Express Bullet Train (polymorphic BasePart/Model via EntityVisualAdapter)
+	-- Smooth 3-Car Maglev Express Bullet Train facing +Z (yaw = math.pi) grounded at Y = 0
 	local maglevZ = self._displayMaglevPos * self._trackLengthStuds
 	local maglev = arena:FindFirstChild("MaglevExpressHead")
 	if maglev and EntityVisualAdapter.IsVisualEntity(maglev) then
-		local maglevSize = EntityVisualAdapter.GetBoundingSize(maglev)
-		EntityVisualAdapter.SetWorldCFrame(
-			maglev,
-			CFrame.new(MAGLEV_X_OFFSET, maglevSize.Y * 0.5, maglevZ)
-		)
+		EntityVisualAdapter.SetWorldPose(maglev, Vector3.new(MAGLEV_X_OFFSET, 0, maglevZ), math.pi)
 	end
 	for carIdx = 1, 2 do
 		local car = arena:FindFirstChild(string.format("MaglevExpressCar_%d", carIdx))
 		if car and EntityVisualAdapter.IsVisualEntity(car) then
-			local carSize = EntityVisualAdapter.GetBoundingSize(car)
-			EntityVisualAdapter.SetWorldCFrame(
+			EntityVisualAdapter.SetWorldPose(
 				car,
-				CFrame.new(
-					MAGLEV_X_OFFSET,
-					carSize.Y * 0.5,
-					maglevZ - carIdx * MAGLEV_CAR_SPACING_STUDS
-				)
+				Vector3.new(MAGLEV_X_OFFSET, 0, maglevZ - carIdx * MAGLEV_CAR_SPACING_STUDS),
+				math.pi
 			)
 		end
 	end
 
-	-- Smooth all 8 sprint lanes (preferring client-predicted position for local lane)
+	-- Smooth all 8 sprint lanes (Native R15 avatars & AI Bot exosuits facing +Z, feet planted at Y = 0)
 	for i = 1, GameTypes.MAX_LANES do
 		local target = if (localLaneIndex == i and localPredictedPosNorm ~= nil)
 			then localPredictedPosNorm
@@ -149,10 +141,10 @@ function RivalInterpolator.Step(
 		local entity = arena:FindFirstChild(string.format("LaneRunner_%d", i))
 		if entity and EntityVisualAdapter.IsVisualEntity(entity) then
 			local lx = (i - 4.5) * LANE_SPACING_STUDS
-			local entSize = EntityVisualAdapter.GetBoundingSize(entity)
-			EntityVisualAdapter.SetWorldCFrame(
+			EntityVisualAdapter.SetWorldPose(
 				entity,
-				CFrame.new(lx, entSize.Y * 0.5, self._displayLanePos[i] * self._trackLengthStuds)
+				Vector3.new(lx, 0, self._displayLanePos[i] * self._trackLengthStuds),
+				math.pi
 			)
 		end
 	end

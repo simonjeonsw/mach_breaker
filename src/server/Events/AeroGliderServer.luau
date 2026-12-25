@@ -2,15 +2,18 @@
 -- Authoritative Event 01 Implementation: Aero Glider Launch (Parabolic Curve + Sweet-Spot Liftoff)
 -- Implements IEventModule; spawns stud-snapped Greybox runway, cliff takeoff zone, canyon distance markers & glider wings.
 
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Janitor = require(ReplicatedStorage.Packages.Janitor)
 local ActiveProfile = require(ReplicatedStorage.Shared.Profiles.ActiveProfile)
 local GameTypes = require(ReplicatedStorage.Shared.Types.GameTypes)
 local NetworkSchema = require(ReplicatedStorage.Shared.Types.NetworkSchema)
+local EntityVisualAdapter = require(ReplicatedStorage.Shared.Visuals.EntityVisualAdapter)
 local AeroGliderKinematics = require(ReplicatedStorage.Shared.MathCore.AeroGliderKinematics)
 local BotController = require(ReplicatedStorage.Shared.MathCore.BotController)
 local VerdictEngine = require(ReplicatedStorage.Shared.MathCore.VerdictEngine)
+local PlayerAvatarRigFactory = require(script.Parent.Parent.Visuals.PlayerAvatarRigFactory)
 
 export type GliderLaneState = {
 	roster: GameTypes.LaneRosterEntry,
@@ -20,7 +23,7 @@ export type GliderLaneState = {
 	botConfig: BotController.BotConfig?,
 	botLaunchTargetSec: number,
 	rankedValid: boolean,
-	rigPart: BasePart?,
+	rigPart: Instance?,
 	wingPart: BasePart?,
 }
 
@@ -249,35 +252,43 @@ function AeroGliderServer.Prepare(
 		end
 
 		local lx = laneX(entry.laneIndex)
-		local rig = Instance.new("Part")
+		local accentHex = findArchetypeHex(entry.archetypeId)
+		local modelKey = if entry.archetypeId == "archetype_agile_sprinter"
+			then "char_zephyr_r15"
+			elseif entry.archetypeId == "archetype_heavy_titan" then "char_colossus_r15"
+			else "char_vanguard_r15"
+		local humanPlayer: Player? = if not entry.isBot and entry.userId
+			then Players:GetPlayerByUserId(entry.userId)
+			else nil
+
+		local rig = PlayerAvatarRigFactory.CreateRunnerModel(
+			humanPlayer,
+			accentHex,
+			entry.displayName,
+			entry.isBot,
+			modelKey
+		)
 		rig.Name = string.format("LaneRunner_%d", entry.laneIndex)
-		rig.Anchored = true
-		rig.CanCollide = false
-		rig.Material = Enum.Material.SmoothPlastic
-		rig.Color = if entry.isBot
-			then Color3.fromRGB(160, 175, 195)
-			else Color3.fromRGB(0, 212, 255)
-		rig.Size = Vector3.new(2.2, 5.8, 1.8)
-		rig.CFrame = CFrame.new(lx, 31, 0)
 		rig:SetAttribute("LaneIndex", entry.laneIndex)
 		rig:SetAttribute("IsBot", entry.isBot)
 		rig:SetAttribute("DisplayName", entry.displayName)
 		rig:SetAttribute("ArchetypeId", entry.archetypeId)
-		rig:SetAttribute("ArchetypeAccentHex", findArchetypeHex(entry.archetypeId))
+		rig:SetAttribute("ArchetypeAccentHex", accentHex)
 		rig:SetAttribute("LaunchAngleDeg", laneCfg.optimalAngleDeg)
 		rig:SetAttribute("GliderPhase", "RUNWAY")
 		rig.Parent = arena
+		EntityVisualAdapter.SetWorldPose(rig, Vector3.new(lx, 28.0, 0), math.pi)
 
 		local wing = Instance.new("Part")
 		wing.Name = string.format("GliderWing_%d", entry.laneIndex)
 		wing.Anchored = true
 		wing.CanCollide = false
-		wing.Material = Enum.Material.Neon
+		wing.Material = Enum.Material.SmoothPlastic
 		wing.Color = if entry.isBot
 			then Color3.fromRGB(120, 145, 180)
-			else Color3.fromRGB(255, 208, 0)
+			else Color3.fromRGB(240, 196, 24)
 		wing.Size = Vector3.new(5.6, 0.3, 3.2)
-		wing.CFrame = CFrame.new(lx, 34.5, 0)
+		wing.CFrame = CFrame.new(lx, 34.8, 0)
 		wing.Parent = arena
 
 		self._lanes[entry.laneIndex] = {
@@ -393,31 +404,30 @@ function AeroGliderServer.Step(
 			end
 		end
 
-		-- Update greybox runner & glider wing world positions
+		-- Update Native R15 / NPC runner & glider wing world positions via EntityVisualAdapter
 		if lane.rigPart then
 			local lx = laneX(lane.roster.laneIndex)
 			local zPos: number
-			local yPos: number
+			local groundY: number
 			if lane.glider.phase == "RUNWAY" then
 				zPos = lane.glider.runwayProgressNorm * self._runwayLengthStuds
-				yPos = 31.0
+				groundY = 28.0
 			else
 				zPos = self._runwayLengthStuds
 					+ (lane.glider.currentDistanceMeters / self._baseCfg.canyonMaxMeters)
 						* self._canyonLengthStuds
-				yPos = 3.0
-					+ lane.glider.altitudeNorm * 46.0
+				groundY = lane.glider.altitudeNorm * 46.0
 					+ (1 - lane.glider.glideElapsedSec / self._baseCfg.glideDurationSec) * 26.0
-				yPos = math.max(3.0, yPos)
+				groundY = math.max(0.0, groundY)
 			end
-			lane.rigPart.CFrame = CFrame.new(lx, yPos, zPos)
+			EntityVisualAdapter.SetWorldPose(lane.rigPart, Vector3.new(lx, groundY, zPos), math.pi)
 			lane.rigPart:SetAttribute(
 				"LaunchAngleDeg",
 				lane.glider.lockedAngleDeg or lane.glider.currentAngleDeg
 			)
 			lane.rigPart:SetAttribute("GliderPhase", lane.glider.phase)
 			if lane.wingPart then
-				lane.wingPart.CFrame = CFrame.new(lx, yPos + 3.4, zPos)
+				lane.wingPart.CFrame = CFrame.new(lx, groundY + 6.8, zPos)
 			end
 		end
 

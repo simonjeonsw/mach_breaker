@@ -1,5 +1,5 @@
 --!strict
--- Session-Locked ProfileStore Persistence Service (SchemaVersion = 3)
+-- Session-Locked ProfileStore Persistence Service (SchemaVersion = 4)
 -- Automatically switches to ProfileStore.Mock in unpublished local Studio sessions (zero DataStore crashes).
 
 local DataStoreService = game:GetService("DataStoreService")
@@ -134,6 +134,8 @@ function DataService.SyncPlayer(self: DataServiceInstance, player: Player)
 		dailyQuests = data.dailyQuests,
 		modePreference = data.modePreference,
 		audioMuted = data.audioMuted,
+		avatarDisplayMode = data.avatarDisplayMode,
+		equippedCompanionId = data.equippedCompanionId,
 		ownedGamePasses = ownedGamePasses,
 	})
 end
@@ -180,11 +182,12 @@ function DataService._loadPlayer(self: DataServiceInstance, player: Player)
 	self._profiles[player.UserId] = profile
 	print(
 		string.format(
-			"[DataService] Loaded profile for %s (SchemaVersion=%d, coins=%d, archetype=%s, mock=%s)",
+			"[DataService] Loaded profile for %s (SchemaVersion=%d, coins=%d, archetype=%s, avatarDisplayMode=%s, mock=%s)",
 			player.Name,
 			profile.Data.SchemaVersion,
 			profile.Data.coins,
 			profile.Data.equippedArchetype,
+			profile.Data.avatarDisplayMode,
 			tostring(self._usingMock)
 		)
 	)

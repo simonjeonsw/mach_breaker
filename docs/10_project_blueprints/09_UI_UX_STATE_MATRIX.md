@@ -35,7 +35,7 @@ Legend: **ON** = Visible & interactive | **OFF** = Hidden / suppressed | **OPT**
 | **`GO_LAUNCH`** *(Participant)* | **OFF** | **OFF** | AUTO | ON (`GO!! MASH L <-> R!`) | ON (Full Active Input) | OFF | OFF | OFF | OFF | OFF | Studio Only |
 | **`ACTIVE_EV00`** *(Turbo Sprint)* | **OFF** | **OFF** | AUTO (Overdrive) | ON (`GO!! MASH L <-> R!`) | ON (L/R Cadence Echo + 100m + Maglev Rival + Combo) | OFF | OFF | OFF | OFF | OFF | Studio Only |
 | **`ACTIVE_EV01_RUNWAY`** *(Aero Glider Run-Up)* | **OFF** | **OFF** | AUTO | ON (Event 01 Runway) | ON (L/R Sprint Mash + Launch Angle Meter) | OFF | OFF | OFF | OFF | OFF | Studio Only |
-| **`ACTIVE_EV01_GLIDING`** *(Aero Glider Flight)* | **OFF** | **OFF** | AUTO | ON (Event 01 Glide) | ON (Distance/Altitude Telemetry + Center Pitch/Release) | OFF | OFF | OFF | OFF | OFF | Studio Only |
+| **`ACTIVE_EV01_GLIDING`** *(Aero Glider Flight)* | **OFF** | **OFF** | AUTO | ON (Event 01 Glide) | ON (`CenterTimingPad` hidden after liftoff; `ComboLabel` displays live gliding distance in meters vs. WR) | OFF | OFF | OFF | OFF | OFF | Studio Only |
 | **`ACTIVE_EV02`** *(Tower Breaker)* | **OFF** | **OFF** | AUTO (Power Smash) | ON (Event 02 Power Charge) | ON (L/R Power Charge + Center Smash Trigger) | OFF | OFF | OFF | OFF | OFF | Studio Only |
 | **`BRAKE_COAST`** *(Participant)* | **OFF** | **OFF** | OFF | ON (`FINISH!`) | ON (Final Telemetry Hold, Input Locked) | OFF | OFF | OFF | OFF | OFF | Studio Only |
 | **`JUDGING`** *(Participant)* | **ON** | ON | OFF | ON (`VERDICT`) | OFF | **Bars OFF** (`SetBarsHiddenForVerdict(true)`), Daily OPT | OFF | **OFF** *(No Overlap)* | **ON** (`RETRY HEAT` CTA) | OPT | Studio Only |

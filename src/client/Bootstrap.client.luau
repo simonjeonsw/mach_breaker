@@ -21,6 +21,7 @@ local GhostRenderer = require(script.Parent.Simulation.GhostRenderer)
 local CameraDirector = require(script.Parent.Feedback.CameraDirector)
 local VfxManager = require(script.Parent.Feedback.VfxManager)
 local AudioHapticsManager = require(script.Parent.Feedback.AudioHapticsManager)
+local RunnerAnimator = require(script.Parent.Feedback.RunnerAnimator)
 local HudController = require(script.Parent.UI.HudController)
 local PodiumAndVerdictUI = require(script.Parent.UI.PodiumAndVerdictUI)
 local ShopAndLoadoutUI = require(script.Parent.UI.ShopAndLoadoutUI)
@@ -38,6 +39,7 @@ local ghostRenderer = GhostRenderer.new()
 local cameraDirector = CameraDirector.new()
 local vfxManager = VfxManager.new()
 local audioHaptics = AudioHapticsManager.new()
+local runnerAnimator = RunnerAnimator.new()
 local hud = HudController.new()
 local verdictUI = PodiumAndVerdictUI.new()
 local shopUI = ShopAndLoadoutUI.new()
@@ -417,6 +419,7 @@ remotes.StateSync.OnClientEvent:Connect(function(state: any)
 		predictor:SetActive(false)
 		cameraDirector:SetRaceCameraActive(false)
 		vfxManager:ResetHeat()
+		runnerAnimator:Reset()
 		hud:SetPhaseBanner(
 			if currentPhase == "LOBBY"
 				then "HELIOS LOBBY — STEP INTO A GATE!"
@@ -437,6 +440,7 @@ remotes.StateSync.OnClientEvent:Connect(function(state: any)
 		predictor:ResetForHeat(localLaneIndex)
 		interpolator:Reset()
 		vfxManager:ResetHeat()
+		runnerAnimator:Reset()
 		hud:ResetCadence()
 		lastLrMask = GameTypes.ACTION_NONE
 		clientAltStreak = 0
@@ -506,6 +510,7 @@ remotes.StateSync.OnClientEvent:Connect(function(state: any)
 		ghostRenderer:Clear()
 		cameraDirector:SetRaceCameraActive(false)
 		vfxManager:ResetHeat()
+		runnerAnimator:Reset()
 		hud:SetPhaseBanner("RETURNING TO HELIOS LOBBY...", false)
 	end
 end)
@@ -651,6 +656,13 @@ RunService.RenderStepped:Connect(function(dt: number)
 		if not isSpectating then
 			vfxManager:Step(safeDt, localLaneIndex, speedNorm, inOverdrive)
 		end
+		runnerAnimator:Step(currentPhase, activeEventId, function(laneIdx: number): number
+			if isTurboSprint and not isSpectating and laneIdx == localLaneIndex then
+				return speedNorm
+			end
+			local _, laneSpd = interpolator:GetLaneSnapshot(laneIdx)
+			return laneSpd
+		end)
 	end
 
 	if isActive then

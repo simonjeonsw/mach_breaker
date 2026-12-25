@@ -12,8 +12,10 @@ local Janitor = require(ReplicatedStorage.Packages.Janitor)
 local ActiveProfile = require(ReplicatedStorage.Shared.Profiles.ActiveProfile)
 local AssetRegistry = require(ReplicatedStorage.Shared.AssetRegistry)
 local Remotes = require(ReplicatedStorage.Shared.Network.Remotes)
+local EntityVisualAdapter = require(ReplicatedStorage.Shared.Visuals.EntityVisualAdapter)
 local DpShowcaseLayout = require(ReplicatedStorage.Shared.MathCore.DpShowcaseLayout)
 local SanityValidator = require(script.Parent.Parent.Security.SanityValidator)
+local AssetTemplateResolver = require(script.Parent.Parent.Visuals.AssetTemplateResolver)
 local EnvironmentService = require(script.Parent.EnvironmentService)
 local LobbyQueueService = require(script.Parent.LobbyQueueService)
 
@@ -285,19 +287,21 @@ function DpShowcaseService._buildShowcaseHall(self: DpShowcaseServiceInstance)
 			false
 		)
 
-		-- Visual proxy sitting flush on top of plinth (bottom_center at Y = 1.5)
+		-- Hot-swappable multi-part stylized prototype (or imported ServerStorage.AssetTemplates model!)
 		local assetCenterY = p.pedestalHeight + p.assetSizeY * 0.5
-		local assetPart = makePart(
-			"ShowcaseAsset_" .. p.logicalKey,
-			Vector3.new(p.assetSizeX, p.assetSizeY, p.assetSizeZ),
-			CFrame.new(p.centerX, assetCenterY, p.centerZ),
-			assetColor,
-			Enum.Material.SmoothPlastic,
-			pedestalModel,
-			false
+		local assetModel = AssetTemplateResolver.SpawnModel(p.logicalKey, {
+			colorOverride = assetColor,
+			canCollide = false,
+		})
+		assetModel.Name = "ShowcaseAsset_" .. p.logicalKey
+		assetModel:SetAttribute("LogicalKey", p.logicalKey)
+		assetModel:SetAttribute("AssetMode", p.mode)
+		assetModel.Parent = pedestalModel
+		EntityVisualAdapter.SetWorldPose(
+			assetModel,
+			Vector3.new(p.centerX, p.pedestalHeight, p.centerZ),
+			0
 		)
-		assetPart:SetAttribute("LogicalKey", p.logicalKey)
-		assetPart:SetAttribute("AssetMode", p.mode)
 
 		-- Translucent wireframe bounding-box reference shell (SelectionBox + ultra-faint shell)
 		local bboxShell = makePart(
@@ -348,14 +352,14 @@ function DpShowcaseService._buildShowcaseHall(self: DpShowcaseServiceInstance)
 			false
 		)
 
-		-- Readable overhead BillboardGui spec placard
+		-- Readable overhead BillboardGui spec placard anchored cleanly above asset height
 		local bill = Instance.new("BillboardGui")
 		bill.Name = "SpecPlacard"
 		bill.Size = UDim2.fromScale(math.clamp(p.pedestalWidth * 0.75, 11, 24), 4.6)
-		bill.StudsOffset = Vector3.new(0, p.assetSizeY * 0.5 + 3.6, 0)
+		bill.StudsOffset = Vector3.new(0, p.pedestalHeight * 0.5 + p.assetSizeY + 3.6, 0)
 		bill.MaxDistance = 280
 		bill.AlwaysOnTop = false
-		bill.Parent = assetPart
+		bill.Parent = plinth
 
 		local bg = Instance.new("Frame")
 		bg.Size = UDim2.fromScale(1, 1)

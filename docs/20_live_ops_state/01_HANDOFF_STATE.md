@@ -1,21 +1,21 @@
 # Live Project Handoff State — Hyper Stride: Apex Games
 **Document Tier**: Tier 3 (Updated Every Session by Agent, Audited by Brain)  
-**Last Updated**: `2026-12-25 21:18 KST`  
+**Last Updated**: `2026-12-25 21:44 KST`  
 **Updated By**: `Antigravity`
 
 ## 1. Current Roadmap Position
-- **Active Phase**: `Phase_4A_3D_Asset_Turntable_Review` (**TASK-042 + TASK-042B Closure Complete — 5/5 Art/UI Skills, SSOT Concept Registry & UI State Matrix, 9/9 Baked `AssetRegistry.Models` Ready for Brain White-Box Audit & Human Director Gate 3B**)
-- **Active Stage Profile (MCPs ON)**: `stage_3_blender_3d_assets` (Blender 5.3.1 headless CLI + `blender-assets` ONLY; `roblox-studio`, `rea-analyzer`, and `motion-tools` OFF; `src/` & `assetMode="greybox"` remain strictly sealed)
+- **Active Phase**: `Phase_4B_Native_R15_And_Functional_Showcase` (**`v0.7.0-native-r15-playable` Milestone Sealed — `TASK-043` Native Roblox R15 Player Racing, AI Bot Exosuit Separation, Hot-Swap `AssetTemplateResolver`, Eye-Comfort Lighting, Lobby Training Corner & Profile Schema v4 COMPLETE!**)
+- **Active Stage Profile (MCPs ON)**: `stage_4_motion_and_integration` (`Roblox_Studio` MCP live playtest verified; `blender-assets` & `rea-analyzer` OFF)
 - **Project Identity**: `hyper-stride` / `Hyper Stride: Apex Games` (`configs/profiles/hyper_stride_v1.json`)
-- **Base Commit Prior to TASK-042B**: `7624d75` (`TASK-042`)
-- **Last Brain Audit Verdict**: `TASK_042B_DISPATCHED_FOR_PHASE_4A_CLOSURE`
+- **Base Commit Prior to TASK-043**: `8b328e2` (`TASK-042B`)
+- **Last Brain Audit Verdict**: `TASK_043_PHASE_4B_1_NATIVE_R15_PLAYABLE_COMPLETE`
 
 ## 2. Gate Status Dashboard
 - `[G-RESEARCH]` (Reference Game DNA + 7 Audit Fixes): `PASS`
 - `[G-STATIC]` (`compile_profile`, `python -m py_compile tools/blender_normalize_roblox.py`, `stylua --check src/ tests/ tools/`, `selene src/ tests/`, `luau-lsp analyze src/ tests/` w/ Roblox globalTypes + sourcemap + vendor ignore): `PASS` (`0` errors, `0` warnings, `0` diffs)
-- `[G-UNIT]` (Lune Headless 16-Suite Test & Fuzz Runner — Tests 1–15 + Test 16 `Phase3E_Closure_Guards` for `QueueManager.CanTriggerInstantStart`, Room Code whitespace/lowercase normalization, Ranked-Only Official WR `CanClaimOfficialWorldRecord`, and `IsStrictlyBetterScore` multi-WR comparator): `PASS` (`16/16` passed, `0` failed)
-- `[G-BUILD]` (Rojo Build `dist/build.rbxl` w/ Wally `Janitor`, `Promise`, `ProfileStore 1.0.3` + `source_map_gen`): `PASS` (`Exit code 0`)
-- `[G-PLAYTEST]` (Studio MCP Live Phase 3E Closure Playtest): `PASS` (`HeliosLobbyHub` spawn at `Z=-220` / `CharPos=(0.0,3.8,-200.0)` w/ `WalkSpeed=16, JumpPower=50, JumpHeight=7.2`, `HyperStrideQueuePartyUI` `DisplayOrder=20` mounting `RoomCodeInput` + `JoinPartyButton` + `QuickJoinRoomButton`, Party Create/Leave `APX-101` toggling `JoinRowFrame`, `StadiumViewingDeck` parking w/ `WalkSpeed=0, JumpPower=0, JumpHeight=0.0` and `DeckStrafeDrift=0.000 studs` during 14Hz mash, `RETRY_HEAT` participant guard + auto-requeue returning to `HeliosLobbyHub` w/ `WalkSpeed=16` and `ActiveArenaPresent=false | HeliosLobbyHubPresent=true`, `0` Lua errors, `0` Infinite Yield warnings)
+- `[G-UNIT]` (Lune Headless 26-Suite Test & Fuzz Runner — Tests 1–26 including `Test_25_ProfileMigration_V4_AvatarAndCompanion` & `Test_26_Blueprint_SSOT_Consistency`): `PASS` (`26/26` passed, `0` failed)
+- `[G-BUILD]` (Rojo Build `dist/build.rbxl` + `bake_studio_preview` + `source_map_gen`): `PASS` (`Exit code 0`)
+- `[G-PLAYTEST]` (Studio MCP Live Phase 4B-1 Playtest): `PASS` (`ProfileData` loaded `SchemaVersion=4, avatarDisplayMode=NATIVE_AVATAR`, `HyperStrideBloom.Intensity=0.14 <= 0.18`, `ServerStorage.AssetTemplates` ready, `HeliosLobbyHub.ApexTrainingCorner` mounted `TrainingPad_Sprint/Smash/Glide`, `Workspace.DP_Showcase` mounted 9/9 multi-part stylized Models, `CASUAL_HEAT` verified `LaneRunner_1` = Native Roblox R15 Avatar Model w/ `Humanoid+Animator` + welded `KineticCore` halo facing `+Z` (`LookVector.Z=1`) grounded at `feetMinY=-0.03` playing live R15 run track (`maxPlayingAnimTracks=1`, `maxZReached=188.3`), `LaneRunner_2..8` = 7 AI Bot exosuit Models, `MaglevExpressHead/StartingBlock_1..8/FinishGateArch/StadiumBleacher_R1..R5` = multi-part Models, full `LOBBY -> COUNTDOWN -> GO_LAUNCH -> ACTIVE -> BRAKE_COAST -> JUDGING -> RESET -> LOBBY` cycle with `0` Lua errors and `0` warnings)
 - `[G-POLICY]` (`PolicyService` conservative fallback + `TextService` filtering + `ProcessReceipt` paid-Robux cap bypass + soft cap guard + `dp_stadium_hype` + Ranked-Only WR +3 Medal isolation + zero hardcoded secrets): `PASS`
 - `[G-ASSET3D]` (Blender Normalization, Texture Baking & Turntable QA — TASK-042B): `PASS` (`9/9` complete `AssetRegistry.Models` passed: `char_vanguard_r15` 6,176 tris / wingspan `5.056 <= 5.3`, `char_zephyr_r15` 6,348 tris / wingspan `4.592 <= 4.9`, `char_colossus_r15` 6,976 tris / wingspan `6.270 <= 6.3` — all `< 10,742` Auto-Setup cap with separated `KineticCore` mesh/material & `heightErrorPct == 0.0` — plus `prop_maglev_express_head` 764 tris, `prop_starting_block` 1,056 tris, `prop_finish_gate_arch` 1,064 tris, `arena_sprint_track_segment` 1,436 tris, `prop_stadium_bleacher_kit` 2,464 tris, `prop_overdrive_sonic_cone_vfx` 608 tris; all `nonManifoldEdges == 0`, `originCheck == PASS`, `dimensionsWithin1Pct == true`, `forwardAxisExpected == "-Y"`, `9/9` Cycles-baked PNG albedo textures saved in `assets_raw/textures/` & embedded in all 9 `.glb` exports, `36/36` non-empty EEVEE turntable PNGs)
 - `[G-MOTION]` (Animation & Markers): `NOT_RUN` (Phase 4B — awaiting Human Director Gate 3B sign-off)
@@ -34,4 +34,4 @@
 - None! All Phase 3 gameplay, persistence, economy, retention, lobby hub, and white-box audit gates are 100% sealed (`16/16` Lune tests, `0` errors/warnings).
 
 ## 5. Immediate Next Authorized Task
-- **Gate 3B Human Director Review** of the 32 EEVEE turntable PNGs (`assets_raw/previews/*.png`) and Brain White-Box Audit of TASK-042; upon sign-off, transition to **Stage 4 (`stage_4_motion_and_integration`)** for Roblox Studio import, Avatar Auto-Setup, 8-animation 60fps Event Marker authoring, and live `DP_Showcase` production swap.
+- **Phase 4B-2 (Optional Hot-Swap Polish & UI Visual Pass)**: Import Director-approved `.glb`/`.fbx` models into `ServerStorage.AssetTemplates` (zero Luau rewrites via `AssetTemplateResolver`), author custom 60fps animations / Event Markers for `AssetRegistry.Animations`, and apply Stage 4 9-Slice / `asphalt sync` UI polish prior to Stage 5 Release QA.

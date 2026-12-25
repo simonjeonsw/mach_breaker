@@ -4,7 +4,11 @@
 --         (4) 32-byte RaceSnapshot Buffer Roundtrip, (5) Security & Economy Sanity Fuzzing.
 
 -- selene: allow(incorrect_standard_library_use)
+local fs = require("@lune/fs")
+-- selene: allow(incorrect_standard_library_use)
 local process = require("@lune/process")
+-- selene: allow(incorrect_standard_library_use)
+local serde = require("@lune/serde")
 
 -- selene: allow(incorrect_standard_library_use)
 local ActiveProfile = require("../../src/shared/Profiles/ActiveProfile")
@@ -1981,11 +1985,12 @@ table.insert(tests, {
 	end,
 })
 
--- Test 18: Legacy Migration Pre-Reconciled v0, v1, v2 -> v3 (`audioMuted`) & Idempotency [P0-3]
+-- Test 18: Legacy Migration Pre-Reconciled v0, v1, v2 -> CURRENT_SCHEMA_VERSION (`audioMuted`) & Idempotency [P0-3]
 table.insert(tests, {
 	name = "Test_18_LegacyMigration_PreReconciled_And_V3",
 	fn = function()
-		assert(ProfileMigration.CURRENT_SCHEMA_VERSION == 3, "CURRENT_SCHEMA_VERSION must be 3")
+		local curVer = ProfileMigration.CURRENT_SCHEMA_VERSION
+		assert(curVer >= 3, "CURRENT_SCHEMA_VERSION must be >= 3")
 
 		-- 1. Pre-reconciled v0 table (coins=0 & medals=0 injected before Migrate, legacy softCoins=320 / prestigeMedals=4)
 		local preReconciledV0: { [string]: any } = {
@@ -1999,9 +2004,13 @@ table.insert(tests, {
 		}
 		local m0 = ProfileMigration.Migrate(preReconciledV0)
 		assert(
-			m0.SchemaVersion == 3 and m0.coins == 320 and m0.medals == 4 and m0.audioMuted == false,
+			m0.SchemaVersion == curVer
+				and m0.coins == 320
+				and m0.medals == 4
+				and m0.audioMuted == false,
 			string.format(
-				"Pre-reconciled v0 must preserve softCoins=320/prestigeMedals=4 -> v3 (got coins=%d, medals=%d, v=%d)",
+				"Pre-reconciled v0 must preserve softCoins=320/prestigeMedals=4 -> v%d (got coins=%d, medals=%d, v=%d)",
+				curVer,
 				m0.coins,
 				m0.medals,
 				m0.SchemaVersion
@@ -2009,11 +2018,11 @@ table.insert(tests, {
 		)
 		local m0Repeat = ProfileMigration.Migrate(preReconciledV0)
 		assert(
-			m0Repeat.SchemaVersion == 3 and m0Repeat.coins == 320 and m0Repeat.medals == 4,
-			"v0 -> v3 repeated migration must be idempotent"
+			m0Repeat.SchemaVersion == curVer and m0Repeat.coins == 320 and m0Repeat.medals == 4,
+			"v0 -> current repeated migration must be idempotent"
 		)
 
-		-- 2. v1 -> v3 lossless upgrade
+		-- 2. v1 -> current lossless upgrade
 		local v1Data: { [string]: any } = {
 			SchemaVersion = 1,
 			coins = 500,
@@ -2022,15 +2031,15 @@ table.insert(tests, {
 		}
 		local m1 = ProfileMigration.Migrate(v1Data)
 		assert(
-			m1.SchemaVersion == 3
+			m1.SchemaVersion == curVer
 				and m1.coins == 500
 				and m1.medals == 2
 				and m1.vfxQuality == "Low"
 				and m1.audioMuted == false,
-			"v1 -> v3 must preserve fields and default audioMuted=false"
+			"v1 -> current must preserve fields and default audioMuted=false"
 		)
 
-		-- 3. v2 -> v3 preserving explicit audioMuted = true
+		-- 3. v2 -> current preserving explicit audioMuted = true
 		local v2Data: { [string]: any } = {
 			SchemaVersion = 2,
 			coins = 999,
@@ -2040,19 +2049,26 @@ table.insert(tests, {
 		}
 		local m2 = ProfileMigration.Migrate(v2Data)
 		assert(
-			m2.SchemaVersion == 3
+			m2.SchemaVersion == curVer
 				and m2.coins == 999
 				and m2.racesCompleted == 12
 				and m2.audioMuted == true,
-			"v2 -> v3 must preserve audioMuted=true and existing fields"
+			"v2 -> current must preserve audioMuted=true and existing fields"
 		)
 		local m2Repeat = ProfileMigration.Migrate(v2Data)
 		assert(
-			m2Repeat.SchemaVersion == 3 and m2Repeat.audioMuted == true and m2Repeat.coins == 999,
-			"v2 -> v3 repeated migration must be idempotent"
+			m2Repeat.SchemaVersion == curVer
+				and m2Repeat.audioMuted == true
+				and m2Repeat.coins == 999,
+			"v2 -> current repeated migration must be idempotent"
 		)
 
-		return "PreReconciledV0(softCoins=320)->v3 PASS | v1->v3 PASS | v2(muted=true)->v3 PASS"
+		return string.format(
+			"PreReconciledV0(softCoins=320)->v%d PASS | v1->v%d PASS | v2(muted=true)->v%d PASS",
+			curVer,
+			curVer,
+			curVer
+		)
 	end,
 })
 
@@ -2406,6 +2422,138 @@ table.insert(tests, {
 			#layout.pedestals,
 			expectedCount,
 			layout.deck.minX
+		)
+	end,
+})
+
+-- Test 25: ProfileMigration SchemaVersion 4 (`avatarDisplayMode` & `equippedCompanionId`) [TASK-043]
+table.insert(tests, {
+	name = "Test_25_ProfileMigration_V4_AvatarAndCompanion",
+	fn = function()
+		assert(ProfileMigration.CURRENT_SCHEMA_VERSION == 4, "CURRENT_SCHEMA_VERSION must be 4")
+		local tmpl = ProfileMigration.CreateTemplate()
+		assert(
+			tmpl.SchemaVersion == 4
+				and tmpl.avatarDisplayMode == "NATIVE_AVATAR"
+				and tmpl.equippedCompanionId == nil,
+			"CreateTemplate must default to SchemaVersion=4, NATIVE_AVATAR, nil companion"
+		)
+
+		-- Lossless idempotent migration from v0, v1, v2, v3 -> v4
+		for _, ver in ipairs({ 0, 1, 2, 3 }) do
+			local raw: { [string]: any } = {
+				SchemaVersion = ver,
+				coins = 150 + ver * 10,
+				medals = ver,
+				audioMuted = (ver == 3),
+			}
+			local m = ProfileMigration.Migrate(raw)
+			assert(
+				m.SchemaVersion == 4
+					and m.avatarDisplayMode == "NATIVE_AVATAR"
+					and m.equippedCompanionId == nil
+					and m.coins == (150 + ver * 10),
+				string.format("v%d -> v4 migration failed defaults or coins", ver)
+			)
+			local m2 = ProfileMigration.Migrate(raw)
+			assert(
+				m2.SchemaVersion == 4
+					and m2.avatarDisplayMode == "NATIVE_AVATAR"
+					and m2.equippedCompanionId == nil,
+				string.format("v%d -> v4 repeated migration must be idempotent", ver)
+			)
+		end
+
+		-- Preserve valid CHARACTER_SKIN & companion ID
+		local customRaw: { [string]: any } = {
+			SchemaVersion = 4,
+			coins = 777,
+			avatarDisplayMode = "CHARACTER_SKIN",
+			equippedCompanionId = "mini_vanguard_drone",
+		}
+		local mc = ProfileMigration.Migrate(customRaw)
+		assert(
+			mc.avatarDisplayMode == "CHARACTER_SKIN"
+				and mc.equippedCompanionId == "mini_vanguard_drone",
+			"Must preserve valid CHARACTER_SKIN and equippedCompanionId"
+		)
+
+		-- Reject invalid avatarDisplayMode strings & empty companion IDs safely back to NATIVE_AVATAR / nil
+		local badRaw: { [string]: any } = {
+			SchemaVersion = 3,
+			avatarDisplayMode = "HACKED_MESH_MODE",
+			equippedCompanionId = "",
+		}
+		local mb = ProfileMigration.Migrate(badRaw)
+		assert(
+			mb.SchemaVersion == 4
+				and mb.avatarDisplayMode == "NATIVE_AVATAR"
+				and mb.equippedCompanionId == nil,
+			"Invalid avatarDisplayMode must reset to NATIVE_AVATAR and empty companion to nil"
+		)
+
+		return "v0/v1/v2/v3->v4 Idempotent=PASS | CHARACTER_SKIN+Companion=PRESERVED | InvalidMode=SANITIZED"
+	end,
+})
+
+-- Test 26: Blueprint & SSOT Registry Consistency (06_ASSET_HANDOFF, 07_CONCEPT_REGISTRY, 09/10 Docs) [TASK-043]
+table.insert(tests, {
+	name = "Test_26_Blueprint_SSOT_Consistency",
+	fn = function()
+		local handoffPath = "docs/10_project_blueprints/06_ASSET_HANDOFF.json"
+		local conceptPath = "docs/10_project_blueprints/07_CONCEPT_ART_AND_PROMPT_REGISTRY.json"
+		local uiMatrixPath = "docs/10_project_blueprints/09_UI_UX_STATE_MATRIX.md"
+		local roadmapPath =
+			"docs/10_project_blueprints/10_AVATAR_COMPANION_AND_TRAINING_HUB_ROADMAP.md"
+
+		assert(fs.isFile(handoffPath), "Missing " .. handoffPath)
+		assert(fs.isFile(conceptPath), "Missing " .. conceptPath)
+		assert(fs.isFile(uiMatrixPath), "Missing " .. uiMatrixPath)
+		assert(fs.isFile(roadmapPath), "Missing " .. roadmapPath)
+
+		local uiMatrixTxt = fs.readFile(uiMatrixPath)
+		local roadmapTxt = fs.readFile(roadmapPath)
+		assert(#uiMatrixTxt > 200, "09_UI_UX_STATE_MATRIX.md must be non-empty")
+		assert(
+			#roadmapTxt > 200,
+			"10_AVATAR_COMPANION_AND_TRAINING_HUB_ROADMAP.md must be non-empty"
+		)
+
+		local handoff = serde.decode("json", fs.readFile(handoffPath))
+		local concept = serde.decode("json", fs.readFile(conceptPath))
+
+		local handoffSet: { [string]: boolean } = {}
+		for _, m in ipairs(handoff.models) do
+			if type(m.logicalKey) == "string" then
+				handoffSet[m.logicalKey] = true
+			end
+		end
+
+		local conceptSet: { [string]: boolean } = {}
+		for _, a in ipairs(concept.assets) do
+			if type(a.assetKey) == "string" then
+				conceptSet[a.assetKey] = true
+			end
+		end
+
+		local checked = 0
+		for modelKey in pairs(AssetRegistry.Models) do
+			checked += 1
+			assert(
+				handoffSet[modelKey] == true,
+				"AssetRegistry model missing from 06_ASSET_HANDOFF.json: " .. modelKey
+			)
+			assert(
+				conceptSet[modelKey] == true,
+				"AssetRegistry model missing from 07_CONCEPT_ART_AND_PROMPT_REGISTRY.json: "
+					.. modelKey
+			)
+		end
+		assert(checked == 9, string.format("Expected 9 AssetRegistry.Models, checked %d", checked))
+
+		return string.format(
+			"9/9 Models in Handoff & ConceptRegistry | ConceptAssets=%d | Docs(09,10)=NON_EMPTY PASS",
+			#concept.assets
 		)
 	end,
 })

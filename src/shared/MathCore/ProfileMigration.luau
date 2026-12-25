@@ -1,9 +1,11 @@
 --!strict
--- Pure ProfileStore Schema Template & Versioned Migration Helper (SchemaVersion 0 -> 1 -> 2 -> 3)
+-- Pure ProfileStore Schema Template & Versioned Migration Helper (SchemaVersion 0 -> 1 -> 2 -> 3 -> 4)
 -- Zero Roblox Instance dependencies; 100% testable headlessly in Lune.
 
 -- selene: allow(incorrect_standard_library_use)
 local ActiveProfile = require("../Profiles/ActiveProfile")
+
+export type AvatarDisplayMode = "NATIVE_AVATAR" | "CHARACTER_SKIN"
 
 export type DailyQuestState = {
 	progress: number,
@@ -33,9 +35,12 @@ export type ProfileData = {
 	modePreference: string,
 	-- SchemaVersion 3 additions (Phase 3F)
 	audioMuted: boolean,
+	-- SchemaVersion 4 additions (Phase 4B-1: Native R15 Avatar default + future Mini-Companion slot)
+	avatarDisplayMode: AvatarDisplayMode,
+	equippedCompanionId: string?,
 }
 
-local CURRENT_SCHEMA_VERSION = 3
+local CURRENT_SCHEMA_VERSION = 4
 
 local ProfileMigration = {
 	CURRENT_SCHEMA_VERSION = CURRENT_SCHEMA_VERSION,
@@ -127,6 +132,8 @@ function ProfileMigration.CreateTemplate(): ProfileData
 		dailyQuests = defaultQuests,
 		modePreference = "CASUAL_HEAT",
 		audioMuted = false,
+		avatarDisplayMode = "NATIVE_AVATAR",
+		equippedCompanionId = nil,
 	}
 end
 
@@ -283,6 +290,16 @@ function ProfileMigration.Migrate(rawData: { [string]: any }): ProfileData
 	-- Step 3: Migrate v2 -> v3 additions (Phase 3F audio mute preference)
 	local audioMuted = (rawData.audioMuted == true)
 
+	-- Step 4: Migrate v3 -> v4 additions (Phase 4B-1 native avatar display mode & companion slot)
+	local avatarDisplayMode: AvatarDisplayMode = if rawData.avatarDisplayMode
+			== "CHARACTER_SKIN"
+		then "CHARACTER_SKIN"
+		else "NATIVE_AVATAR"
+	local equippedCompanionId: string? = if type(rawData.equippedCompanionId) == "string"
+			and #rawData.equippedCompanionId > 0
+		then rawData.equippedCompanionId
+		else nil
+
 	local nextVersion = math.max(rawVersion, CURRENT_SCHEMA_VERSION)
 
 	local migrated: ProfileData = {
@@ -306,6 +323,8 @@ function ProfileMigration.Migrate(rawData: { [string]: any }): ProfileData
 		dailyQuests = dailyQuests,
 		modePreference = modePreference,
 		audioMuted = audioMuted,
+		avatarDisplayMode = avatarDisplayMode,
+		equippedCompanionId = equippedCompanionId,
 	}
 
 	for k in pairs(rawData) do

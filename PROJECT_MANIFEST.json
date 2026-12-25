@@ -41,8 +41,8 @@
     "targetClientMemoryMbMax": 850
   },
   "governance": {
-    "currentPhase": "Phase_4A_3D_Asset_Turntable_Review",
-    "activeStageProfile": "stage_3_blender_3d_assets",
+    "currentPhase": "Phase_4B_Native_R15_And_Functional_Showcase",
+    "activeStageProfile": "stage_4_motion_and_integration",
     "requireBrainAuditBeforePhaseAdvance": true,
     "requireHumanApprovalGates": [
       "gate_1_blueprint_and_style_bible",

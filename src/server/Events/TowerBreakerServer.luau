@@ -2,15 +2,18 @@
 -- Authoritative Event 02 Implementation: Tower Breaker (Uncapped Zero-Drag Cumulative Mash)
 -- Implements IEventModule; spawns 8-lane Greybox reinforced monolith towers whose slabs shatter visually.
 
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Janitor = require(ReplicatedStorage.Packages.Janitor)
 local ActiveProfile = require(ReplicatedStorage.Shared.Profiles.ActiveProfile)
 local GameTypes = require(ReplicatedStorage.Shared.Types.GameTypes)
 local NetworkSchema = require(ReplicatedStorage.Shared.Types.NetworkSchema)
+local EntityVisualAdapter = require(ReplicatedStorage.Shared.Visuals.EntityVisualAdapter)
 local TowerBreakerKinematics = require(ReplicatedStorage.Shared.MathCore.TowerBreakerKinematics)
 local BotController = require(ReplicatedStorage.Shared.MathCore.BotController)
 local VerdictEngine = require(ReplicatedStorage.Shared.MathCore.VerdictEngine)
+local PlayerAvatarRigFactory = require(script.Parent.Parent.Visuals.PlayerAvatarRigFactory)
 
 export type BreakerLaneState = {
 	roster: GameTypes.LaneRosterEntry,
@@ -19,7 +22,7 @@ export type BreakerLaneState = {
 	bot: BotController.BotState?,
 	botConfig: BotController.BotConfig?,
 	rankedValid: boolean,
-	rigPart: BasePart?,
+	rigPart: Instance?,
 	towerPart: BasePart?,
 }
 
@@ -196,22 +199,30 @@ function TowerBreakerServer.Prepare(
 		end
 
 		local lx = laneX(entry.laneIndex)
-		local rig = Instance.new("Part")
+		local accentHex = findArchetypeHex(entry.archetypeId)
+		local modelKey = if entry.archetypeId == "archetype_agile_sprinter"
+			then "char_zephyr_r15"
+			elseif entry.archetypeId == "archetype_heavy_titan" then "char_colossus_r15"
+			else "char_vanguard_r15"
+		local humanPlayer: Player? = if not entry.isBot and entry.userId
+			then Players:GetPlayerByUserId(entry.userId)
+			else nil
+
+		local rig = PlayerAvatarRigFactory.CreateRunnerModel(
+			humanPlayer,
+			accentHex,
+			entry.displayName,
+			entry.isBot,
+			modelKey
+		)
 		rig.Name = string.format("LaneRunner_%d", entry.laneIndex)
-		rig.Anchored = true
-		rig.CanCollide = false
-		rig.Material = Enum.Material.SmoothPlastic
-		rig.Color = if entry.isBot
-			then Color3.fromRGB(160, 175, 195)
-			else Color3.fromRGB(255, 107, 0)
-		rig.Size = Vector3.new(2.4, 6.2, 2.0)
-		rig.CFrame = CFrame.new(lx, 3.1, 0)
 		rig:SetAttribute("LaneIndex", entry.laneIndex)
 		rig:SetAttribute("IsBot", entry.isBot)
 		rig:SetAttribute("DisplayName", entry.displayName)
 		rig:SetAttribute("ArchetypeId", entry.archetypeId)
-		rig:SetAttribute("ArchetypeAccentHex", findArchetypeHex(entry.archetypeId))
+		rig:SetAttribute("ArchetypeAccentHex", accentHex)
 		rig.Parent = arena
+		EntityVisualAdapter.SetWorldPose(rig, Vector3.new(lx, 0, 0), math.pi)
 
 		-- Greybox reinforced monolith tower (drops vertically as slabs shatter)
 		local tower = Instance.new("Part")
