@@ -194,38 +194,60 @@ def render_turntable_4_angles(objs, preview_dir: Path, asset_key: str):
     preview_dir.mkdir(parents=True, exist_ok=True)
     min_v, max_v = world_bounds(objs)
     center = (min_v + max_v) * 0.5
-    radius = max((max_v - min_v).length, 1.0)
-
-    cam_data = bpy.data.cameras.new("TurntableCam")
-    cam_obj = bpy.data.objects.new("TurntableCam", cam_data)
-    bpy.context.scene.collection.objects.link(cam_obj)
-    bpy.context.scene.camera = cam_obj
-
-    light_data = bpy.data.lights.new(name="KeyLight", type="SUN")
-    light_data.energy = 3.0
-    light_obj = bpy.data.objects.new(name="KeyLight", object_data=light_data)
-    light_obj.location = (radius * 2, -radius * 2, radius * 3)
-    bpy.context.scene.collection.objects.link(light_obj)
-
-    fill_data = bpy.data.lights.new(name="FillLight", type="SUN")
-    fill_data.energy = 1.2
-    fill_obj = bpy.data.objects.new(name="FillLight", object_data=fill_data)
-    fill_obj.location = (-radius * 2, radius * 2, radius * 1.5)
-    bpy.context.scene.collection.objects.link(fill_obj)
+    extent = max_v - min_v
+    radius = max(extent.length * 0.5, 0.5)
 
     scene = bpy.context.scene
+    # Clean neutral studio world backdrop so Orbital White & Dark Slate both pop cleanly
+    world = bpy.data.worlds.new("TurntableStudioWorld")
+    scene.world = world
+    if getattr(world, "node_tree", None) is None and hasattr(world, "use_nodes"):
+        world.use_nodes = True
+    bg_node = next((n for n in world.node_tree.nodes if n.type == "BACKGROUND"), None)
+    if bg_node is not None:
+        bg_node.inputs["Color"].default_value = (0.16, 0.19, 0.24, 1.0)
+        bg_node.inputs["Strength"].default_value = 1.15
+
+    cam_data = bpy.data.cameras.new("TurntableCam")
+    cam_data.lens = 50.0
+    cam_data.clip_start = 0.05
+    cam_data.clip_end = max(500.0, radius * 25.0)
+    cam_obj = bpy.data.objects.new("TurntableCam", cam_data)
+    scene.collection.objects.link(cam_obj)
+    scene.camera = cam_obj
+
+    def _add_aimed_sun(name: str, energy: float, pos: Vector, color=(1.0, 1.0, 1.0)):
+        ld = bpy.data.lights.new(name=name, type="SUN")
+        ld.energy = energy
+        ld.color = color
+        lo = bpy.data.objects.new(name=name, object_data=ld)
+        lo.location = center + pos
+        lo.rotation_euler = (center - lo.location).to_track_quat("-Z", "Y").to_euler()
+        scene.collection.objects.link(lo)
+
+    _add_aimed_sun("KeyLight", 2.8, Vector((radius * 2.2, -radius * 2.4, radius * 2.8)), (1.0, 0.98, 0.95))
+    _add_aimed_sun("FillLight", 1.4, Vector((-radius * 2.4, -radius * 1.4, radius * 1.6)), (0.88, 0.94, 1.0))
+    _add_aimed_sun("RimLight", 1.8, Vector((-radius * 1.2, radius * 2.6, radius * 2.0)), (0.92, 0.96, 1.0))
+
     engines = [e.identifier for e in bpy.types.RenderSettings.bl_rna.properties["engine"].enum_items]
     preferred_engines = ("BLENDER_EEVEE_NEXT", "BLENDER_EEVEE", "CYCLES")
     scene.render.engine = next((eng for eng in preferred_engines if eng in engines), "CYCLES")
     scene.render.resolution_x = 1024
     scene.render.resolution_y = 1024
+    if hasattr(scene.view_settings, "view_transform"):
+        try:
+            scene.view_settings.view_transform = "AgX"
+        except TypeError:
+            pass
 
+    # Compute clean framing distance for 50mm lens (~39.6 deg vertical FOV)
+    dist = max(radius * 3.15, max(extent.x, extent.y, extent.z) * 1.65)
     # Blender forward is -Y -> front camera sits on -Y looking toward +Y
     angles = [
-        ("front", Vector((0.0, -radius * 1.85, radius * 0.25))),
-        ("side", Vector((radius * 1.85, 0.0, radius * 0.25))),
-        ("back", Vector((0.0, radius * 1.85, radius * 0.25))),
-        ("three_quarter", Vector((radius * 1.35, -radius * 1.35, radius * 0.65))),
+        ("front", Vector((0.0, -dist, extent.z * 0.12))),
+        ("side", Vector((dist, 0.0, extent.z * 0.12))),
+        ("back", Vector((0.0, dist, extent.z * 0.12))),
+        ("three_quarter", Vector((dist * 0.72, -dist * 0.72, dist * 0.34))),
     ]
 
     rendered_files = []

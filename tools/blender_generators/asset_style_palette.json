@@ -1,0 +1,282 @@
+{
+  "$schema_note": "Data-driven Stylized Neo-Arcade PBR palette, R15 archetype build parameters, and prop structural parameters. Dimensions, studToMeterRatio, budgets, pivots, and forwardAxis are strictly loaded from 06_ASSET_HANDOFF.json and PROJECT_MANIFEST.json.",
+  "paletteHex": {
+    "orbital_white": "#EBF0F8",
+    "dark_slate": "#101622",
+    "charcoal_alloy": "#252E3F",
+    "titanium_silver": "#B8C4D4",
+    "primary_cobalt": "#0066FF",
+    "electric_cyan": "#00D4FF",
+    "solar_gold": "#FFD000",
+    "crimson": "#FF2E4C",
+    "terracotta": "#C84B31",
+    "terracotta_dark": "#9E3823",
+    "cockpit_glass": "#0D1524",
+    "positive_emerald": "#00E676"
+  },
+  "materialPresets": {
+    "OrbitalWhite": {
+      "colorKey": "orbital_white",
+      "metallic": 0.08,
+      "roughness": 0.36,
+      "coatWeight": 0.18,
+      "emissionStrength": 0.0,
+      "useVertexShading": true
+    },
+    "DarkSlate": {
+      "colorKey": "dark_slate",
+      "metallic": 0.15,
+      "roughness": 0.58,
+      "coatWeight": 0.05,
+      "emissionStrength": 0.0,
+      "useVertexShading": true
+    },
+    "CharcoalAlloy": {
+      "colorKey": "charcoal_alloy",
+      "metallic": 0.72,
+      "roughness": 0.34,
+      "coatWeight": 0.08,
+      "emissionStrength": 0.0,
+      "useVertexShading": true
+    },
+    "TitaniumAlloy": {
+      "colorKey": "titanium_silver",
+      "metallic": 0.84,
+      "roughness": 0.26,
+      "coatWeight": 0.12,
+      "emissionStrength": 0.0,
+      "useVertexShading": true
+    },
+    "PrimaryCobalt": {
+      "colorKey": "primary_cobalt",
+      "metallic": 0.18,
+      "roughness": 0.34,
+      "coatWeight": 0.22,
+      "emissionStrength": 0.0,
+      "useVertexShading": true
+    },
+    "ElectricCyan": {
+      "colorKey": "electric_cyan",
+      "metallic": 0.16,
+      "roughness": 0.30,
+      "coatWeight": 0.25,
+      "emissionStrength": 0.0,
+      "useVertexShading": true
+    },
+    "SolarGold": {
+      "colorKey": "solar_gold",
+      "metallic": 0.78,
+      "roughness": 0.24,
+      "coatWeight": 0.20,
+      "emissionStrength": 0.0,
+      "useVertexShading": true
+    },
+    "CrimsonArmor": {
+      "colorKey": "crimson",
+      "metallic": 0.22,
+      "roughness": 0.34,
+      "coatWeight": 0.22,
+      "emissionStrength": 0.0,
+      "useVertexShading": true
+    },
+    "TrackTerracotta": {
+      "colorKey": "terracotta",
+      "metallic": 0.0,
+      "roughness": 0.76,
+      "coatWeight": 0.0,
+      "emissionStrength": 0.0,
+      "useVertexShading": true
+    },
+    "TrackTerracottaTrim": {
+      "colorKey": "terracotta_dark",
+      "metallic": 0.0,
+      "roughness": 0.72,
+      "coatWeight": 0.0,
+      "emissionStrength": 0.0,
+      "useVertexShading": true
+    },
+    "CockpitGlass": {
+      "colorKey": "cockpit_glass",
+      "metallic": 0.15,
+      "roughness": 0.09,
+      "coatWeight": 0.85,
+      "emissionStrength": 0.0,
+      "useVertexShading": false
+    },
+    "EmissiveCyan": {
+      "colorKey": "electric_cyan",
+      "metallic": 0.0,
+      "roughness": 0.18,
+      "coatWeight": 0.30,
+      "emissionStrength": 3.2,
+      "useVertexShading": false
+    },
+    "EmissiveCobalt": {
+      "colorKey": "primary_cobalt",
+      "metallic": 0.0,
+      "roughness": 0.20,
+      "coatWeight": 0.25,
+      "emissionStrength": 2.6,
+      "useVertexShading": false
+    },
+    "EmissiveGold": {
+      "colorKey": "solar_gold",
+      "metallic": 0.1,
+      "roughness": 0.18,
+      "coatWeight": 0.30,
+      "emissionStrength": 3.4,
+      "useVertexShading": false
+    },
+    "EmissiveCrimson": {
+      "colorKey": "crimson",
+      "metallic": 0.0,
+      "roughness": 0.18,
+      "coatWeight": 0.30,
+      "emissionStrength": 3.2,
+      "useVertexShading": false
+    }
+  },
+  "shadingDefaults": {
+    "autoSmoothAngleDeg": 38.0,
+    "vertexGradientBottom": 0.84,
+    "vertexGradientTop": 1.04,
+    "creviceAoStrength": 0.14,
+    "hardSurfaceBevelMeters": 0.022
+  },
+  "r15MasterRigRatios": {
+    "soleZ": 0.0,
+    "ankleZ": 0.068,
+    "kneeZ": 0.285,
+    "hipZ": 0.505,
+    "waistZ": 0.575,
+    "chestMidZ": 0.695,
+    "shoulderZ": 0.785,
+    "neckBaseZ": 0.822,
+    "headCenterZ": 0.910,
+    "crownZ": 1.0,
+    "aPoseArmAngleDeg": 48.0,
+    "stanceHalfWidthRatio": 0.145
+  },
+  "characterArchetypes": {
+    "char_vanguard_r15": {
+      "displayName": "Vanguard",
+      "materials": {
+        "armorBase": "OrbitalWhite",
+        "underSuit": "DarkSlate",
+        "primary": "PrimaryCobalt",
+        "accent": "TitaniumAlloy",
+        "visor": "EmissiveCyan",
+        "kineticCore": "EmissiveGold"
+      },
+      "proportions": {
+        "torsoWidth": 0.215,
+        "torsoDepth": 0.138,
+        "waistTaper": 0.76,
+        "shoulderSpan": 0.245,
+        "limbThickness": 1.0,
+        "headScale": 1.0,
+        "pauldronScale": 1.02,
+        "gauntletScale": 1.0,
+        "bootScale": 1.0
+      },
+      "modules": {
+        "aero_fins": false,
+        "kinetic_gauntlets": false,
+        "calf_pistons": false,
+        "blade_cleats": false,
+        "visor_style": "sport_wrap"
+      }
+    },
+    "char_zephyr_r15": {
+      "displayName": "Zephyr",
+      "materials": {
+        "armorBase": "OrbitalWhite",
+        "underSuit": "DarkSlate",
+        "primary": "ElectricCyan",
+        "accent": "PrimaryCobalt",
+        "visor": "EmissiveCyan",
+        "kineticCore": "EmissiveCyan"
+      },
+      "proportions": {
+        "torsoWidth": 0.192,
+        "torsoDepth": 0.122,
+        "waistTaper": 0.70,
+        "shoulderSpan": 0.225,
+        "limbThickness": 0.86,
+        "headScale": 0.96,
+        "pauldronScale": 0.88,
+        "gauntletScale": 0.90,
+        "bootScale": 0.95
+      },
+      "modules": {
+        "aero_fins": true,
+        "kinetic_gauntlets": false,
+        "calf_pistons": false,
+        "blade_cleats": true,
+        "visor_style": "aero_sweep"
+      }
+    },
+    "char_colossus_r15": {
+      "displayName": "Colossus",
+      "materials": {
+        "armorBase": "OrbitalWhite",
+        "underSuit": "DarkSlate",
+        "primary": "CrimsonArmor",
+        "accent": "SolarGold",
+        "visor": "EmissiveCrimson",
+        "kineticCore": "EmissiveGold"
+      },
+      "proportions": {
+        "torsoWidth": 0.265,
+        "torsoDepth": 0.168,
+        "waistTaper": 0.80,
+        "shoulderSpan": 0.305,
+        "limbThickness": 1.24,
+        "headScale": 0.98,
+        "pauldronScale": 1.38,
+        "gauntletScale": 1.42,
+        "bootScale": 1.22
+      },
+      "modules": {
+        "aero_fins": false,
+        "kinetic_gauntlets": true,
+        "calf_pistons": true,
+        "blade_cleats": false,
+        "visor_style": "heavy_slit"
+      }
+    }
+  },
+  "propSpecs": {
+    "prop_maglev_express_head": {
+      "noseLengthRatio": 0.36,
+      "skirtHeightRatio": 0.22,
+      "cockpitStartRatio": 0.12,
+      "cockpitEndRatio": 0.34,
+      "railStripeHeightRatio": 0.34
+    },
+    "prop_starting_block": {
+      "spineWidthRatio": 0.26,
+      "spineHeightRatio": 0.32,
+      "pedalAngleDeg": 48.0,
+      "pedalWidthRatio": 0.34
+    },
+    "prop_finish_gate_arch": {
+      "pillarBaseWidthRatio": 0.105,
+      "pillarTopWidthRatio": 0.085,
+      "headerHeightRatio": 0.21,
+      "openingClearanceHeightRatio": 0.77
+    },
+    "arena_sprint_track_segment": {
+      "laneCount": 8,
+      "curbWidthRatio": 0.055,
+      "deckBaseHeightRatio": 0.72,
+      "laneLineWidthMeters": 0.085
+    },
+    "prop_stadium_bleacher_kit": {
+      "tierCount": 6,
+      "canopyRibCount": 5,
+      "aisleWidthRatio": 0.09,
+      "railingHeightRatio": 0.14
+    }
+  }
+}

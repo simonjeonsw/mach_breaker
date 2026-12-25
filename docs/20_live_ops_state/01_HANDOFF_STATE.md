@@ -1,14 +1,14 @@
 # Live Project Handoff State — Hyper Stride: Apex Games
 **Document Tier**: Tier 3 (Updated Every Session by Agent, Audited by Brain)  
-**Last Updated**: `2026-12-24 23:10 KST`  
+**Last Updated**: `2026-12-25 20:50 KST`  
 **Updated By**: `Antigravity`
 
 ## 1. Current Roadmap Position
-- **Active Phase**: `Phase_3_Complete_Ready_For_Art` (**`v0.5.0-phase3-complete` Milestone Sealed — `TASK-040B` Final 8-Point White-Box Closure COMPLETE!**)
-- **Active Stage Profile (MCPs ON)**: `stage_2_roblox_greybox_and_qa` (`["Roblox_Studio"]` — verified live in Studio Playtest; `blender` and `rea-analyzer` OFF)
+- **Active Phase**: `Phase_4A_3D_Asset_Turntable_Review` (**TASK-042 Complete — Ready for Brain White-Box Audit & Human Director Gate 3B 3D Turntable Approval**)
+- **Active Stage Profile (MCPs ON)**: `stage_3_blender_3d_assets` (Blender 5.3.1 headless CLI + `blender-assets` ONLY; `roblox-studio`, `rea-analyzer`, and `motion-tools` OFF; `src/` & `assetMode="greybox"` remain strictly sealed)
 - **Project Identity**: `hyper-stride` / `Hyper Stride: Apex Games` (`configs/profiles/hyper_stride_v1.json`)
-- **Base Commit Prior to TASK-040B**: `e8166fa` (`v0.5.0-phase3e-lobby-audit-seal`); sealed & tagged at `v0.5.0-phase3-complete` (`origin/main` + tags)
-- **Last Brain Audit Verdict**: `PHASE_3_COMPLETE_READY_FOR_PHASE_4A_BLENDER_ART`
+- **Base Commit Prior to TASK-042**: `5434d97` (`v0.6.1-phase3-hardened-dp` sealed)
+- **Last Brain Audit Verdict**: `PHASE_3F_SEALED_DISPATCH_TASK_042_PHASE_4A_BLENDER_ART`
 
 ## 2. Gate Status Dashboard
 - `[G-RESEARCH]` (Reference Game DNA + 7 Audit Fixes): `PASS`
@@ -17,8 +17,8 @@
 - `[G-BUILD]` (Rojo Build `dist/build.rbxl` w/ Wally `Janitor`, `Promise`, `ProfileStore 1.0.3` + `source_map_gen`): `PASS` (`Exit code 0`)
 - `[G-PLAYTEST]` (Studio MCP Live Phase 3E Closure Playtest): `PASS` (`HeliosLobbyHub` spawn at `Z=-220` / `CharPos=(0.0,3.8,-200.0)` w/ `WalkSpeed=16, JumpPower=50, JumpHeight=7.2`, `HyperStrideQueuePartyUI` `DisplayOrder=20` mounting `RoomCodeInput` + `JoinPartyButton` + `QuickJoinRoomButton`, Party Create/Leave `APX-101` toggling `JoinRowFrame`, `StadiumViewingDeck` parking w/ `WalkSpeed=0, JumpPower=0, JumpHeight=0.0` and `DeckStrafeDrift=0.000 studs` during 14Hz mash, `RETRY_HEAT` participant guard + auto-requeue returning to `HeliosLobbyHub` w/ `WalkSpeed=16` and `ActiveArenaPresent=false | HeliosLobbyHubPresent=true`, `0` Lua errors, `0` Infinite Yield warnings)
 - `[G-POLICY]` (`PolicyService` conservative fallback + `TextService` filtering + `ProcessReceipt` paid-Robux cap bypass + soft cap guard + `dp_stadium_hype` + Ranked-Only WR +3 Medal isolation + zero hardcoded secrets): `PASS`
-- `[G-ASSET3D]` (Blender Normalization): `READY` (`tools/blender_normalize_roblox.py` supports Blender 4.x & 5.x `("BLENDER_EEVEE_NEXT", "BLENDER_EEVEE", "CYCLES")` engine selection, 4-angle turntable PNGs, `dimensionsWithin1Pct`, `originCheck`, `forwardAxisExpected`, hard FAIL checks)
-- `[G-MOTION]` (Animation & Markers): `NOT_RUN` (Phase 4B)
+- `[G-ASSET3D]` (Blender Normalization & Turntable QA — TASK-042): `PASS` (`8/8` launch assets passed: `char_vanguard_r15` 6,176 tris, `char_zephyr_r15` 6,348 tris, `char_colossus_r15` 6,976 tris — all `< 10,742` Auto-Setup cap with separated `KineticCore` mesh/material — plus `prop_maglev_express_head` 764 tris, `prop_starting_block` 1,056 tris, `prop_finish_gate_arch` 1,064 tris, `arena_sprint_track_segment` 1,436 tris, `prop_stadium_bleacher_kit` 2,464 tris; all `nonManifoldEdges == 0`, `originCheck == PASS`, `dimensionsWithin1Pct == true`, `forwardAxisExpected == "-Y"`, `32/32` non-empty EEVEE turntable PNGs, 18-point Visual Rubric `16–18/18` with zero `0`s)
+- `[G-MOTION]` (Animation & Markers): `NOT_RUN` (Phase 4B — awaiting Human Director Gate 3B sign-off)
 
 ## 3. Completed Milestones
 - **Phase 0–2C (`v0.2.0-greybox-vs1` @ `ea418b9`)**: Toolchain, clean-room DNA, Tier 2 blueprints `01`–`09`, pure MathCore, Anti-Macro detector, Greybox Vertical Slice #1.
@@ -34,4 +34,4 @@
 - None! All Phase 3 gameplay, persistence, economy, retention, lobby hub, and white-box audit gates are 100% sealed (`16/16` Lune tests, `0` errors/warnings).
 
 ## 5. Immediate Next Authorized Task
-- **Phase 4A: Gate 3 Concept Turnarounds & Blender 3D Asset Normalization (`[G-ASSET3D]`)** using `blender` MCP & `tools/blender_normalize_roblox.py` (`Roblox_Studio` OFF during Stage 3).
+- **Gate 3B Human Director Review** of the 32 EEVEE turntable PNGs (`assets_raw/previews/*.png`) and Brain White-Box Audit of TASK-042; upon sign-off, transition to **Stage 4 (`stage_4_motion_and_integration`)** for Roblox Studio import, Avatar Auto-Setup, 8-animation 60fps Event Marker authoring, and live `DP_Showcase` production swap.

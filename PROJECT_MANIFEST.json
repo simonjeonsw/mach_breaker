@@ -41,8 +41,8 @@
     "targetClientMemoryMbMax": 850
   },
   "governance": {
-    "currentPhase": "Phase_3F_Hardened_Ready_For_Art",
-    "activeStageProfile": "stage_2_roblox_greybox_and_qa",
+    "currentPhase": "Phase_4A_3D_Asset_Turntable_Review",
+    "activeStageProfile": "stage_3_blender_3d_assets",
     "requireBrainAuditBeforePhaseAdvance": true,
     "requireHumanApprovalGates": [
       "gate_1_blueprint_and_style_bible",

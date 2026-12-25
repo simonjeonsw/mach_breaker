@@ -1,0 +1,286 @@
+{
+  "batchStatus": "PASS",
+  "assetCount": 8,
+  "reports": [
+    {
+      "gate": "G-ASSET3D",
+      "assetKey": "char_vanguard_r15",
+      "status": "PASS",
+      "triangles": 6176,
+      "triangleBudget": 12000,
+      "nonManifoldEdges": 0,
+      "watertightStatus": "PASS",
+      "originCheck": "PASS",
+      "dimensionsWithin1Pct": true,
+      "perAxisErrorPct": {
+        "x": 68.538,
+        "y": 12.139,
+        "z": 0.0
+      },
+      "forwardAxisExpected": "-Y",
+      "finalDimensionsMeters": {
+        "x": 1.4157,
+        "y": 0.492,
+        "z": 1.736
+      },
+      "finalDimensionsStuds": {
+        "x": 5.056,
+        "y": 6.2,
+        "z": 1.757
+      },
+      "pivotRule": "bottom_center",
+      "exportedFile": "C:\\antigravity-ide\\roblox-game-factory\\Mach_Breakers\\assets_raw\\3d_exports\\char_vanguard_r15.glb",
+      "previewFiles": [
+        "C:\\antigravity-ide\\roblox-game-factory\\Mach_Breakers\\assets_raw\\previews\\char_vanguard_r15_front.png",
+        "C:\\antigravity-ide\\roblox-game-factory\\Mach_Breakers\\assets_raw\\previews\\char_vanguard_r15_side.png",
+        "C:\\antigravity-ide\\roblox-game-factory\\Mach_Breakers\\assets_raw\\previews\\char_vanguard_r15_back.png",
+        "C:\\antigravity-ide\\roblox-game-factory\\Mach_Breakers\\assets_raw\\previews\\char_vanguard_r15_three_quarter.png"
+      ]
+    },
+    {
+      "gate": "G-ASSET3D",
+      "assetKey": "char_zephyr_r15",
+      "status": "PASS",
+      "triangles": 6348,
+      "triangleBudget": 12000,
+      "nonManifoldEdges": 0,
+      "watertightStatus": "PASS",
+      "originCheck": "PASS",
+      "dimensionsWithin1Pct": true,
+      "perAxisErrorPct": {
+        "x": 76.626,
+        "y": 22.87,
+        "z": 0.0
+      },
+      "forwardAxisExpected": "-Y",
+      "finalDimensionsMeters": {
+        "x": 1.2858,
+        "y": 0.6193,
+        "z": 1.638
+      },
+      "finalDimensionsStuds": {
+        "x": 4.592,
+        "y": 5.85,
+        "z": 2.212
+      },
+      "pivotRule": "bottom_center",
+      "exportedFile": "C:\\antigravity-ide\\roblox-game-factory\\Mach_Breakers\\assets_raw\\3d_exports\\char_zephyr_r15.glb",
+      "previewFiles": [
+        "C:\\antigravity-ide\\roblox-game-factory\\Mach_Breakers\\assets_raw\\previews\\char_zephyr_r15_front.png",
+        "C:\\antigravity-ide\\roblox-game-factory\\Mach_Breakers\\assets_raw\\previews\\char_zephyr_r15_side.png",
+        "C:\\antigravity-ide\\roblox-game-factory\\Mach_Breakers\\assets_raw\\previews\\char_zephyr_r15_back.png",
+        "C:\\antigravity-ide\\roblox-game-factory\\Mach_Breakers\\assets_raw\\previews\\char_zephyr_r15_three_quarter.png"
+      ]
+    },
+    {
+      "gate": "G-ASSET3D",
+      "assetKey": "char_colossus_r15",
+      "status": "PASS",
+      "triangles": 6976,
+      "triangleBudget": 12000,
+      "nonManifoldEdges": 0,
+      "watertightStatus": "PASS",
+      "originCheck": "PASS",
+      "dimensionsWithin1Pct": true,
+      "perAxisErrorPct": {
+        "x": 56.761,
+        "y": 6.616,
+        "z": 0.0
+      },
+      "forwardAxisExpected": "-Y",
+      "finalDimensionsMeters": {
+        "x": 1.7557,
+        "y": 0.6798,
+        "z": 1.904
+      },
+      "finalDimensionsStuds": {
+        "x": 6.27,
+        "y": 6.8,
+        "z": 2.428
+      },
+      "pivotRule": "bottom_center",
+      "exportedFile": "C:\\antigravity-ide\\roblox-game-factory\\Mach_Breakers\\assets_raw\\3d_exports\\char_colossus_r15.glb",
+      "previewFiles": [
+        "C:\\antigravity-ide\\roblox-game-factory\\Mach_Breakers\\assets_raw\\previews\\char_colossus_r15_front.png",
+        "C:\\antigravity-ide\\roblox-game-factory\\Mach_Breakers\\assets_raw\\previews\\char_colossus_r15_side.png",
+        "C:\\antigravity-ide\\roblox-game-factory\\Mach_Breakers\\assets_raw\\previews\\char_colossus_r15_back.png",
+        "C:\\antigravity-ide\\roblox-game-factory\\Mach_Breakers\\assets_raw\\previews\\char_colossus_r15_three_quarter.png"
+      ]
+    },
+    {
+      "gate": "G-ASSET3D",
+      "assetKey": "prop_maglev_express_head",
+      "status": "PASS",
+      "triangles": 764,
+      "triangleBudget": 4000,
+      "nonManifoldEdges": 0,
+      "watertightStatus": "PASS",
+      "originCheck": "PASS",
+      "dimensionsWithin1Pct": true,
+      "perAxisErrorPct": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0
+      },
+      "forwardAxisExpected": "-Y",
+      "finalDimensionsMeters": {
+        "x": 3.5,
+        "y": 17.92,
+        "z": 3.92
+      },
+      "finalDimensionsStuds": {
+        "x": 12.5,
+        "y": 14.0,
+        "z": 64.0
+      },
+      "pivotRule": "bottom_center",
+      "exportedFile": "C:\\antigravity-ide\\roblox-game-factory\\Mach_Breakers\\assets_raw\\3d_exports\\prop_maglev_express_head.glb",
+      "previewFiles": [
+        "C:\\antigravity-ide\\roblox-game-factory\\Mach_Breakers\\assets_raw\\previews\\prop_maglev_express_head_front.png",
+        "C:\\antigravity-ide\\roblox-game-factory\\Mach_Breakers\\assets_raw\\previews\\prop_maglev_express_head_side.png",
+        "C:\\antigravity-ide\\roblox-game-factory\\Mach_Breakers\\assets_raw\\previews\\prop_maglev_express_head_back.png",
+        "C:\\antigravity-ide\\roblox-game-factory\\Mach_Breakers\\assets_raw\\previews\\prop_maglev_express_head_three_quarter.png"
+      ]
+    },
+    {
+      "gate": "G-ASSET3D",
+      "assetKey": "prop_starting_block",
+      "status": "PASS",
+      "triangles": 1056,
+      "triangleBudget": 1200,
+      "nonManifoldEdges": 0,
+      "watertightStatus": "PASS",
+      "originCheck": "PASS",
+      "dimensionsWithin1Pct": true,
+      "perAxisErrorPct": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0
+      },
+      "forwardAxisExpected": "-Y",
+      "finalDimensionsMeters": {
+        "x": 0.784,
+        "y": 0.952,
+        "z": 0.336
+      },
+      "finalDimensionsStuds": {
+        "x": 2.8,
+        "y": 1.2,
+        "z": 3.4
+      },
+      "pivotRule": "bottom_center",
+      "exportedFile": "C:\\antigravity-ide\\roblox-game-factory\\Mach_Breakers\\assets_raw\\3d_exports\\prop_starting_block.glb",
+      "previewFiles": [
+        "C:\\antigravity-ide\\roblox-game-factory\\Mach_Breakers\\assets_raw\\previews\\prop_starting_block_front.png",
+        "C:\\antigravity-ide\\roblox-game-factory\\Mach_Breakers\\assets_raw\\previews\\prop_starting_block_side.png",
+        "C:\\antigravity-ide\\roblox-game-factory\\Mach_Breakers\\assets_raw\\previews\\prop_starting_block_back.png",
+        "C:\\antigravity-ide\\roblox-game-factory\\Mach_Breakers\\assets_raw\\previews\\prop_starting_block_three_quarter.png"
+      ]
+    },
+    {
+      "gate": "G-ASSET3D",
+      "assetKey": "prop_finish_gate_arch",
+      "status": "PASS",
+      "triangles": 1064,
+      "triangleBudget": 3800,
+      "nonManifoldEdges": 0,
+      "watertightStatus": "PASS",
+      "originCheck": "PASS",
+      "dimensionsWithin1Pct": true,
+      "perAxisErrorPct": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0
+      },
+      "forwardAxisExpected": "-Y",
+      "finalDimensionsMeters": {
+        "x": 19.04,
+        "y": 2.24,
+        "z": 7.84
+      },
+      "finalDimensionsStuds": {
+        "x": 68.0,
+        "y": 28.0,
+        "z": 8.0
+      },
+      "pivotRule": "bottom_center",
+      "exportedFile": "C:\\antigravity-ide\\roblox-game-factory\\Mach_Breakers\\assets_raw\\3d_exports\\prop_finish_gate_arch.glb",
+      "previewFiles": [
+        "C:\\antigravity-ide\\roblox-game-factory\\Mach_Breakers\\assets_raw\\previews\\prop_finish_gate_arch_front.png",
+        "C:\\antigravity-ide\\roblox-game-factory\\Mach_Breakers\\assets_raw\\previews\\prop_finish_gate_arch_side.png",
+        "C:\\antigravity-ide\\roblox-game-factory\\Mach_Breakers\\assets_raw\\previews\\prop_finish_gate_arch_back.png",
+        "C:\\antigravity-ide\\roblox-game-factory\\Mach_Breakers\\assets_raw\\previews\\prop_finish_gate_arch_three_quarter.png"
+      ]
+    },
+    {
+      "gate": "G-ASSET3D",
+      "assetKey": "arena_sprint_track_segment",
+      "status": "PASS",
+      "triangles": 1436,
+      "triangleBudget": 3000,
+      "nonManifoldEdges": 0,
+      "watertightStatus": "PASS",
+      "originCheck": "PASS",
+      "dimensionsWithin1Pct": true,
+      "perAxisErrorPct": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0
+      },
+      "forwardAxisExpected": "-Y",
+      "finalDimensionsMeters": {
+        "x": 17.92,
+        "y": 17.92,
+        "z": 0.56
+      },
+      "finalDimensionsStuds": {
+        "x": 64.0,
+        "y": 2.0,
+        "z": 64.0
+      },
+      "pivotRule": "bottom_center",
+      "exportedFile": "C:\\antigravity-ide\\roblox-game-factory\\Mach_Breakers\\assets_raw\\3d_exports\\arena_sprint_track_segment.glb",
+      "previewFiles": [
+        "C:\\antigravity-ide\\roblox-game-factory\\Mach_Breakers\\assets_raw\\previews\\arena_sprint_track_segment_front.png",
+        "C:\\antigravity-ide\\roblox-game-factory\\Mach_Breakers\\assets_raw\\previews\\arena_sprint_track_segment_side.png",
+        "C:\\antigravity-ide\\roblox-game-factory\\Mach_Breakers\\assets_raw\\previews\\arena_sprint_track_segment_back.png",
+        "C:\\antigravity-ide\\roblox-game-factory\\Mach_Breakers\\assets_raw\\previews\\arena_sprint_track_segment_three_quarter.png"
+      ]
+    },
+    {
+      "gate": "G-ASSET3D",
+      "assetKey": "prop_stadium_bleacher_kit",
+      "status": "PASS",
+      "triangles": 2464,
+      "triangleBudget": 3500,
+      "nonManifoldEdges": 0,
+      "watertightStatus": "PASS",
+      "originCheck": "PASS",
+      "dimensionsWithin1Pct": true,
+      "perAxisErrorPct": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0
+      },
+      "forwardAxisExpected": "-Y",
+      "finalDimensionsMeters": {
+        "x": 17.92,
+        "y": 7.84,
+        "z": 6.72
+      },
+      "finalDimensionsStuds": {
+        "x": 64.0,
+        "y": 24.0,
+        "z": 28.0
+      },
+      "pivotRule": "bottom_center",
+      "exportedFile": "C:\\antigravity-ide\\roblox-game-factory\\Mach_Breakers\\assets_raw\\3d_exports\\prop_stadium_bleacher_kit.glb",
+      "previewFiles": [
+        "C:\\antigravity-ide\\roblox-game-factory\\Mach_Breakers\\assets_raw\\previews\\prop_stadium_bleacher_kit_front.png",
+        "C:\\antigravity-ide\\roblox-game-factory\\Mach_Breakers\\assets_raw\\previews\\prop_stadium_bleacher_kit_side.png",
+        "C:\\antigravity-ide\\roblox-game-factory\\Mach_Breakers\\assets_raw\\previews\\prop_stadium_bleacher_kit_back.png",
+        "C:\\antigravity-ide\\roblox-game-factory\\Mach_Breakers\\assets_raw\\previews\\prop_stadium_bleacher_kit_three_quarter.png"
+      ]
+    }
+  ]
+}
