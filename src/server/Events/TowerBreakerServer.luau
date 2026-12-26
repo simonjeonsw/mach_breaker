@@ -26,8 +26,8 @@ export type BreakerLaneState = {
 	towerPart: BasePart?,
 }
 
-local LANE_SPACING_STUDS = 7.5
-local INITIAL_TOWER_HEIGHT = 36.0
+local LANE_SPACING_STUDS = ActiveProfile.arenaLayout.towerLaneSpacingStuds
+local INITIAL_TOWER_HEIGHT = ActiveProfile.arenaLayout.towerInitialHeightStuds
 
 local TowerBreakerServer = {}
 TowerBreakerServer.__index = TowerBreakerServer
@@ -167,20 +167,18 @@ function TowerBreakerServer.Prepare(
 	self:_spawnGreyboxArena()
 	local arena = self._arenaFolder :: Folder
 
+	local ev02Params = findEv02Spec().parameters
+	local powerBonus = (ev02Params.casualPowerArchetypeBonusPct :: number?) or 12
+	local weakPenalty = (ev02Params.casualWeakPowerPenaltyPct :: number?) or 10
+
 	for _, entry in ipairs(laneRoster) do
-		local laneCfg = table.clone(self._baseCfg)
-		if
-			not isRanked
-			and (
-				entry.archetypeId == "archetype_heavy_titan"
-				or entry.archetypeId == "archetype_martial_power"
-			)
-		then
-			local bonus = (findEv02Spec().parameters.casualPowerArchetypeBonusPct :: number?) or 12
-			laneCfg.casualPowerMult = 1 + bonus / 100
-		else
-			laneCfg.casualPowerMult = 1.0
-		end
+		local laneCfg = TowerBreakerKinematics.ApplyArchetypeModifiers(
+			self._baseCfg,
+			entry.archetypeId,
+			isRanked,
+			powerBonus,
+			weakPenalty
+		)
 
 		local botState: BotController.BotState? = nil
 		local botCfg: BotController.BotConfig? = nil

@@ -8,11 +8,13 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Janitor = require(ReplicatedStorage.Packages.Janitor)
 local ActiveProfile = require(ReplicatedStorage.Shared.Profiles.ActiveProfile)
+local GameTypes = require(ReplicatedStorage.Shared.Types.GameTypes)
 local GhostCodec = require(ReplicatedStorage.Shared.MathCore.GhostCodec)
+local GhostLaneAllocator = require(ReplicatedStorage.Shared.MathCore.GhostLaneAllocator)
 
-local LANE_SPACING_STUDS = 6.5
-local TOWER_LANE_SPACING_STUDS = 7.5
-local INITIAL_TOWER_HEIGHT = 36.0
+local LANE_SPACING_STUDS = ActiveProfile.arenaLayout.sprintLaneSpacingStuds
+local TOWER_LANE_SPACING_STUDS = ActiveProfile.arenaLayout.towerLaneSpacingStuds
+local INITIAL_TOWER_HEIGHT = ActiveProfile.arenaLayout.towerInitialHeightStuds
 
 local GhostRenderer = {}
 GhostRenderer.__index = GhostRenderer
@@ -142,7 +144,8 @@ end
 function GhostRenderer.SetGhostPayload(
 	self: GhostRendererInstance,
 	payload: any,
-	localLaneIndex: number
+	localLaneIndex: number,
+	occupiedLanes: { number }?
 )
 	self:Clear()
 	if type(payload) ~= "table" or payload.enabled ~= true then
@@ -177,8 +180,17 @@ function GhostRenderer.SetGhostPayload(
 		)
 		else "SERVER #1 GHOST"
 
-	self._pbLaneIdx = (localLaneIndex % 8) + 1
-	self._serverLaneIdx = ((localLaneIndex + 1) % 8) + 1
+	self._pbLaneIdx, self._serverLaneIdx =
+		GhostLaneAllocator.PickNonCollidingLanes(localLaneIndex, occupiedLanes, GameTypes.MAX_LANES)
+end
+
+function GhostRenderer.UpdateOccupiedLanes(
+	self: GhostRendererInstance,
+	localLaneIndex: number,
+	occupiedLanes: { number }?
+)
+	self._pbLaneIdx, self._serverLaneIdx =
+		GhostLaneAllocator.PickNonCollidingLanes(localLaneIndex, occupiedLanes, GameTypes.MAX_LANES)
 end
 
 function GhostRenderer._computePose(

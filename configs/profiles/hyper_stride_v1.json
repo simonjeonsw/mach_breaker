@@ -28,14 +28,43 @@
       "KNOCKOUT_TOURNAMENT"
     ]
   },
+  "arenaLayout": {
+    "sprintLaneSpacingStuds": 6.5,
+    "towerLaneSpacingStuds": 7.5,
+    "maglevXOffsetStuds": -34.0,
+    "maglevCarSpacingStuds": 66.0,
+    "maglevTargetFinishSec": 9.4,
+    "towerInitialHeightStuds": 36.0,
+    "lobbyHubCenterZ": -220.0,
+    "podExitOffsetZ": 36.0,
+    "lobbyWalkSpeed": 16.0,
+    "warmupWalkSpeed": 34.0
+  },
+  "uiTheme": {
+    "referenceWidthPx": 1280,
+    "referenceHeightPx": 720,
+    "minUiScale": 0.55,
+    "maxUiScale": 1.0,
+    "surfaceDarkHex": "#101622",
+    "surfaceCardHex": "#1A2334",
+    "primaryCobaltHex": "#0066FF",
+    "accentCyanHex": "#00D4FF",
+    "accentGoldHex": "#FFD000",
+    "positiveGreenHex": "#00E676",
+    "alertCrimsonHex": "#FF2E4C",
+    "mutedSlateHex": "#94A3B8",
+    "textPrimaryHex": "#F8FAFC"
+  },
   "controlsAndFeel": {
     "inputBufferMs": 120,
     "coyoteTimeMs": 100,
     "playerHitboxGenerosityPct": 15,
     "hitstopMs": 60,
     "minAlternatingSeparationMs": 33.33,
+    "simultaneousChordWindowMs": 15.0,
     "antiMacroSlidingWindowSec": [0.5, 1.0],
     "antiMacroMaxInputsPerSec": 16,
+    "antiMacroJitterGracePulses": 2,
     "antiMacroMinIntervalStdDevMs": 4.0,
     "antiMacroEntropySampleSize": 12,
     "antiMacroPenaltyMult": 0.25,
@@ -344,6 +373,7 @@
         "glideSpanMeters": 475.0,
         "referenceCurvePeak": 0.625,
         "glideDurationSec": 6.5,
+        "minRunwayLaunchFrac": 0.35,
         "aeroCasualLiftBonusPct": 8
       }
     },
@@ -369,7 +399,8 @@
         "hitEnergySingle": 0.125,
         "powerSmashGaugeMax": 30,
         "powerSmashBonusEnergy": 12.0,
-        "casualPowerArchetypeBonusPct": 12
+        "casualPowerArchetypeBonusPct": 12,
+        "casualWeakPowerPenaltyPct": 10
       }
     },
     {
@@ -670,6 +701,7 @@
         "id": "beat_13s_once",
         "displayName": "Finish Under 13.00s Once",
         "target": 1,
+        "thresholdValue": 13.0,
         "rewardCoins": 200
       }
     ]
@@ -690,6 +722,7 @@
     },
     "antiMacroSlidingWindowSec": [0.5, 1.0],
     "antiMacroMaxInputsPerSec": 16,
+    "antiMacroJitterGracePulses": 2,
     "antiMacroMinIntervalStdDevMs": 4.0,
     "antiMacroEntropySampleSize": 12,
     "antiMacroPenaltyMult": 0.25,
@@ -714,7 +747,7 @@
     "trainingCornerOriginZ": -252.0,
     "trainingSprintWalkSpeed": 28.0,
     "trainingSprintDurationSec": 2.0,
-    "trainingLeapVelocityY": 48.0,
+    "trainingLeapVelocityY": 70.0,
     "companionScaleFactor": 0.38,
     "companionLobbyOffset": { "x": 3.2, "y": 0.4, "z": 2.4 },
     "companionRaceOffsetX": 2.2,

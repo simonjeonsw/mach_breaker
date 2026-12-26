@@ -10,6 +10,7 @@ local UserInputService = game:GetService("UserInputService")
 local Janitor = require(ReplicatedStorage.Packages.Janitor)
 local GameTypes = require(ReplicatedStorage.Shared.Types.GameTypes)
 local ResponsiveUIScaler = require(script.Parent.ResponsiveUIScaler)
+local UITheme = require(script.Parent.UITheme)
 
 local PodiumAndVerdictUI = {}
 PodiumAndVerdictUI.__index = PodiumAndVerdictUI
@@ -48,9 +49,10 @@ function PodiumAndVerdictUI._resetRetryButton(self: PodiumAndVerdictUIInstance)
 	local btn = self._retryBtn
 	if btn then
 		btn.Text = "RETRY HEAT"
-		btn.BackgroundColor3 = Color3.fromRGB(0, 102, 255)
-		btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+		btn.BackgroundColor3 = UITheme.Colors.PrimaryCobalt
+		btn.TextColor3 = UITheme.Colors.TextPrimary
 		btn.Active = true
+		btn.Visible = true
 	end
 end
 
@@ -184,12 +186,14 @@ function PodiumAndVerdictUI.ShowVerdicts(
 	coinsByLane: { [number]: number },
 	personalBestByLane: { [number]: boolean }?,
 	scoreUnit: string?,
-	medalsByLane: { [number]: number }?
+	medalsByLane: { [number]: number }?,
+	isSpectatorView: boolean?
 )
 	if not self._gui then
 		return
 	end
 	self:_resetRetryButton()
+	local spectatorMode = (isSpectatorView == true)
 
 	local unit = scoreUnit or "sec"
 	local fmtScore = function(val: number): string
@@ -202,7 +206,7 @@ function PodiumAndVerdictUI.ShowVerdicts(
 	local localVerdict: GameTypes.LaneVerdict? = nil
 	local lines: { string } = {}
 	for rank, v in ipairs(verdicts) do
-		local isMe = (v.userId == localUserId)
+		local isMe = (not spectatorMode) and (v.userId == localUserId)
 		if isMe then
 			localVerdict = v
 		end
@@ -226,15 +230,31 @@ function PodiumAndVerdictUI.ShowVerdicts(
 		self._standingsLabel.Text = table.concat(lines, "\n")
 	end
 
-	if localVerdict and self._headline and self._nearMissLabel and self._rewardLabel then
+	if self._retryBtn then
+		self._retryBtn.Visible = not spectatorMode
+	end
+
+	if spectatorMode and self._headline and self._nearMissLabel and self._rewardLabel then
+		self._headline.Text = "KNOCKOUT ROUND RESULTS"
+		self._headline.TextColor3 = UITheme.Colors.AccentGold
+		local topEntry = verdicts[1]
+		self._nearMissLabel.Text = if topEntry
+			then string.format(
+				"ROUND LEADER: LANE %d (%s)",
+				topEntry.laneIndex,
+				fmtScore(topEntry.scoreValue)
+			)
+			else "SPECTATOR VIEW — TOURNAMENT STANDINGS"
+		self._rewardLabel.Text = "SPECTATOR MODE — READ ONLY"
+	elseif localVerdict and self._headline and self._nearMissLabel and self._rewardLabel then
 		if localVerdict.verdict == "NEW_WORLD_RECORD" then
 			self._headline.Text =
 				string.format("NEW WORLD RECORD! %s", fmtScore(localVerdict.scoreValue))
-			self._headline.TextColor3 = Color3.fromRGB(255, 208, 0)
+			self._headline.TextColor3 = UITheme.Colors.AccentGold
 			self._nearMissLabel.Text = "UNBELIEVABLE PACE — RECORD SAVED!"
 		elseif localVerdict.verdict == "QUALIFIED" then
 			self._headline.Text = string.format("QUALIFIED!  %s", fmtScore(localVerdict.scoreValue))
-			self._headline.TextColor3 = Color3.fromRGB(0, 230, 118)
+			self._headline.TextColor3 = UITheme.Colors.PositiveGreen
 			if localVerdict.nearMissDelta ~= nil then
 				self._nearMissLabel.Text = string.format(
 					"ONLY %s FROM WORLD RECORD (%s)!",
@@ -245,7 +265,7 @@ function PodiumAndVerdictUI.ShowVerdicts(
 		else
 			self._headline.Text =
 				string.format("DISQUALIFIED  %s", fmtScore(localVerdict.scoreValue))
-			self._headline.TextColor3 = Color3.fromRGB(255, 46, 76)
+			self._headline.TextColor3 = UITheme.Colors.AlertCrimson
 			local delta = localVerdict.nearMissDelta or 0
 			self._nearMissLabel.Text = string.format(
 				"SO CLOSE! %s FROM QUALIFYING — ALTERNATE L/R FOR +12%% COMBO!",
@@ -268,7 +288,7 @@ function PodiumAndVerdictUI.ShowVerdicts(
 	end
 
 	self._gui.Enabled = true
-	if UserInputService.GamepadEnabled and self._retryBtn then
+	if UserInputService.GamepadEnabled and not spectatorMode and self._retryBtn then
 		GuiService.SelectedObject = self._retryBtn
 	end
 end

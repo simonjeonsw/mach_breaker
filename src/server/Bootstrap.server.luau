@@ -43,7 +43,7 @@ environmentService:SetShopBoothTriggeredCallback(function(player: Player)
 end)
 environmentService:SetTrainingWarmupRewardCallback(function(player: Player, _stationName: string)
 	lobbyQueueService:TouchPlayerActivity(player.UserId)
-	economyService:GrantCurrencyByUserId(
+	return economyService:GrantCurrencyByUserId(
 		player.UserId,
 		"soft_coin",
 		"training_warmup",

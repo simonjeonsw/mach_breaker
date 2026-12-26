@@ -296,11 +296,25 @@ function EconomyService._handlePurchaseRequest(
 				res.newCoinBalance
 			)
 		)
+		if payload.action == "unlock" and self._remotes then
+			self._remotes.ClientNotice:FireClient(player, {
+				kind = "SUCCESS",
+				message = "Unlocked & Equipped!",
+				durationSec = 2.5,
+			})
+		end
 		if category == "archetype" and self._onLoadoutChanged then
 			self._onLoadoutChanged(player, profile.equippedArchetype)
 		end
 		dataService:SyncPlayer(player)
 	else
+		if res.reason == "INSUFFICIENT_FUNDS" and self._remotes then
+			self._remotes.ClientNotice:FireClient(player, {
+				kind = "WARN",
+				message = "Not enough Apex Coins!",
+				durationSec = 2.5,
+			})
+		end
 		print(
 			string.format(
 				"[EconomyService] Rejected %s %s:%s for %s (%s)",

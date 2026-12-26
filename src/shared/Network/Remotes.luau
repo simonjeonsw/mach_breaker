@@ -26,6 +26,7 @@ export type RemoteHandles = {
 	ServerBroadcast: RemoteEvent,
 	QueueSync: RemoteEvent,
 	OpenShop: RemoteEvent,
+	ClientNotice: RemoteEvent,
 	DevInspect: RemoteEvent,
 	RaceSnapshot: UnreliableRemoteEvent,
 }
@@ -80,6 +81,7 @@ function Remotes.InitServer(): RemoteHandles
 		ServerBroadcast = getOrCreateRemote(remoteFolder, names.ServerBroadcast, "RemoteEvent") :: RemoteEvent,
 		QueueSync = getOrCreateRemote(remoteFolder, names.QueueSync, "RemoteEvent") :: RemoteEvent,
 		OpenShop = getOrCreateRemote(remoteFolder, names.OpenShop, "RemoteEvent") :: RemoteEvent,
+		ClientNotice = getOrCreateRemote(remoteFolder, names.ClientNotice, "RemoteEvent") :: RemoteEvent,
 		DevInspect = getOrCreateRemote(remoteFolder, names.DevInspect, "RemoteEvent") :: RemoteEvent,
 		RaceSnapshot = getOrCreateRemote(remoteFolder, names.RaceSnapshot, "UnreliableRemoteEvent") :: UnreliableRemoteEvent,
 	}
@@ -116,6 +118,7 @@ function Remotes.WaitForClient(): RemoteHandles
 		ServerBroadcast = waitChild(names.ServerBroadcast) :: RemoteEvent,
 		QueueSync = waitChild(names.QueueSync) :: RemoteEvent,
 		OpenShop = waitChild(names.OpenShop) :: RemoteEvent,
+		ClientNotice = waitChild(names.ClientNotice) :: RemoteEvent,
 		DevInspect = waitChild(names.DevInspect) :: RemoteEvent,
 		RaceSnapshot = waitChild(names.RaceSnapshot) :: UnreliableRemoteEvent,
 	}

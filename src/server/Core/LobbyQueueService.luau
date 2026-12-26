@@ -45,6 +45,7 @@ export type LobbyQueueServiceInstance = typeof(setmetatable(
 		_optedOutAutoQueue: { [number]: boolean },
 		_autoQueuePausedByUser: { [number]: boolean },
 		_idleSinceByUser: { [number]: number },
+		_noticeCooldownByUser: { [number]: number },
 		_lastDisplaySec: number,
 		_matchIsBusy: boolean,
 	},
@@ -75,6 +76,7 @@ function LobbyQueueService.new(): LobbyQueueServiceInstance
 		_optedOutAutoQueue = {} :: { [number]: boolean },
 		_autoQueuePausedByUser = {} :: { [number]: boolean },
 		_idleSinceByUser = {} :: { [number]: number },
+		_noticeCooldownByUser = {} :: { [number]: number },
 		_lastDisplaySec = -1,
 		_matchIsBusy = false,
 	}, LobbyQueueService)
@@ -162,8 +164,51 @@ function LobbyQueueService.EnqueuePlayerForRetry(
 	if type(eventId) == "string" and #eventId > 0 then
 		self._playerSelectedEvent[player.UserId] = eventId
 	end
-	self._joinedViaPod[player.UserId] = false
-	self:_joinPlayerToMode(player, modeId)
+	local ok = self:_joinPlayerToMode(player, modeId)
+	if ok then
+		self._joinedViaPod[player.UserId] = false
+	end
+end
+
+function LobbyQueueService._sendClientNotice(
+	self: LobbyQueueServiceInstance,
+	player: Player,
+	kind: "INFO" | "SUCCESS" | "WARN" | "COINS",
+	message: string,
+	durationSec: number?,
+	throttleSec: number?
+)
+	local remotes = self._remotes
+	if not remotes then
+		return
+	end
+	local uid = player.UserId
+	if throttleSec ~= nil and throttleSec > 0 then
+		local now = os.clock()
+		local nextAllowed = self._noticeCooldownByUser[uid] or 0
+		if now < nextAllowed then
+			return
+		end
+		self._noticeCooldownByUser[uid] = now + throttleSec
+	end
+	remotes.ClientNotice:FireClient(player, {
+		kind = kind,
+		message = message,
+		durationSec = durationSec,
+	})
+end
+
+function LobbyQueueService._notifyQueueRejection(
+	self: LobbyQueueServiceInstance,
+	player: Player,
+	reason: string,
+	throttleSec: number?
+)
+	local msg = if reason == "ONLY_PARTY_LEADER_CAN_QUEUE"
+		then "Only your Party Leader can board a Launch Pod!"
+		elseif reason == "QUEUE_FULL" then "This Launch Pod is full (8/8)!"
+		else "Cannot board Launch Pod (" .. tostring(reason) .. ")"
+	self:_sendClientNotice(player, "WARN", msg, 2.8, throttleSec)
 end
 
 function LobbyQueueService._pickNextCountdownMode(
@@ -286,6 +331,16 @@ function LobbyQueueService._leavePlayerFromQueue(
 		self._optedOutAutoQueue[player.UserId] = true
 	end
 	self._joinedViaPod[player.UserId] = nil
+	local roomCode = self._state.playerRoomCode[player.UserId]
+	if roomCode then
+		local room = self._state.rooms[roomCode]
+		if room and room.leaderUserId == player.UserId then
+			for _, memberUid in ipairs(room.memberUserIds) do
+				self._joinedViaPod[memberUid] = nil
+				self._playerPodMode[memberUid] = nil
+			end
+		end
+	end
 	QueueManager.LeaveQueue(self._state, player.UserId)
 	local nextMode: GameTypes.GameModeId? = self:_pickNextCountdownMode()
 	if nextMode ~= self._countdownModeId then
@@ -304,7 +359,7 @@ function LobbyQueueService._joinPlayerToMode(
 	self: LobbyQueueServiceInstance,
 	player: Player,
 	modeId: GameTypes.GameModeId
-)
+): (boolean, string)
 	self._idleSinceByUser[player.UserId] = os.clock()
 	local ok, reason = QueueManager.JoinQueue(self._state, player.UserId, modeId)
 	if not ok then
@@ -316,7 +371,7 @@ function LobbyQueueService._joinPlayerToMode(
 				reason
 			)
 		)
-		return
+		return false, reason
 	end
 	self._optedOutAutoQueue[player.UserId] = nil
 	if self._countdownModeId == nil then
@@ -333,6 +388,7 @@ function LobbyQueueService._joinPlayerToMode(
 		)
 	)
 	self:_broadcastQueueSync()
+	return true, "OK"
 end
 
 -- Called by MatchService when in LOBBY phase to consume a ready opt-in queue batch
@@ -469,18 +525,45 @@ function LobbyQueueService.Start(self: LobbyQueueServiceInstance)
 						if type(payload.eventId) == "string" and #payload.eventId > 0 then
 							self._playerSelectedEvent[player.UserId] = payload.eventId
 						end
-						self._joinedViaPod[player.UserId] = (
-							self._playerPodMode[player.UserId] == targetMode
-						)
-						self:_joinPlayerToMode(player, targetMode)
+						local ok, reason = self:_joinPlayerToMode(player, targetMode)
+						if ok then
+							self._joinedViaPod[player.UserId] = (
+								self._playerPodMode[player.UserId] == targetMode
+							)
+						else
+							self:_notifyQueueRejection(player, reason, 1.5)
+						end
 					end
 				elseif payload.action == "leave" then
-					if self._playerPodMode[player.UserId] ~= nil then
-						self._playerPodMode[player.UserId] = nil
-						local char = player.Character
+					local exitZ = ActiveProfile.arenaLayout.lobbyHubCenterZ
+						+ ActiveProfile.arenaLayout.podExitOffsetZ
+					local targetUids: { number } = { player.UserId }
+					local roomCode = self._state.playerRoomCode[player.UserId]
+					if roomCode then
+						local room = self._state.rooms[roomCode]
+						if room and room.leaderUserId == player.UserId then
+							targetUids = table.clone(room.memberUserIds)
+						end
+					end
+					for _, targetUid in ipairs(targetUids) do
+						local hadPod = (self._playerPodMode[targetUid] ~= nil)
+						self._playerPodMode[targetUid] = nil
+						self._joinedViaPod[targetUid] = nil
+						local targetPlayer = Players:GetPlayerByUserId(targetUid)
+						local char = if targetPlayer then targetPlayer.Character else nil
 						local hrp = if char then char:FindFirstChild("HumanoidRootPart") else nil
 						if hrp and hrp:IsA("BasePart") then
-							hrp.CFrame = CFrame.new(hrp.Position.X, 4.0, -184.0)
+							local p = hrp.Position
+							local inPod = PodZoneMath.FindOccupyingMode(
+								p.X,
+								p.Y,
+								p.Z,
+								self._podZones
+							) ~= nil
+							if hadPod or inPod then
+								hrp.AssemblyLinearVelocity = Vector3.zero
+								hrp.CFrame = CFrame.new(p.X, 4.0, exitZ)
+							end
 						end
 					end
 					self:_leavePlayerFromQueue(player, true)
@@ -583,6 +666,7 @@ function LobbyQueueService.Start(self: LobbyQueueServiceInstance)
 		self._optedOutAutoQueue[player.UserId] = nil
 		self._autoQueuePausedByUser[player.UserId] = nil
 		self._idleSinceByUser[player.UserId] = nil
+		self._noticeCooldownByUser[player.UserId] = nil
 		self._countdownModeId = self:_pickNextCountdownMode()
 		self:_broadcastQueueSync()
 	end))
@@ -615,9 +699,19 @@ function LobbyQueueService.Start(self: LobbyQueueServiceInstance)
 					local prevPod = self._playerPodMode[uid]
 					if curPod ~= prevPod then
 						if curPod ~= nil then
-							self._playerPodMode[uid] = curPod
-							self._joinedViaPod[uid] = true
-							self:_joinPlayerToMode(player, curPod)
+							-- Skip re-joining if already queued in this mode (e.g. Party Leader boarded whole party);
+							-- keep _joinedViaPod unset so non-leader stepping out never leaves party queue.
+							if self._state.playerQueuedMode[uid] ~= curPod then
+								local ok, reason = self:_joinPlayerToMode(player, curPod)
+								if ok then
+									self._playerPodMode[uid] = curPod
+									self._joinedViaPod[uid] = true
+								else
+									self._playerPodMode[uid] = nil
+									self._joinedViaPod[uid] = nil
+									self:_notifyQueueRejection(player, reason, 3.0)
+								end
+							end
 						else
 							self._playerPodMode[uid] = nil
 							if prevPod ~= nil then

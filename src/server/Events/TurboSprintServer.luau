@@ -36,11 +36,11 @@ export type LaneSimState = {
 	rigPart: Instance?,
 }
 
-local LANE_SPACING_STUDS = 6.5
+local LANE_SPACING_STUDS = ActiveProfile.arenaLayout.sprintLaneSpacingStuds
 local LANE_START_Z = 0.0
-local MAGLEV_X_OFFSET = -34.0
-local MAGLEV_CAR_SPACING_STUDS = 66.0
-local MAGLEV_TARGET_FINISH_SEC = 9.40 -- Exciting rival pace right near the 9.20s World Record!
+local MAGLEV_X_OFFSET = ActiveProfile.arenaLayout.maglevXOffsetStuds
+local MAGLEV_CAR_SPACING_STUDS = ActiveProfile.arenaLayout.maglevCarSpacingStuds
+local MAGLEV_TARGET_FINISH_SEC = ActiveProfile.arenaLayout.maglevTargetFinishSec -- Exciting rival pace right near the 9.20s World Record!
 
 local TurboSprintServer = {}
 TurboSprintServer.__index = TurboSprintServer

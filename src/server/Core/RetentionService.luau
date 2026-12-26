@@ -6,6 +6,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Janitor = require(ReplicatedStorage.Packages.Janitor)
+local ActiveProfile = require(ReplicatedStorage.Shared.Profiles.ActiveProfile)
 local Remotes = require(ReplicatedStorage.Shared.Network.Remotes)
 local DailyRetention = require(ReplicatedStorage.Shared.MathCore.DailyRetention)
 local DataService = require(script.Parent.Parent.Persistence.DataService)
@@ -93,6 +94,15 @@ function RetentionService.OnOverdriveTriggered(self: RetentionServiceInstance, u
 	end
 end
 
+local function getQuestThreshold(questId: string, fallback: number): number
+	for _, spec in ipairs(ActiveProfile.dailyRetentionConfig.dailyQuests) do
+		if spec.id == questId and type(spec.thresholdValue) == "number" then
+			return spec.thresholdValue
+		end
+	end
+	return fallback
+end
+
 function RetentionService.OnHeatFinished(
 	self: RetentionServiceInstance,
 	userId: number,
@@ -110,10 +120,11 @@ function RetentionService.OnHeatFinished(
 	end
 	local utcDay = self:_currentUtcDay()
 	DailyRetention.IncrementQuestProgress(prof, "finish_heats_3", 1, utcDay)
-	-- Fix #8: Guard beat_13s_once strictly to slice_01_turbo_sprint (seconds) so Ev01/Ev02 never cross-credit it
+	-- Fix #8: Guard beat_13s_once strictly to slice_01_turbo_sprint (seconds) using parameterized thresholdValue
 	local isTurboSprint = (eventId == "slice_01_turbo_sprint")
 		and (scoreUnit == nil or scoreUnit == "sec")
-	if isTurboSprint and scoreValue < 13.0 then
+	local beatThreshold = getQuestThreshold("beat_13s_once", 13.0)
+	if isTurboSprint and scoreValue < beatThreshold then
 		DailyRetention.IncrementQuestProgress(prof, "beat_13s_once", 1, utcDay)
 	end
 	local player = Players:GetPlayerByUserId(userId)
@@ -174,12 +185,19 @@ function RetentionService.Start(self: RetentionServiceInstance)
 
 			local claimRes = DailyRetention.TryClaimQuest(prof, payload.questId)
 			if claimRes.success and claimRes.coinsAwarded > 0 then
-				economyService:GrantCurrencyByUserId(
+				local granted = economyService:GrantCurrencyByUserId(
 					player.UserId,
 					"soft_coin",
 					"quest_clear",
 					claimRes.coinsAwarded
 				)
+				if granted > 0 then
+					remotes.ClientNotice:FireClient(player, {
+						kind = "COINS",
+						message = string.format("+%d Apex Coins — Daily Quest Claimed!", granted),
+						durationSec = 2.8,
+					})
+				end
 				print(
 					string.format(
 						"[RetentionService] %s claimed Daily Quest %s (+%d Apex Coins)",

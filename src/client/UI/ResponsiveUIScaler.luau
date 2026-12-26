@@ -1,16 +1,18 @@
 --!strict
--- Reusable Viewport-Adaptive Virtual-Canvas Responsive UI Scaler
+-- Reusable 2D Viewport-Adaptive Virtual-Canvas Responsive UI Scaler
 -- Generic utility suitable for any Roblox Game Factory title.
 -- Creates ONE transparent ResponsiveCanvas container (Size = 1/s, 1/s) with a single UIScale (Scale = s)
--- so logical UDim2.fromScale(1, 1) always fills 100% of the viewport while scaling all pixel offsets
--- uniformly with zero double-shrink and zero position drift on compact mobile screens (e.g. 640x360).
+-- driven by ComputeCanvasScaleFactor2D (min of width/1280 and height/720) so narrow 4:3, split-screen,
+-- and portrait mobile viewports never horizontally collide while keeping s * invS == 1.0.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Janitor = require(ReplicatedStorage.Packages.Janitor)
+local ActiveProfile = require(ReplicatedStorage.Shared.Profiles.ActiveProfile)
 local ResponsiveScaleMath = require(ReplicatedStorage.Shared.MathCore.ResponsiveScaleMath)
 
 export type ResponsiveScalerConfig = {
+	referenceWidth: number?,
 	referenceHeight: number?,
 	minScale: number?,
 	maxScale: number?,
@@ -41,16 +43,52 @@ function ResponsiveUIScaler.ComputeCanvasScaleFactor(
 	)
 end
 
+function ResponsiveUIScaler.ComputeScale2D(
+	viewportX: number,
+	viewportY: number,
+	refWidth: number?,
+	refHeight: number?,
+	minScale: number?,
+	maxScale: number?
+): number
+	return ResponsiveScaleMath.ComputeScale2D(
+		viewportX,
+		viewportY,
+		refWidth,
+		refHeight,
+		minScale,
+		maxScale
+	)
+end
+
+function ResponsiveUIScaler.ComputeCanvasScaleFactor2D(
+	viewportX: number,
+	viewportY: number,
+	refWidth: number?,
+	refHeight: number?,
+	minScale: number?,
+	maxScale: number?
+): (number, number)
+	return ResponsiveScaleMath.ComputeCanvasScaleFactor2D(
+		viewportX,
+		viewportY,
+		refWidth,
+		refHeight,
+		minScale,
+		maxScale
+	)
+end
+
 function ResponsiveUIScaler.Attach(gui: ScreenGui, config: ResponsiveScalerConfig?): any
+	local uiTheme = ActiveProfile.uiTheme
+	local refWidth = if config and config.referenceWidth
+		then config.referenceWidth
+		else uiTheme.referenceWidthPx
 	local refHeight = if config and config.referenceHeight
 		then config.referenceHeight
-		else ResponsiveScaleMath.DEFAULT_REFERENCE_HEIGHT
-	local minScale = if config and config.minScale
-		then config.minScale
-		else ResponsiveScaleMath.DEFAULT_MIN_SCALE
-	local maxScale = if config and config.maxScale
-		then config.maxScale
-		else ResponsiveScaleMath.DEFAULT_MAX_SCALE
+		else uiTheme.referenceHeightPx
+	local minScale = if config and config.minScale then config.minScale else uiTheme.minUiScale
+	local maxScale = if config and config.maxScale then config.maxScale else uiTheme.maxUiScale
 
 	local janitor = Janitor.new()
 	local camJanitor = Janitor.new()
@@ -94,9 +132,16 @@ function ResponsiveUIScaler.Attach(gui: ScreenGui, config: ResponsiveScalerConfi
 
 	local function applyScale()
 		local cam = workspace.CurrentCamera
+		local vpX = if cam then cam.ViewportSize.X else refWidth
 		local vpY = if cam then cam.ViewportSize.Y else refHeight
-		local s, invS =
-			ResponsiveScaleMath.ComputeCanvasScaleFactor(vpY, refHeight, minScale, maxScale)
+		local s, invS = ResponsiveScaleMath.ComputeCanvasScaleFactor2D(
+			vpX,
+			vpY,
+			refWidth,
+			refHeight,
+			minScale,
+			maxScale
+		)
 		uiScale.Scale = s
 		canvas.Size = UDim2.fromScale(invS, invS)
 	end

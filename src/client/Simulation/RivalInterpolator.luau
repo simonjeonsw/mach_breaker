@@ -11,10 +11,10 @@ local ActiveProfile = require(ReplicatedStorage.Shared.Profiles.ActiveProfile)
 local GameTypes = require(ReplicatedStorage.Shared.Types.GameTypes)
 local EntityVisualAdapter = require(ReplicatedStorage.Shared.Visuals.EntityVisualAdapter)
 
-local LANE_SPACING_STUDS = 6.5
-local TOWER_LANE_SPACING_STUDS = 7.5
-local MAGLEV_X_OFFSET = -34.0
-local MAGLEV_CAR_SPACING_STUDS = 66.0
+local LANE_SPACING_STUDS = ActiveProfile.arenaLayout.sprintLaneSpacingStuds
+local TOWER_LANE_SPACING_STUDS = ActiveProfile.arenaLayout.towerLaneSpacingStuds
+local MAGLEV_X_OFFSET = ActiveProfile.arenaLayout.maglevXOffsetStuds
+local MAGLEV_CAR_SPACING_STUDS = ActiveProfile.arenaLayout.maglevCarSpacingStuds
 
 local RivalInterpolator = {}
 RivalInterpolator.__index = RivalInterpolator

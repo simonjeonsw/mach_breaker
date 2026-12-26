@@ -11,6 +11,7 @@ export type AntiMacroConfig = {
 	entropySampleSize: number,
 	penaltyMult: number,
 	entropyMinCheckHz: number?, -- defaults to 9.0 Hz
+	jitterGracePulses: number?, -- sub-second 60Hz tick-coalescing / Wi-Fi burst allowance (default 0)
 }
 
 export type AntiMacroPlayerState = {
@@ -168,7 +169,10 @@ function AntiMacroDetector.EvaluatePulse(
 		if math.abs(winSec - 1.0) < 0.01 then
 			observed1s = count
 		end
-		local maxAllowed = math.floor(cfg.maxInputsPerSec * winSec + 1e-6)
+		local grace = if winSec < 0.99
+			then math.max(0, math.floor(cfg.jitterGracePulses or 0))
+			else 0
+		local maxAllowed = math.floor(cfg.maxInputsPerSec * winSec + 1e-6) + grace
 		if count > maxAllowed then
 			rateViolation = true
 		end

@@ -64,7 +64,7 @@ local function bakeHeliosLobbyPreview(ws: any): any
 	folder:SetAttribute("StudioEditPreviewOnly", true)
 	folder.Parent = ws
 
-	local hubZ = -220.0
+	local hubZ = ActiveProfile.arenaLayout.lobbyHubCenterZ
 	local plazaX = 140.0
 	local plazaZ = 140.0
 	local halfX = plazaX * 0.5
@@ -418,7 +418,7 @@ local function bakeSprintTrackPreview(ws: any): any
 	end
 
 	-- 9 White Lane Divider Stripes + Start/Distance/Overdrive Bars
-	local laneSpacing = 6.5
+	local laneSpacing = ActiveProfile.arenaLayout.sprintLaneSpacingStuds
 	for divIdx = 0, 8 do
 		local xDiv = (divIdx - 4) * laneSpacing
 		makePreviewPart(
@@ -591,7 +591,8 @@ local function bakeSprintTrackPreview(ws: any): any
 	)
 
 	-- Parallel Left Rail + 3-Car Maglev Express
-	local maglevX = -34.0
+	local maglevX = ActiveProfile.arenaLayout.maglevXOffsetStuds
+	local maglevCarSpacing = ActiveProfile.arenaLayout.maglevCarSpacingStuds
 	local maglevSpec = AssetRegistry.GetModelSpec("prop_maglev_express_head")
 	makePreviewPart(
 		"MaglevRailDeck",
@@ -624,7 +625,7 @@ local function bakeSprintTrackPreview(ws: any): any
 		makePreviewPart(
 			string.format("MaglevExpressCar_%d", carIdx),
 			Vector3.new(maglevSpec.sizeStuds.x, maglevSpec.sizeStuds.y - 0.6, 62.0),
-			CFrame.new(maglevX, (maglevSpec.sizeStuds.y - 0.6) * 0.5, -carIdx * 66.0),
+			CFrame.new(maglevX, (maglevSpec.sizeStuds.y - 0.6) * 0.5, -carIdx * maglevCarSpacing),
 			Color3.fromRGB(224, 232, 245),
 			Enum.Material.SmoothPlastic,
 			folder,

@@ -17,8 +17,9 @@ All interactive `ScreenGui` instances use `ResetOnSpawn = false`, `ScreenInsets 
 | **`15`** | `HyperStrideRetentionUI` | `ModeAndRetentionUI.luau` | Bottom-left **Wallet Pill** (`Coins | Medals`) + Daily Quests toggle/drawer, bottom-center `LobbyEventBar` (shown ONLY when boarded/queued inside a Hyperloop Launch Pod), Server Broadcast Banner, Knockout Spectator Cheer panel (`LobbyModeBar` hidden in Lobby — modes are chosen physically via the 3 Launch Pods) |
 | **`20`** | `HyperStrideQueuePartyUI` | `QueueAndPartyUI.luau` | Minimal Bottom-Right Action Dock (`PARTY: SOLO | CREATE/JOIN`, `QUICK JOIN`, `INVITE +15%`) + Bottom-Center **DOORS-Style `PodBoardingDock`** (`BOARDED: <POD> (1/8) — LAUNCH IN 5s`, `[LAUNCH NOW!]`, `[EXIT POD]`) shown ONLY when boarded/queued |
 | **`25`** | `HyperStrideVerdictUI` | `PodiumAndVerdictUI.luau` | End-of-heat Verdict / Near-Miss modal, podium ranks 1–8, coins/medals breakdown, `RETRY HEAT` CTA (`"QUEUED FOR RETRY ✓"` repeat-click lock) |
-| **`30`** | `HyperStrideShopUI` | `ShopAndLoadoutUI.luau` | Full Archetype (`RACE AS: MY ROBLOX AVATAR` / `EXOSUIT SKIN` + `MINI: ON/OFF`) / Aura / Finish VFX / GamePass / DevProduct Shop & Loadout drawer (triggered via bottom-left `LOADOUT & SHOP` button or `ProximityPrompt`) |
-| **`35`** | `HyperStrideDevInspectorUI` | `StudioDevInspectorUI.luau` | Studio-only (`RunService:IsStudio()`) compact single-row **Top-Center** (`AnchorPoint(0.5, 0)`, `height=34px`) Dev Inspector with `[DEV ▾]` collapse/expand toggle (zero overlap with Roblox `PlayerList` or `Chat`) |
+| **`30`** | `HyperStrideShopUI` | `ShopAndLoadoutUI.luau` | Full Archetype (`RACE AS: MY ROBLOX AVATAR` / `EXOSUIT SKIN` + `MINI: ON/OFF`) / Aura / Finish VFX / GamePass / DevProduct Shop & Loadout drawer (`ModalBackdrop` + `[X]` + `ESC`/`ButtonB` close, lazy `_dirty` render) |
+| **`32`** | `HyperStrideToastUI` | `ToastNotificationUI.luau` | Non-blocking animated top-center toast stack (`INFO` / `SUCCESS` / `WARN` / `COINS`, `Y=48px` in Lobby, `Y=82px` below `TopBar` when racing, max 3 stacked) |
+| **`35`** | `HyperStrideDevInspectorUI` | `StudioDevInspectorUI.luau` | Studio-only (`RunService:IsStudio()`) compact single-row **Top-Center** (`AnchorPoint(0.5, 0)`, `height=34px`) Dev Inspector in Lobby that auto-collapses & docks **Top-Right** (`UDim2.new(1, -14, 0, 6)`) when Race `TopBar` is active |
 
 ---
 
@@ -63,7 +64,7 @@ Legend: **ON** = Visible & interactive | **OFF** = Hidden / suppressed | **OPT**
 
 ## 4. Virtual-Canvas `ResponsiveUIScaler` Breakpoints (`s * invS == 1.0`)
 
-Driven by `src/shared/MathCore/ResponsiveScaleMath.luau` (`DEFAULT_REFERENCE_HEIGHT = 720`, `DEFAULT_MIN_SCALE = 0.55`, `DEFAULT_MAX_SCALE = 1.0`):
+Driven by `src/shared/MathCore/ResponsiveScaleMath.luau` (`ComputeCanvasScaleFactor2D`, `referenceWidthPx = 1280`, `referenceHeightPx = 720`, `minUiScale = 0.55`, `maxUiScale = 1.0`):
 
 | Device Target | Viewport (`W × H`) | `UIScale.Scale` (`s`) | `ResponsiveCanvas.Size` (`invS`) | Product `s * invS` | Effective L/R Pad Size |
 |---|---|---:|---:|---:|---|

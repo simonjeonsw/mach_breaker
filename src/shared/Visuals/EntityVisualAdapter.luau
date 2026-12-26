@@ -30,7 +30,14 @@ function EntityVisualAdapter.GetBoundingSize(entity: Instance): Vector3
 	if entity:IsA("BasePart") then
 		return entity.Size
 	elseif entity:IsA("Model") then
+		local cached = entity:GetAttribute("_CachedBoundingSize")
+		if typeof(cached) == "Vector3" then
+			return cached
+		end
 		local _, size = entity:GetBoundingBox()
+		if size.Magnitude > 0.01 then
+			entity:SetAttribute("_CachedBoundingSize", size)
+		end
 		return size
 	end
 	return Vector3.new(2, 5, 2)
@@ -43,17 +50,27 @@ function EntityVisualAdapter.GetGroundOffsetY(entity: Instance): number
 		if entity:GetAttribute("BottomPivot") == true then
 			return 0
 		end
+		local cached = entity:GetAttribute("_CachedGroundOffsetY")
+		if type(cached) == "number" then
+			return cached
+		end
 		local hum = entity:FindFirstChildOfClass("Humanoid")
 		local hrp = entity:FindFirstChild("HumanoidRootPart")
 		if hum and hrp and hrp:IsA("BasePart") then
 			if hum.HipHeight > 0.05 then
-				return hum.HipHeight + hrp.Size.Y * 0.5
+				local offset = hum.HipHeight + hrp.Size.Y * 0.5
+				entity:SetAttribute("_CachedGroundOffsetY", offset)
+				return offset
 			end
 		end
 		local pivotY = entity:GetPivot().Position.Y
 		local bbCf, bbSize = entity:GetBoundingBox()
 		local bottomY = bbCf.Position.Y - bbSize.Y * 0.5
-		return math.max(0, pivotY - bottomY)
+		local computed = math.max(0, pivotY - bottomY)
+		if computed > 0 then
+			entity:SetAttribute("_CachedGroundOffsetY", computed)
+		end
+		return computed
 	end
 	return EntityVisualAdapter.GetBoundingSize(entity).Y * 0.5
 end

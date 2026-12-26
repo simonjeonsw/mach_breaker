@@ -10,6 +10,7 @@ local UserInputService = game:GetService("UserInputService")
 local Janitor = require(ReplicatedStorage.Packages.Janitor)
 local ActiveProfile = require(ReplicatedStorage.Shared.Profiles.ActiveProfile)
 local ResponsiveUIScaler = require(script.Parent.ResponsiveUIScaler)
+local UITheme = require(script.Parent.UITheme)
 
 export type ModeAndRetentionCallbacks = {
 	onSelectMode: (modeId: string) -> (),
@@ -20,13 +21,14 @@ export type ModeAndRetentionCallbacks = {
 	onDailyDrawerOpened: (() -> ())?,
 }
 
-local COLOR_DARK = Color3.fromRGB(16, 22, 34)
-local COLOR_CARD = Color3.fromRGB(26, 35, 52)
-local COLOR_COBALT = Color3.fromRGB(0, 102, 255)
-local COLOR_GOLD = Color3.fromRGB(255, 208, 0)
-local COLOR_GREEN = Color3.fromRGB(0, 230, 118)
-local COLOR_CRIMSON = Color3.fromRGB(255, 46, 76)
-local COLOR_MUTED = Color3.fromRGB(148, 163, 184)
+local COLOR_DARK = UITheme.Colors.SurfaceDark
+local COLOR_CARD = UITheme.Colors.SurfaceCard
+local COLOR_COBALT = UITheme.Colors.PrimaryCobalt
+local COLOR_GOLD = UITheme.Colors.AccentGold
+local COLOR_GREEN = UITheme.Colors.PositiveGreen
+local COLOR_CRIMSON = UITheme.Colors.AlertCrimson
+local COLOR_MUTED = UITheme.Colors.MutedSlate
+local COLOR_WHITE = UITheme.Colors.TextPrimary
 
 local MODE_SPECS = {
 	{ id = "CASUAL_HEAT", label = "CASUAL 8P" },
@@ -55,7 +57,9 @@ export type ModeAndRetentionUIInstance = typeof(setmetatable(
 		_queuedBadge: TextLabel?,
 		_walletPill: Frame?,
 		_walletText: TextLabel?,
+		_dailyBackdrop: TextButton?,
 		_dailyToggleBtn: TextButton?,
+		_dailyCloseBtn: TextButton?,
 		_dailyDrawer: Frame?,
 		_streakLabel: TextLabel?,
 		_questList: Frame?,
@@ -70,6 +74,7 @@ export type ModeAndRetentionUIInstance = typeof(setmetatable(
 		_isQueueBoarded: boolean,
 		_verdictOpen: boolean,
 		_dailyOpen: boolean,
+		_dailyDirty: boolean,
 		_activeMode: string,
 		_selectedEventId: string,
 		_coins: number,
@@ -93,7 +98,9 @@ function ModeAndRetentionUI.new(): ModeAndRetentionUIInstance
 		_queuedBadge = nil :: TextLabel?,
 		_walletPill = nil :: Frame?,
 		_walletText = nil :: TextLabel?,
+		_dailyBackdrop = nil :: TextButton?,
 		_dailyToggleBtn = nil :: TextButton?,
+		_dailyCloseBtn = nil :: TextButton?,
 		_dailyDrawer = nil :: Frame?,
 		_streakLabel = nil :: TextLabel?,
 		_questList = nil :: Frame?,
@@ -108,6 +115,7 @@ function ModeAndRetentionUI.new(): ModeAndRetentionUIInstance
 		_isQueueBoarded = false,
 		_verdictOpen = false,
 		_dailyOpen = false,
+		_dailyDirty = true,
 		_activeMode = "CASUAL_HEAT",
 		_selectedEventId = "slice_01_turbo_sprint",
 		_coins = 0,
@@ -137,6 +145,7 @@ function ModeAndRetentionUI._renderModeButtons(self: ModeAndRetentionUIInstance)
 end
 
 function ModeAndRetentionUI._renderDailyDrawer(self: ModeAndRetentionUIInstance)
+	self._dailyDirty = false
 	if self._streakLabel then
 		local rewards = ActiveProfile.dailyRetentionConfig.streakRewardsCoins
 		local dayIdx = math.clamp(self._dailyStreak, 1, #rewards)
@@ -250,6 +259,7 @@ function ModeAndRetentionUI.Init(
 	gui.Name = "HyperStrideRetentionUI"
 	gui.ResetOnSpawn = false
 	gui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
+	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	gui.DisplayOrder = 15
 	gui.Parent = playerGui
 	self._janitor:Add(gui, "Destroy")
@@ -433,6 +443,23 @@ function ModeAndRetentionUI.Init(
 	dbCorner.CornerRadius = UDim.new(0, 10)
 	dbCorner.Parent = dailyBtn
 
+	-- Dimmed Click-Outside Scrim Backdrop for DailyRetentionDrawer
+	local dailyBackdrop = Instance.new("TextButton")
+	dailyBackdrop.Name = "ModalBackdrop"
+	dailyBackdrop.AnchorPoint = Vector2.new(0.5, 0.5)
+	dailyBackdrop.Position = UDim2.fromScale(0.5, 0.5)
+	dailyBackdrop.Size = UDim2.fromScale(1.2, 1.2)
+	dailyBackdrop.BackgroundColor3 = Color3.fromRGB(6, 10, 18)
+	dailyBackdrop.BackgroundTransparency = 0.42
+	dailyBackdrop.BorderSizePixel = 0
+	dailyBackdrop.Text = ""
+	dailyBackdrop.AutoButtonColor = false
+	dailyBackdrop.Selectable = false
+	dailyBackdrop.Visible = false
+	dailyBackdrop.ZIndex = 5
+	dailyBackdrop.Parent = gui
+	self._dailyBackdrop = dailyBackdrop
+
 	-- Daily Drawer
 	local drawer = Instance.new("Frame")
 	drawer.Name = "DailyRetentionDrawer"
@@ -441,7 +468,9 @@ function ModeAndRetentionUI.Init(
 	drawer.Size = UDim2.fromOffset(440, 290)
 	drawer.BackgroundColor3 = COLOR_DARK
 	drawer.BackgroundTransparency = 0.06
+	drawer.Active = true
 	drawer.Visible = false
+	drawer.ZIndex = 10
 	drawer.Parent = gui
 	self._dailyDrawer = drawer
 
@@ -457,7 +486,7 @@ function ModeAndRetentionUI.Init(
 	local streakLbl = Instance.new("TextLabel")
 	streakLbl.BackgroundTransparency = 1
 	streakLbl.Position = UDim2.fromOffset(14, 12)
-	streakLbl.Size = UDim2.new(1, -28, 0, 26)
+	streakLbl.Size = UDim2.new(1, -52, 0, 26)
 	streakLbl.Font = Enum.Font.GothamBlack
 	streakLbl.TextSize = 14
 	streakLbl.TextXAlignment = Enum.TextXAlignment.Left
@@ -465,6 +494,24 @@ function ModeAndRetentionUI.Init(
 	streakLbl.Text = "7-DAY STREAK: DAY 1 / 7"
 	streakLbl.Parent = drawer
 	self._streakLabel = streakLbl
+
+	local closeBtn = Instance.new("TextButton")
+	closeBtn.Name = "CloseButton"
+	closeBtn.AnchorPoint = Vector2.new(1, 0)
+	closeBtn.Position = UDim2.new(1, -10, 0, 10)
+	closeBtn.Size = UDim2.fromOffset(28, 28)
+	closeBtn.BackgroundColor3 = COLOR_CRIMSON
+	closeBtn.Font = Enum.Font.GothamBlack
+	closeBtn.TextSize = 13
+	closeBtn.TextColor3 = COLOR_WHITE
+	closeBtn.Text = "X"
+	closeBtn.Selectable = true
+	closeBtn.Parent = drawer
+	self._dailyCloseBtn = closeBtn
+
+	local closeCorner = Instance.new("UICorner")
+	closeCorner.CornerRadius = UDim.new(0, 8)
+	closeCorner.Parent = closeBtn
 
 	local qList = Instance.new("Frame")
 	qList.BackgroundTransparency = 1
@@ -485,18 +532,36 @@ function ModeAndRetentionUI.Init(
 		if self._dailyOpen then
 			self:CloseDrawer()
 		else
-			self._dailyOpen = true
-			if self._callbacks and self._callbacks.onDailyDrawerOpened then
-				self._callbacks.onDailyDrawerOpened()
-			end
-			drawer.Visible = true
-			self:_renderDailyDrawer()
-			if UserInputService.GamepadEnabled then
-				local firstBtn = qList:FindFirstChildWhichIsA("TextButton", true)
-				GuiService.SelectedObject = firstBtn or dailyBtn
-			end
+			self:OpenDrawer()
 		end
 	end))
+
+	self._janitor:Add(closeBtn.Activated:Connect(function()
+		self:CloseDrawer()
+	end))
+
+	self._janitor:Add(dailyBackdrop.Activated:Connect(function()
+		self:CloseDrawer()
+	end))
+
+	self._janitor:Add(
+		UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
+			if not self._dailyOpen then
+				return
+			end
+			local kc = input.KeyCode
+			if
+				kc == Enum.KeyCode.Escape
+				or (
+					kc == Enum.KeyCode.ButtonB
+					and not gameProcessed
+					and UserInputService:GetFocusedTextBox() == nil
+				)
+			then
+				self:CloseDrawer()
+			end
+		end)
+	)
 
 	-- 3. Eliminated Spectator Camera + Zero-Risk Finalist Cheer Prediction Widget
 	local specPanel = Instance.new("Frame")
@@ -626,11 +691,39 @@ function ModeAndRetentionUI.Init(
 
 	self._janitor:Add(ResponsiveUIScaler.Attach(gui))
 	self:_renderModeButtons()
-	self:_renderDailyDrawer()
+	self._dailyDirty = true
+end
+
+function ModeAndRetentionUI.OpenDrawer(self: ModeAndRetentionUIInstance)
+	if not self._lobbyAllowed then
+		return
+	end
+	self._dailyOpen = true
+	if self._callbacks and self._callbacks.onDailyDrawerOpened then
+		self._callbacks.onDailyDrawerOpened()
+	end
+	if self._dailyBackdrop then
+		self._dailyBackdrop.Visible = true
+	end
+	if self._dailyDrawer then
+		self._dailyDrawer.Visible = true
+	end
+	if self._dailyDirty then
+		self:_renderDailyDrawer()
+	end
+	if UserInputService.GamepadEnabled then
+		local firstBtn = if self._questList
+			then self._questList:FindFirstChildWhichIsA("TextButton", true)
+			else nil
+		GuiService.SelectedObject = firstBtn or self._dailyCloseBtn or self._dailyToggleBtn
+	end
 end
 
 function ModeAndRetentionUI.CloseDrawer(self: ModeAndRetentionUIInstance)
 	self._dailyOpen = false
+	if self._dailyBackdrop then
+		self._dailyBackdrop.Visible = false
+	end
 	if self._dailyDrawer then
 		self._dailyDrawer.Visible = false
 		local sel = GuiService.SelectedObject
@@ -685,6 +778,9 @@ function ModeAndRetentionUI.SetLobbyAllowed(self: ModeAndRetentionUIInstance, al
 	self:_syncBarVisibility()
 	if self._dailyToggleBtn then
 		self._dailyToggleBtn.Visible = allowed
+	end
+	if self._dailyBackdrop then
+		self._dailyBackdrop.Visible = allowed and self._dailyOpen
 	end
 	if self._dailyDrawer then
 		self._dailyDrawer.Visible = allowed and self._dailyOpen
@@ -760,7 +856,11 @@ function ModeAndRetentionUI.UpdateProfile(self: ModeAndRetentionUIInstance, payl
 		self._activeMode = payload.modePreference
 		self:_renderModeButtons()
 	end
-	self:_renderDailyDrawer()
+	if self._dailyOpen then
+		self:_renderDailyDrawer()
+	else
+		self._dailyDirty = true
+	end
 end
 
 function ModeAndRetentionUI.UpdateSpectatorState(
@@ -840,6 +940,11 @@ function ModeAndRetentionUI.ShowBroadcastBanner(
 			self._broadcastBanner.Visible = false
 		end
 	end)
+end
+
+function ModeAndRetentionUI.Destroy(self: ModeAndRetentionUIInstance)
+	self:CloseDrawer()
+	self._janitor:Cleanup()
 end
 
 return ModeAndRetentionUI

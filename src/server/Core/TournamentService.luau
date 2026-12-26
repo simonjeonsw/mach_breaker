@@ -36,6 +36,7 @@ export type TournamentServiceInstance = typeof(setmetatable(
 		_bracket: TournamentBracket.BracketState?,
 		_laneToContestantId: { [number]: string },
 		_onChampionBanner: ((championName: string, bestScore: number, scoreUnit: string) -> ())?,
+		_onTournamentAborted: (() -> ())?,
 	},
 	TournamentService
 ))
@@ -53,7 +54,30 @@ function TournamentService.new(): TournamentServiceInstance
 			bestScore: number,
 			scoreUnit: string
 		) -> ())?,
+		_onTournamentAborted = nil :: (() -> ())?,
 	}, TournamentService)
+end
+
+function TournamentService.SetOnTournamentAbortedCallback(
+	self: TournamentServiceInstance,
+	cb: () -> ()
+)
+	self._onTournamentAborted = cb
+end
+
+function TournamentService.GetEliminatedUserIds(self: TournamentServiceInstance): { number }
+	local bracket = self._bracket
+	if not bracket then
+		return {}
+	end
+	local out: { number } = {}
+	for uid, isElim in pairs(bracket.eliminatedUserIds) do
+		if isElim == true then
+			table.insert(out, uid)
+		end
+	end
+	table.sort(out)
+	return out
 end
 
 function TournamentService.Init(
@@ -350,6 +374,9 @@ function TournamentService.Start(self: TournamentServiceInstance)
 				)
 			)
 			self:Reset()
+			if self._onTournamentAborted then
+				self._onTournamentAborted()
+			end
 		else
 			self:_broadcastBracket()
 		end

@@ -25,6 +25,10 @@ local RunnerAnimPolicy = require("../../src/shared/MathCore/RunnerAnimPolicy")
 -- selene: allow(incorrect_standard_library_use)
 local PodZoneMath = require("../../src/shared/MathCore/PodZoneMath")
 -- selene: allow(incorrect_standard_library_use)
+local InputChordPolicy = require("../../src/shared/MathCore/InputChordPolicy")
+-- selene: allow(incorrect_standard_library_use)
+local GhostLaneAllocator = require("../../src/shared/MathCore/GhostLaneAllocator")
+-- selene: allow(incorrect_standard_library_use)
 local GameTypes = require("../../src/shared/Types/GameTypes")
 -- selene: allow(incorrect_standard_library_use)
 local NetworkSchema = require("../../src/shared/Types/NetworkSchema")
@@ -110,6 +114,7 @@ local function buildAntiMacroConfig(): AntiMacroDetector.AntiMacroConfig
 		entropySampleSize = ActiveProfile.security.antiMacroEntropySampleSize,
 		penaltyMult = ActiveProfile.security.antiMacroPenaltyMult,
 		entropyMinCheckHz = 9.0,
+		jitterGracePulses = ActiveProfile.security.antiMacroJitterGracePulses,
 	}
 end
 
@@ -2857,6 +2862,359 @@ table.insert(tests, {
 			run14.finishTimeSec,
 			err14
 		)
+	end,
+})
+
+-- Test 32: InputChordPolicy 14Hz Keyboard Rollover vs True Simultaneous Chord (< 15ms) [TASK-046 P0-1]
+table.insert(tests, {
+	name = "Test_32_InputChordPolicy_Rollover_And_Simultaneous",
+	fn = function()
+		local chordWindowMs = ActiveProfile.controlsAndFeel.simultaneousChordWindowMs
+		assert(
+			chordWindowMs == 15.0,
+			string.format(
+				"Expected simultaneousChordWindowMs == 15.0, got %s",
+				tostring(chordWindowMs)
+			)
+		)
+
+		-- 1. Simulate 14Hz alternating PC keyboard mashing (~71.4ms gap) where physical key dwell (85ms)
+		-- keeps the previous key held down across every press (2-key rollover).
+		local chordState = InputChordPolicy.NewState()
+		local rolloverSchedule: { ScheduledPulse } = {}
+		local period = 1.0 / 14.0
+		local t = 0.0
+		local stepIdx = 0
+		while t <= 12.0 do
+			stepIdx += 1
+			local side: InputChordPolicy.ChordSide = if stepIdx % 2 == 1 then "LEFT" else "RIGHT"
+			local resolvedMask =
+				InputChordPolicy.ResolveDirectionalPulse(chordState, side, t, chordWindowMs)
+			local expectedMask = if side == "LEFT"
+				then GameTypes.ACTION_LEFT
+				else GameTypes.ACTION_RIGHT
+			assert(
+				resolvedMask == expectedMask,
+				string.format(
+					"14Hz rollover step %d falsely resolved to 0x%02x instead of 0x%02x",
+					stepIdx,
+					resolvedMask,
+					expectedMask
+				)
+			)
+			table.insert(rolloverSchedule, { timeSec = t, mask = resolvedMask })
+			t += period
+		end
+
+		local rolloverRun = simulateEv00Sprint(60, rolloverSchedule, false, true)
+		assert(
+			rolloverRun.finishTimeSec < 9.05,
+			string.format(
+				"14Hz rollover runner must achieve sub-9.05s WR pace, got %.3fs",
+				rolloverRun.finishTimeSec
+			)
+		)
+
+		-- 2. True simultaneous two-key / two-thumb chord (< 15ms) MUST resolve to ACTION_BOTH on both PC & Mobile
+		local simState = InputChordPolicy.NewState()
+		local m1 = InputChordPolicy.ResolveDirectionalPulse(simState, "LEFT", 2.000, chordWindowMs)
+		local m2 = InputChordPolicy.ResolveDirectionalPulse(simState, "RIGHT", 2.008, chordWindowMs) -- 8ms < 15ms
+		assert(m1 == GameTypes.ACTION_LEFT, "First press of chord must be ACTION_LEFT")
+		assert(m2 == GameTypes.ACTION_BOTH, "Opposite press within 8ms (<15ms) MUST be ACTION_BOTH")
+
+		local m3 = InputChordPolicy.ResolveDirectionalPulse(simState, "LEFT", 2.050, chordWindowMs) -- 42ms >= 15ms
+		local m4 = InputChordPolicy.ResolveDirectionalPulse(simState, "RIGHT", 2.050, chordWindowMs) -- 0ms < 15ms
+		assert(m3 == GameTypes.ACTION_LEFT, "42ms separation must be ACTION_LEFT")
+		assert(m4 == GameTypes.ACTION_BOTH, "0ms exact chord must be ACTION_BOTH")
+
+		return string.format(
+			"14HzRollover(%d pulses)=0_FALSE_BOTH(%.3fs) | Chord(0ms,8ms)=ACTION_BOTH PASS",
+			#rolloverSchedule,
+			rolloverRun.finishTimeSec
+		)
+	end,
+})
+
+-- Test 33: ResponsiveScaleMath 2D Narrow/Portrait Viewport Protection (s * invS == 1.0) [TASK-046 P1-2]
+table.insert(tests, {
+	name = "Test_33_ResponsiveScaleMath_2D_NarrowViewport",
+	fn = function()
+		local uiTheme = ActiveProfile.uiTheme
+		local refW = uiTheme.referenceWidthPx
+		local refH = uiTheme.referenceHeightPx
+		local minS = uiTheme.minUiScale
+		local maxS = uiTheme.maxUiScale
+
+		local viewports = {
+			{ w = 1920, h = 1080, expMin = 1.0, expMax = 1.0 },
+			{ w = 1280, h = 720, expMin = 1.0, expMax = 1.0 },
+			{ w = 640, h = 360, expMin = 0.55, expMax = 0.55 },
+			{ w = 800, h = 600, expMin = 0.624, expMax = 0.626 }, -- 800/1280 = 0.625 < 600/720 (0.833)
+			{ w = 480, h = 800, expMin = 0.55, expMax = 0.55 }, -- narrow portrait clamps safely to minScale 0.55
+			{ w = 600, h = 720, expMin = 0.55, expMax = 0.55 }, -- narrow split-window scales down instead of 1.0!
+		}
+
+		for _, vp in ipairs(viewports) do
+			local s, invS =
+				ResponsiveScaleMath.ComputeCanvasScaleFactor2D(vp.w, vp.h, refW, refH, minS, maxS)
+			assert(
+				math.abs(s * invS - 1.0) < 1e-9,
+				string.format("s * invS invariant failed for %dx%d: %.12f", vp.w, vp.h, s * invS)
+			)
+			assert(
+				s >= vp.expMin - 1e-6 and s <= vp.expMax + 1e-6,
+				string.format(
+					"Unexpected 2D scale for %dx%d: got %.4f, expected [%.3f, %.3f]",
+					vp.w,
+					vp.h,
+					s,
+					vp.expMin,
+					vp.expMax
+				)
+			)
+		end
+
+		-- Prove 800x600 2D scale is strictly smaller than height-only 1D scale (prevents 852px dock overlap!)
+		local s1D = ResponsiveScaleMath.ComputeScale(600, refH, minS, maxS)
+		local s2D = ResponsiveScaleMath.ComputeScale2D(800, 600, refW, refH, minS, maxS)
+		assert(s2D < s1D, "2D scale on 4:3 800x600 must shrink below 1D height-only scale")
+
+		return string.format(
+			"1080p/720p=1.00 | 800x600=%.3f(<1D %.3f) | 480x800/640x360=%.2f | s*invS==1.0",
+			s2D,
+			s1D,
+			minS
+		)
+	end,
+})
+
+-- Test 34: AntiMacro Sub-Second Network Jitter Burst Grace vs 30Hz/45Hz/15.5Hz Robotic [TASK-046 P1-1]
+table.insert(tests, {
+	name = "Test_34_AntiMacro_JitterBurst_Vs_30Hz_Robotic",
+	fn = function()
+		local cfg = buildAntiMacroConfig()
+		assert(
+			cfg.jitterGracePulses == 2,
+			string.format(
+				"Expected jitterGracePulses == 2, got %s",
+				tostring(cfg.jitterGracePulses)
+			)
+		)
+
+		-- 1. Simulate organic 13Hz human whose Wi-Fi jitter coalesces +2 delayed packets into a 0.5s window
+		-- (e.g. 9 pulses arriving within 0.48s, while total pulses over every 1.0s window stay == 13 <= 16!)
+		local detector = AntiMacroDetector.new(cfg)
+		local humanTimestamps = {
+			0.000,
+			0.082,
+			0.155,
+			-- Packet stall around 0.23..0.38s followed by Wi-Fi micro-burst delivering coalesced packets:
+			0.390,
+			0.407,
+			0.425,
+			0.495,
+			0.562,
+			0.638,
+			0.715,
+			0.784,
+			0.848, -- 9 pulses inside [0.390 .. 0.848] (0.458s < 0.5s window, > old cap 8, <= 8+2=10!)
+			0.935,
+			1.022,
+			1.094,
+			1.178,
+		}
+		for idx, ts in ipairs(humanTimestamps) do
+			local mask = if idx % 2 == 1 then GameTypes.ACTION_LEFT else GameTypes.ACTION_RIGHT
+			local verdict = detector:EvaluatePulse(101, ts, mask)
+			assert(
+				not verdict.isFlagged and verdict.rankedValid and verdict.effectiveMult == 1.0,
+				string.format(
+					"13Hz human with Wi-Fi burst falsely flagged at pulse %d (t=%.3fs): %s",
+					idx,
+					ts,
+					verdict.reason
+				)
+			)
+		end
+
+		-- 2. Verify 30Hz, 45Hz aliasing, and 15.5Hz 0ms robotic macros remain 100% flagged and cannot beat 9.20s WR
+		local wr = ev00.defaultWorldRecord
+		local r30 = simulateEv00Sprint(60, generateAlternatingSchedule(30.0, 25.0, 0), true, true)
+		local r45 = simulateEv00Sprint(60, generateAlternatingSchedule(45.0, 25.0, 0), true, true)
+		local r155 = simulateEv00Sprint(60, generateAlternatingSchedule(15.5, 25.0, 0), true, true)
+
+		assert(
+			r30.anyAntiMacroFlag and not r30.rankedValid and r30.finishTimeSec > wr,
+			"30Hz must block"
+		)
+		assert(
+			r45.anyAntiMacroFlag and not r45.rankedValid and r45.finishTimeSec > wr,
+			"45Hz must block"
+		)
+		assert(
+			r155.anyAntiMacroFlag and not r155.rankedValid and r155.finishTimeSec > wr,
+			"15.5Hz robotic must block"
+		)
+
+		return string.format(
+			"Human13Hz+2Burst=CLEAN(rankedValid) | 30Hz=%.2fs(FLAG) | 45Hz=%.2fs(FLAG) | 15.5Hz=%.2fs(FLAG)",
+			r30.finishTimeSec,
+			r45.finishTimeSec,
+			r155.finishTimeSec
+		)
+	end,
+})
+
+-- Test 35: Ev02 Flashpoint -10% Casual Power Tradeoff & ArenaLayout/UITheme SSOT [TASK-046 P1-9/P2-4]
+table.insert(tests, {
+	name = "Test_35_Ev02_Flashpoint_Tradeoff_And_ArenaLayout_SSOT",
+	fn = function()
+		local layout = ActiveProfile.arenaLayout
+		local theme = ActiveProfile.uiTheme
+
+		assert(layout.sprintLaneSpacingStuds == 6.5, "sprintLaneSpacingStuds must be 6.5")
+		assert(layout.towerLaneSpacingStuds == 7.5, "towerLaneSpacingStuds must be 7.5")
+		assert(layout.maglevXOffsetStuds == -34.0, "maglevXOffsetStuds must be -34.0")
+		assert(layout.maglevTargetFinishSec == 9.4, "maglevTargetFinishSec must be 9.4")
+		assert(layout.towerInitialHeightStuds == 36.0, "towerInitialHeightStuds must be 36.0")
+		assert(
+			layout.lobbyHubCenterZ + layout.podExitOffsetZ == -184.0,
+			"Pod exit Z must compute to -184.0"
+		)
+		assert(
+			ActiveProfile.visualsAndTraining.trainingLeapVelocityY == 70.0,
+			"trainingLeapVelocityY must be 70.0 (~12.5 studs < 19-stud void wall)"
+		)
+		assert(
+			theme.referenceWidthPx == 1280
+				and theme.referenceHeightPx == 720
+				and theme.minUiScale == 0.55
+				and theme.maxUiScale == 1.0,
+			"uiTheme responsive reference bounds invalid"
+		)
+		assert(string.match(theme.primaryCobaltHex, "^#%x%x%x%x%x%x$") ~= nil, "Invalid cobalt hex")
+
+		local ev02Spec: ActiveProfile.EventStageSpec? = nil
+		for _, ev in ipairs(ActiveProfile.stagesOrEvents) do
+			if ev.id == "ev02_tower_breaker" then
+				ev02Spec = ev
+				break
+			end
+		end
+		assert(ev02Spec ~= nil, "Missing ev02_tower_breaker")
+		local p = (ev02Spec :: ActiveProfile.EventStageSpec).parameters
+		local bonusPct = p.casualPowerArchetypeBonusPct :: number
+		local weakPct = p.casualWeakPowerPenaltyPct :: number
+		assert(
+			bonusPct == 12 and weakPct == 10,
+			"Expected Ev02 +12% power bonus and -10% weak penalty"
+		)
+
+		local baseCfg: TowerBreakerKinematics.TowerBreakerConfig = {
+			totalSlabs = p.totalSlabs :: number,
+			energyPerSlab = p.energyPerSlab :: number,
+			hitEnergyAlternating = p.hitEnergyAlternating :: number,
+			hitEnergySimultaneous = p.hitEnergySimultaneous :: number,
+			hitEnergySingle = p.hitEnergySingle :: number,
+			minAlternatingSeparationMs = ActiveProfile.controlsAndFeel.minAlternatingSeparationMs,
+			powerSmashGaugeMax = p.powerSmashGaugeMax :: number,
+			powerSmashBonusEnergy = p.powerSmashBonusEnergy :: number,
+			casualPowerMult = 1.0,
+		}
+
+		local flashCasual = TowerBreakerKinematics.ApplyArchetypeModifiers(
+			baseCfg,
+			"archetype_ultra_speed",
+			false,
+			bonusPct,
+			weakPct
+		)
+		local colossusCasual = TowerBreakerKinematics.ApplyArchetypeModifiers(
+			baseCfg,
+			"archetype_heavy_titan",
+			false,
+			bonusPct,
+			weakPct
+		)
+		local flashRanked = TowerBreakerKinematics.ApplyArchetypeModifiers(
+			baseCfg,
+			"archetype_ultra_speed",
+			true,
+			bonusPct,
+			weakPct
+		)
+
+		assert(
+			math.abs(flashCasual.casualPowerMult - 0.90) < 1e-6,
+			string.format(
+				"Flashpoint Casual Ev02 mult must be 0.90, got %.4f",
+				flashCasual.casualPowerMult
+			)
+		)
+		assert(
+			math.abs(colossusCasual.casualPowerMult - 1.12) < 1e-6,
+			string.format(
+				"Colossus Casual Ev02 mult must be 1.12, got %.4f",
+				colossusCasual.casualPowerMult
+			)
+		)
+		assert(
+			math.abs(flashRanked.casualPowerMult - 1.00) < 1e-6,
+			"Flashpoint Ranked Ev02 mult must normalize to 1.00"
+		)
+
+		return "ArenaLayout/UITheme=VALID | FlashpointCasual=0.90x | ColossusCasual=1.12x | Ranked=1.00x"
+	end,
+})
+
+-- Test 36: GhostLaneAllocator Dynamic Non-Colliding Ghost Lanes for Multi-Human Ranked [TASK-046 P1-8]
+table.insert(tests, {
+	name = "Test_36_GhostLaneAllocator_NoHumanCollision",
+	fn = function()
+		local cases: { { localLane: number, occupied: { number } } } = {
+			{ localLane = 1, occupied = { 1 } },
+			{ localLane = 1, occupied = { 1, 2 } },
+			{ localLane = 2, occupied = { 1, 2 } },
+			{ localLane = 1, occupied = { 1, 2, 3 } },
+			{ localLane = 3, occupied = { 1, 2, 3 } },
+		}
+
+		for _, c in ipairs(cases) do
+			local pbLane, serverLane =
+				GhostLaneAllocator.PickNonCollidingLanes(c.localLane, c.occupied, 8)
+			assert(
+				pbLane >= 1 and pbLane <= 8 and serverLane >= 1 and serverLane <= 8,
+				"Ghost lanes out of [1..8] bounds"
+			)
+			assert(
+				pbLane ~= serverLane,
+				"PB and Server #1 ghosts must use distinct lanes when >=2 free"
+			)
+			for _, humanLane in ipairs(c.occupied) do
+				assert(
+					pbLane ~= humanLane and serverLane ~= humanLane,
+					string.format(
+						"Ghost lane (%d or %d) collided with human lane %d!",
+						pbLane,
+						serverLane,
+						humanLane
+					)
+				)
+			end
+		end
+
+		-- 7 humans occupying lanes 1..7 -> both ghosts safely share sole unoccupied lane 8
+		local pb7, srv7 = GhostLaneAllocator.PickNonCollidingLanes(1, { 1, 2, 3, 4, 5, 6, 7 }, 8)
+		assert(pb7 == 8 and srv7 == 8, "With 7 occupied lanes, ghosts must use sole free lane 8")
+
+		-- Full 8-human Ranked heat fallback -> deterministic valid lanes distinct from localLane
+		local pb8, srv8 = GhostLaneAllocator.PickNonCollidingLanes(1, { 1, 2, 3, 4, 5, 6, 7, 8 }, 8)
+		assert(
+			pb8 >= 1 and pb8 <= 8 and srv8 >= 1 and srv8 <= 8 and pb8 ~= 1 and srv8 ~= 1,
+			"Full 8-lane fallback must stay in bounds and avoid localLane"
+		)
+
+		return "1P/2P/3P(Lanes 1..3)->Ghosts(8,7) ZERO_COLLISION | 7P->Lane8 | 8P_Fallback=SAFE"
 	end,
 })
 

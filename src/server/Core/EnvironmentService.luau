@@ -31,15 +31,15 @@ export type PodZone = {
 	halfSize: Vector3,
 }
 
-local HUB_CENTER_Z = -220.0
+local HUB_CENTER_Z = ActiveProfile.arenaLayout.lobbyHubCenterZ
 local PLAZA_SIZE_X = 140.0
 local PLAZA_SIZE_Z = 140.0
 local PLAZA_THICKNESS = 4.0
 
-local LOBBY_WALK_SPEED = 16
+local LOBBY_WALK_SPEED = ActiveProfile.arenaLayout.lobbyWalkSpeed
 local LOBBY_JUMP_POWER = 50
 local LOBBY_JUMP_HEIGHT = 7.2
-local WARMUP_WALK_SPEED = 34
+local WARMUP_WALK_SPEED = ActiveProfile.arenaLayout.warmupWalkSpeed
 local HUB_SAFE_RADIUS_STUDS = 85.0
 
 local POD_WIDTH = 18.0
@@ -103,7 +103,7 @@ export type EnvironmentServiceInstance = typeof(setmetatable(
 		_warmupTokenByUser: { [number]: number },
 		_charConnections: { [number]: RBXScriptConnection },
 		_onShopBoothTriggered: ((player: Player) -> ())?,
-		_onTrainingWarmupReward: ((player: Player, stationName: string) -> ())?,
+		_onTrainingWarmupReward: ((player: Player, stationName: string) -> number?)?,
 		_voidCheckAccumSec: number,
 	},
 	EnvironmentService
@@ -151,7 +151,7 @@ function EnvironmentService.new(): EnvironmentServiceInstance
 		_warmupTokenByUser = {} :: { [number]: number },
 		_charConnections = {} :: { [number]: RBXScriptConnection },
 		_onShopBoothTriggered = nil :: ((player: Player) -> ())?,
-		_onTrainingWarmupReward = nil :: ((player: Player, stationName: string) -> ())?,
+		_onTrainingWarmupReward = nil :: ((player: Player, stationName: string) -> number?)?,
 		_voidCheckAccumSec = 0,
 	}, EnvironmentService)
 end
@@ -168,7 +168,7 @@ function EnvironmentService.SetTrainingWarmupRewardCallback(
 	cb: (
 		player: Player,
 		stationName: string
-	) -> ()
+	) -> number?
 )
 	self._onTrainingWarmupReward = cb
 end
@@ -182,10 +182,24 @@ function EnvironmentService._tryAwardTrainingWarmup(
 	if (self._trainingRewardCooldown[player.UserId] or 0) > now then
 		return false
 	end
+	local granted = ActiveProfile.visualsAndTraining.trainingWarmupRewardCoins
+	if self._onTrainingWarmupReward then
+		local res = self._onTrainingWarmupReward(player, stationName)
+		if type(res) == "number" then
+			granted = res
+		end
+	end
+	if granted <= 0 then
+		return false
+	end
 	self._trainingRewardCooldown[player.UserId] = now
 		+ ActiveProfile.visualsAndTraining.trainingWarmupRewardCooldownSec
-	if self._onTrainingWarmupReward then
-		self._onTrainingWarmupReward(player, stationName)
+	if self._remotes then
+		self._remotes.ClientNotice:FireClient(player, {
+			kind = "COINS",
+			message = string.format("+%d Apex Coins — Warmup Bonus!", granted),
+			durationSec = 2.4,
+		})
 	end
 	return true
 end
@@ -902,6 +916,7 @@ function EnvironmentService._buildHeliosLobbyHub(self: EnvironmentServiceInstanc
 	sprintLbl.Text = "HYPER TREADMILL"
 	sprintLbl.Parent = sprintBill
 
+	local sprintLabelToken = 0
 	self._janitor:Add(sprintPad.Touched:Connect(function(hit: BasePart)
 		local char = hit.Parent
 		if not char then
@@ -921,6 +936,8 @@ function EnvironmentService._buildHeliosLobbyHub(self: EnvironmentServiceInstanc
 		if hum then
 			local token = (self._warmupTokenByUser[player.UserId] or 0) + 1
 			self._warmupTokenByUser[player.UserId] = token
+			sprintLabelToken += 1
+			local myLblToken = sprintLabelToken
 			hum.WalkSpeed = vt.trainingSprintWalkSpeed
 			sprintLbl.Text = if awarded
 				then string.format("WARMUP READY! +%d COINS", vt.trainingWarmupRewardCoins)
@@ -934,7 +951,7 @@ function EnvironmentService._buildHeliosLobbyHub(self: EnvironmentServiceInstanc
 				then
 					hum.WalkSpeed = LOBBY_WALK_SPEED
 				end
-				if sprintLbl.Parent ~= nil then
+				if sprintLabelToken == myLblToken and sprintLbl.Parent ~= nil then
 					sprintLbl.Text = "HYPER TREADMILL"
 					sprintLbl.TextColor3 = Color3.fromRGB(0, 212, 255)
 				end
@@ -995,8 +1012,11 @@ function EnvironmentService._buildHeliosLobbyHub(self: EnvironmentServiceInstanc
 	smashLbl.Text = "KINETIC POWER BAG [E]"
 	smashLbl.Parent = smashBill
 
+	local smashLabelToken = 0
 	self._janitor:Add(smashPrompt.Triggered:Connect(function(player: Player)
 		local awarded = self:_tryAwardTrainingWarmup(player, "TrainingPad_Smash")
+		smashLabelToken += 1
+		local mySmashToken = smashLabelToken
 		local ring = Instance.new("Part")
 		ring.Name = "TrainingSmashPulse"
 		ring.Shape = Enum.PartType.Cylinder
@@ -1024,7 +1044,7 @@ function EnvironmentService._buildHeliosLobbyHub(self: EnvironmentServiceInstanc
 		end)
 		tw:Play()
 		task.delay(0.8, function()
-			if smashLbl.Parent then
+			if smashLabelToken == mySmashToken and smashLbl.Parent then
 				smashLbl.Text = "KINETIC POWER BAG [E]"
 			end
 		end)
@@ -1040,6 +1060,7 @@ function EnvironmentService._buildHeliosLobbyHub(self: EnvironmentServiceInstanc
 		trainingFolder,
 		false
 	)
+	glidePad:SetAttribute("TrainingLeapVelocityY", vt.trainingLeapVelocityY)
 	makePart(
 		"TrainingPad_Glide_Ring",
 		Vector3.new(6.4, 0.14, 6.4),
@@ -1065,6 +1086,7 @@ function EnvironmentService._buildHeliosLobbyHub(self: EnvironmentServiceInstanc
 	glideLbl.Text = "AERO LEAP PAD"
 	glideLbl.Parent = glideBill
 
+	local glideLabelToken = 0
 	self._janitor:Add(glidePad.Touched:Connect(function(hit: BasePart)
 		local char = hit.Parent
 		if not char then
@@ -1079,7 +1101,19 @@ function EnvironmentService._buildHeliosLobbyHub(self: EnvironmentServiceInstanc
 			return
 		end
 		self._trainingCooldown[player.UserId] = now + 1.2
-		self:_tryAwardTrainingWarmup(player, "TrainingPad_Glide")
+		local awarded = self:_tryAwardTrainingWarmup(player, "TrainingPad_Glide")
+		glideLabelToken += 1
+		local myGlideToken = glideLabelToken
+		glideLbl.Text = if awarded
+			then string.format("AERO LEAP! +%d COINS", vt.trainingWarmupRewardCoins)
+			else "AERO LEAP BOOST!"
+		glideLbl.TextColor3 = Color3.fromRGB(255, 208, 0)
+		task.delay(1.2, function()
+			if glideLabelToken == myGlideToken and glideLbl.Parent ~= nil then
+				glideLbl.Text = "AERO LEAP PAD"
+				glideLbl.TextColor3 = Color3.fromRGB(0, 230, 118)
+			end
+		end)
 		local hrp = char:FindFirstChild("HumanoidRootPart")
 		if hrp and hrp:IsA("BasePart") then
 			local curVel = hrp.AssemblyLinearVelocity

@@ -10,8 +10,10 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Janitor = require(ReplicatedStorage.Packages.Janitor)
 local ActiveProfile = require(ReplicatedStorage.Shared.Profiles.ActiveProfile)
+local GameTypes = require(ReplicatedStorage.Shared.Types.GameTypes)
 local Remotes = require(ReplicatedStorage.Shared.Network.Remotes)
 local GhostCodec = require(ReplicatedStorage.Shared.MathCore.GhostCodec)
+local VerdictEngine = require(ReplicatedStorage.Shared.MathCore.VerdictEngine)
 local DataService = require(script.Parent.Parent.Persistence.DataService)
 
 export type ServerBestRecord = {
@@ -266,17 +268,39 @@ function GhostReplayService.FinalizeLaneGhost(
 			)
 		)
 
-		-- Safe MemoryStoreService publish ONLY for pure RANKED_TIMETRIAL valid runs
+		-- Atomic cross-server MemoryStoreService publish ONLY for pure RANKED_TIMETRIAL valid runs
 		if isPureRanked and self._dataService and not self._dataService:IsUsingMock() then
+			local direction: GameTypes.ScoreDirection = if isHigherBetter
+				then "higher_is_better"
+				else "lower_is_better"
 			task.spawn(function()
 				pcall(function()
 					local map =
 						MemoryStoreService:GetSortedMap("HyperStride_RankedBest_" .. eventId)
-					map:SetAsync("server_best", {
-						holderName = displayName,
-						scoreValue = scoreValue,
-						hex = hex,
-					}, 3600)
+					map:UpdateAsync("server_best", function(oldVal: any): any
+						if
+							type(oldVal) == "table"
+							and type(oldVal.scoreValue) == "number"
+							and oldVal.scoreValue == oldVal.scoreValue
+							and oldVal.scoreValue ~= math.huge
+							and oldVal.scoreValue ~= -math.huge
+						then
+							if
+								not VerdictEngine.IsStrictlyBetterScore(
+									scoreValue,
+									oldVal.scoreValue,
+									direction
+								)
+							then
+								return nil
+							end
+						end
+						return {
+							holderName = displayName,
+							scoreValue = scoreValue,
+							hex = hex,
+						}
+					end, 86400)
 				end)
 			end)
 		end

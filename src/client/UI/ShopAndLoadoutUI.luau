@@ -13,6 +13,7 @@ local Janitor = require(ReplicatedStorage.Packages.Janitor)
 local ActiveProfile = require(ReplicatedStorage.Shared.Profiles.ActiveProfile)
 local PolicyRules = require(ReplicatedStorage.Shared.MathCore.PolicyRules)
 local ResponsiveUIScaler = require(script.Parent.ResponsiveUIScaler)
+local UITheme = require(script.Parent.UITheme)
 
 export type ProfileSyncState = {
 	coins: number,
@@ -29,12 +30,14 @@ export type ProfileSyncState = {
 
 export type PurchaseCallback = (action: string, category: string, itemId: string) -> ()
 
-local COLOR_DARK = Color3.fromRGB(16, 22, 34)
-local COLOR_CARD = Color3.fromRGB(26, 35, 52)
-local COLOR_COBALT = Color3.fromRGB(0, 102, 255)
-local COLOR_GOLD = Color3.fromRGB(255, 208, 0)
-local COLOR_GREEN = Color3.fromRGB(0, 230, 118)
-local COLOR_MUTED = Color3.fromRGB(148, 163, 184)
+local COLOR_DARK = UITheme.Colors.SurfaceDark
+local COLOR_CARD = UITheme.Colors.SurfaceCard
+local COLOR_COBALT = UITheme.Colors.PrimaryCobalt
+local COLOR_GOLD = UITheme.Colors.AccentGold
+local COLOR_GREEN = UITheme.Colors.PositiveGreen
+local COLOR_CRIMSON = UITheme.Colors.AlertCrimson
+local COLOR_MUTED = UITheme.Colors.MutedSlate
+local COLOR_WHITE = UITheme.Colors.TextPrimary
 
 local ShopAndLoadoutUI = {}
 ShopAndLoadoutUI.__index = ShopAndLoadoutUI
@@ -43,7 +46,9 @@ export type ShopAndLoadoutUIInstance = typeof(setmetatable(
 	{} :: {
 		_janitor: any,
 		_gui: ScreenGui?,
+		_backdrop: TextButton?,
 		_toggleButton: TextButton?,
+		_closeButton: TextButton?,
 		_walletLabel: TextLabel?,
 		_drawer: Frame?,
 		_listScroll: ScrollingFrame?,
@@ -55,6 +60,7 @@ export type ShopAndLoadoutUIInstance = typeof(setmetatable(
 		_statusMessage: string?,
 		_statusToken: number,
 		_isOpen: boolean,
+		_dirty: boolean,
 		_lobbyAllowed: boolean,
 		_profile: ProfileSyncState,
 		_policyFlags: PolicyRules.PolicyFlags,
@@ -65,23 +71,16 @@ export type ShopAndLoadoutUIInstance = typeof(setmetatable(
 ))
 
 local function parseHex(hex: string): Color3
-	local clean = string.gsub(hex, "#", "")
-	if #clean == 6 then
-		local r = tonumber(string.sub(clean, 1, 2), 16)
-		local g = tonumber(string.sub(clean, 3, 4), 16)
-		local b = tonumber(string.sub(clean, 5, 6), 16)
-		if r and g and b then
-			return Color3.fromRGB(r, g, b)
-		end
-	end
-	return COLOR_COBALT
+	return UITheme.ParseHex(hex, COLOR_COBALT)
 end
 
 function ShopAndLoadoutUI.new(): ShopAndLoadoutUIInstance
 	return setmetatable({
 		_janitor = Janitor.new(),
 		_gui = nil :: ScreenGui?,
+		_backdrop = nil :: TextButton?,
 		_toggleButton = nil :: TextButton?,
+		_closeButton = nil :: TextButton?,
 		_walletLabel = nil :: TextLabel?,
 		_drawer = nil :: Frame?,
 		_listScroll = nil :: ScrollingFrame?,
@@ -93,6 +92,7 @@ function ShopAndLoadoutUI.new(): ShopAndLoadoutUIInstance
 		_statusMessage = nil :: string?,
 		_statusToken = 0,
 		_isOpen = false,
+		_dirty = true,
 		_lobbyAllowed = true,
 		_profile = {
 			coins = 0,
@@ -151,6 +151,7 @@ function ShopAndLoadoutUI._renderItems(self: ShopAndLoadoutUIInstance)
 	if not scroll then
 		return
 	end
+	self._dirty = false
 
 	for _, child in ipairs(scroll:GetChildren()) do
 		if child:IsA("Frame") then
@@ -686,6 +687,7 @@ function ShopAndLoadoutUI.Init(
 	gui.ResetOnSpawn = false
 	gui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
 	gui.IgnoreGuiInset = false
+	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	gui.DisplayOrder = 30
 	gui.Parent = playerGui
 	self._janitor:Add(gui, "Destroy")
@@ -700,15 +702,33 @@ function ShopAndLoadoutUI.Init(
 	toggleBtn.BackgroundColor3 = COLOR_COBALT
 	toggleBtn.Font = Enum.Font.GothamBlack
 	toggleBtn.TextSize = 13
-	toggleBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	toggleBtn.TextColor3 = COLOR_WHITE
 	toggleBtn.Text = "LOADOUT & SHOP"
 	toggleBtn.Selectable = true
+	toggleBtn.ZIndex = 1
 	toggleBtn.Parent = gui
 	self._toggleButton = toggleBtn
 
 	local tCorner = Instance.new("UICorner")
 	tCorner.CornerRadius = UDim.new(0, 10)
 	tCorner.Parent = toggleBtn
+
+	-- Dimmed Click-Outside Scrim Backdrop (dismisses drawer on outside tap/click)
+	local backdrop = Instance.new("TextButton")
+	backdrop.Name = "ModalBackdrop"
+	backdrop.AnchorPoint = Vector2.new(0.5, 0.5)
+	backdrop.Position = UDim2.fromScale(0.5, 0.5)
+	backdrop.Size = UDim2.fromScale(1.2, 1.2)
+	backdrop.BackgroundColor3 = Color3.fromRGB(6, 10, 18)
+	backdrop.BackgroundTransparency = 0.42
+	backdrop.BorderSizePixel = 0
+	backdrop.Text = ""
+	backdrop.AutoButtonColor = false
+	backdrop.Selectable = false
+	backdrop.Visible = false
+	backdrop.ZIndex = 5
+	backdrop.Parent = gui
+	self._backdrop = backdrop
 
 	-- Main Drawer Panel
 	local drawer = Instance.new("Frame")
@@ -718,7 +738,9 @@ function ShopAndLoadoutUI.Init(
 	drawer.Size = UDim2.new(0.76, 0, 0.72, 0)
 	drawer.BackgroundColor3 = COLOR_DARK
 	drawer.BackgroundTransparency = 0.06
+	drawer.Active = true
 	drawer.Visible = false
+	drawer.ZIndex = 10
 	drawer.Parent = gui
 	self._drawer = drawer
 
@@ -734,20 +756,38 @@ function ShopAndLoadoutUI.Init(
 	local header = Instance.new("TextLabel")
 	header.BackgroundTransparency = 1
 	header.Position = UDim2.fromOffset(16, 10)
-	header.Size = UDim2.new(0.5, 0, 0, 26)
+	header.Size = UDim2.new(0.48, 0, 0, 26)
 	header.Font = Enum.Font.GothamBlack
 	header.TextSize = 18
 	header.TextXAlignment = Enum.TextXAlignment.Left
-	header.TextColor3 = Color3.fromRGB(255, 255, 255)
+	header.TextColor3 = COLOR_WHITE
 	header.Text = "APEX LOADOUT & COSMETICS"
 	header.Parent = drawer
+
+	local closeBtn = Instance.new("TextButton")
+	closeBtn.Name = "CloseButton"
+	closeBtn.AnchorPoint = Vector2.new(1, 0)
+	closeBtn.Position = UDim2.new(1, -12, 0, 10)
+	closeBtn.Size = UDim2.fromOffset(30, 30)
+	closeBtn.BackgroundColor3 = COLOR_CRIMSON
+	closeBtn.Font = Enum.Font.GothamBlack
+	closeBtn.TextSize = 14
+	closeBtn.TextColor3 = COLOR_WHITE
+	closeBtn.Text = "X"
+	closeBtn.Selectable = true
+	closeBtn.Parent = drawer
+	self._closeButton = closeBtn
+
+	local closeCorner = Instance.new("UICorner")
+	closeCorner.CornerRadius = UDim.new(0, 8)
+	closeCorner.Parent = closeBtn
 
 	local wallet = Instance.new("TextLabel")
 	wallet.Name = "WalletLabel"
 	wallet.BackgroundTransparency = 1
 	wallet.AnchorPoint = Vector2.new(1, 0)
-	wallet.Position = UDim2.new(1, -16, 0, 12)
-	wallet.Size = UDim2.new(0.45, 0, 0, 22)
+	wallet.Position = UDim2.new(1, -50, 0, 13)
+	wallet.Size = UDim2.new(0.42, 0, 0, 22)
 	wallet.Font = Enum.Font.GothamBold
 	wallet.TextSize = 14
 	wallet.TextXAlignment = Enum.TextXAlignment.Right
@@ -849,6 +889,33 @@ function ShopAndLoadoutUI.Init(
 		end
 	end))
 
+	self._janitor:Add(closeBtn.Activated:Connect(function()
+		self:CloseDrawer()
+	end))
+
+	self._janitor:Add(backdrop.Activated:Connect(function()
+		self:CloseDrawer()
+	end))
+
+	self._janitor:Add(
+		UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
+			if not self._isOpen then
+				return
+			end
+			local kc = input.KeyCode
+			if
+				kc == Enum.KeyCode.Escape
+				or (
+					kc == Enum.KeyCode.ButtonB
+					and not gameProcessed
+					and UserInputService:GetFocusedTextBox() == nil
+				)
+			then
+				self:CloseDrawer()
+			end
+		end)
+	)
+
 	self._janitor:Add(tabArch.Activated:Connect(function()
 		self._activeTab = "archetypes"
 		self:_renderItems()
@@ -865,7 +932,8 @@ function ShopAndLoadoutUI.Init(
 	end))
 
 	self._janitor:Add(ResponsiveUIScaler.Attach(gui))
-	self:_renderItems()
+	self._dirty = true
+	self:_updatePolicyBadge()
 end
 
 function ShopAndLoadoutUI.OpenDrawer(self: ShopAndLoadoutUIInstance)
@@ -876,10 +944,15 @@ function ShopAndLoadoutUI.OpenDrawer(self: ShopAndLoadoutUIInstance)
 	if self._onDrawerOpened then
 		self._onDrawerOpened()
 	end
+	if self._backdrop then
+		self._backdrop.Visible = true
+	end
 	if self._drawer then
 		self._drawer.Visible = true
 	end
-	self:_renderItems()
+	if self._dirty then
+		self:_renderItems()
+	end
 	if UserInputService.GamepadEnabled and self._tabArchBtn then
 		GuiService.SelectedObject = self._tabArchBtn
 	end
@@ -887,6 +960,9 @@ end
 
 function ShopAndLoadoutUI.CloseDrawer(self: ShopAndLoadoutUIInstance)
 	self._isOpen = false
+	if self._backdrop then
+		self._backdrop.Visible = false
+	end
 	if self._drawer then
 		self._drawer.Visible = false
 		local sel = GuiService.SelectedObject
@@ -903,6 +979,9 @@ function ShopAndLoadoutUI.SetLobbyAllowed(self: ShopAndLoadoutUIInstance, allowe
 	end
 	if self._toggleButton then
 		self._toggleButton.Visible = allowed
+	end
+	if self._backdrop then
+		self._backdrop.Visible = allowed and self._isOpen
 	end
 	if self._drawer then
 		self._drawer.Visible = allowed and self._isOpen
@@ -948,12 +1027,33 @@ function ShopAndLoadoutUI.UpdateProfile(self: ShopAndLoadoutUIInstance, payload:
 	else
 		self._profile.equippedCompanionId = nil
 	end
-	self:_renderItems()
+	if self._walletLabel then
+		self._walletLabel.Text = string.format(
+			"%d Apex Coins  |  %d Apex Medals",
+			self._profile.coins,
+			self._profile.medals
+		)
+	end
+	if self._isOpen then
+		self:_renderItems()
+	else
+		self._dirty = true
+	end
 end
 
 function ShopAndLoadoutUI.UpdatePolicyFlags(self: ShopAndLoadoutUIInstance, rawFlags: any)
 	self._policyFlags = PolicyRules.NormalizeRawPolicy(rawFlags)
-	self:_renderItems()
+	self:_updatePolicyBadge()
+	if self._isOpen then
+		self:_renderItems()
+	else
+		self._dirty = true
+	end
+end
+
+function ShopAndLoadoutUI.Destroy(self: ShopAndLoadoutUIInstance)
+	self:CloseDrawer()
+	self._janitor:Cleanup()
 end
 
 return ShopAndLoadoutUI

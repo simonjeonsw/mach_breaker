@@ -851,6 +851,9 @@ function AssetTemplateResolver.SpawnModel(logicalKey: string, opts: SpawnModelOp
 		end
 		model:SetAttribute("LogicalKey", logicalKey)
 		model:SetAttribute("AssetSource", "AssetTemplates")
+		if model:GetAttribute("BottomPivot") == nil then
+			model:SetAttribute("BottomPivot", logicalKey ~= "prop_overdrive_sonic_cone_vfx")
+		end
 		return model
 	end
 

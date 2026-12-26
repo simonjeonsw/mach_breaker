@@ -27,7 +27,7 @@ export type GliderLaneState = {
 	wingPart: BasePart?,
 }
 
-local LANE_SPACING_STUDS = 6.5
+local LANE_SPACING_STUDS = ActiveProfile.arenaLayout.sprintLaneSpacingStuds
 
 local AeroGliderServer = {}
 AeroGliderServer.__index = AeroGliderServer
@@ -103,6 +103,7 @@ function AeroGliderServer.new(): AeroGliderServerInstance
 		referenceCurvePeak = p.referenceCurvePeak :: number,
 		glideDurationSec = p.glideDurationSec :: number,
 		casualLiftMult = 1.0,
+		minRunwayLaunchFrac = (p.minRunwayLaunchFrac :: number?) or 0.35,
 	}
 
 	local verdictRule: VerdictEngine.EventVerdictRule = {

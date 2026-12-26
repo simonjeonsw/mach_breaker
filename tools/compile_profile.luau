@@ -184,6 +184,36 @@ export type DailyQuestSpec = {
 	id: string,
 	rewardCoins: number,
 	target: number,
+	thresholdValue: number?,
+}
+
+export type ArenaLayoutSpec = {
+	lobbyHubCenterZ: number,
+	lobbyWalkSpeed: number,
+	maglevCarSpacingStuds: number,
+	maglevTargetFinishSec: number,
+	maglevXOffsetStuds: number,
+	podExitOffsetZ: number,
+	sprintLaneSpacingStuds: number,
+	towerInitialHeightStuds: number,
+	towerLaneSpacingStuds: number,
+	warmupWalkSpeed: number,
+}
+
+export type UiThemeSpec = {
+	accentCyanHex: string,
+	accentGoldHex: string,
+	alertCrimsonHex: string,
+	maxUiScale: number,
+	minUiScale: number,
+	mutedSlateHex: string,
+	positiveGreenHex: string,
+	primaryCobaltHex: string,
+	referenceHeightPx: number,
+	referenceWidthPx: number,
+	surfaceCardHex: string,
+	surfaceDarkHex: string,
+	textPrimaryHex: string,
 }
 
 export type EventStageSpec = {
@@ -223,9 +253,11 @@ export type ActiveProfileType = {
 		rankedNormalizedBaseSpeedMult: number,
 	},
 	archetypes: { ArchetypeSpec },
+	arenaLayout: ArenaLayoutSpec,
 	assetMode: string,
 	controlsAndFeel: {
 		antiMacroEntropySampleSize: number,
+		antiMacroJitterGracePulses: number,
 		antiMacroMaxInputsPerSec: number,
 		antiMacroMinIntervalStdDevMs: number,
 		antiMacroPenaltyMult: number,
@@ -240,6 +272,7 @@ export type ActiveProfileType = {
 		playerHitboxGenerosityPct: number,
 		rankedRhythmComboDragReliefMaxPct: number,
 		rhythmComboDragReliefMaxPct: number,
+		simultaneousChordWindowMs: number,
 		simultaneousPressPenaltyMult: number,
 		singleButtonRepeatPenaltyMult: number,
 		strideCycleTriggerStuds: number,
@@ -288,6 +321,7 @@ export type ActiveProfileType = {
 	},
 	security: {
 		antiMacroEntropySampleSize: number,
+		antiMacroJitterGracePulses: number,
 		antiMacroMaxInputsPerSec: number,
 		antiMacroMinIntervalStdDevMs: number,
 		antiMacroPenaltyMult: number,
@@ -322,6 +356,7 @@ export type ActiveProfileType = {
 		eventRotation: { string },
 		rounds: { number },
 	},
+	uiTheme: UiThemeSpec,
 	visualsAndTraining: {
 		atmosphereDensity: number,
 		atmosphereGlare: number,

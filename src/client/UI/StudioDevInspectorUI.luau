@@ -11,19 +11,20 @@ local RunService = game:GetService("RunService")
 local Janitor = require(ReplicatedStorage.Packages.Janitor)
 local ActiveProfile = require(ReplicatedStorage.Shared.Profiles.ActiveProfile)
 local ResponsiveUIScaler = require(script.Parent.ResponsiveUIScaler)
+local UITheme = require(script.Parent.UITheme)
 
 export type DevInspectorCallbacks = {
 	onTeleport: (target: "LOBBY" | "DP_SHOWCASE" | "ARENA") -> (),
 	onToggleAutoQueue: (nextPaused: boolean) -> (),
 }
 
-local COLOR_DARK = Color3.fromRGB(16, 22, 34)
-local COLOR_COBALT = Color3.fromRGB(0, 102, 255)
-local COLOR_CYAN = Color3.fromRGB(0, 212, 255)
-local COLOR_GOLD = Color3.fromRGB(255, 208, 0)
-local COLOR_GREEN = Color3.fromRGB(0, 230, 118)
-local COLOR_CRIMSON = Color3.fromRGB(255, 46, 76)
-local COLOR_WHITE = Color3.fromRGB(255, 255, 255)
+local COLOR_DARK = UITheme.Colors.SurfaceDark
+local COLOR_COBALT = UITheme.Colors.PrimaryCobalt
+local COLOR_CYAN = UITheme.Colors.AccentCyan
+local COLOR_GOLD = UITheme.Colors.AccentGold
+local COLOR_GREEN = UITheme.Colors.PositiveGreen
+local COLOR_CRIMSON = UITheme.Colors.AlertCrimson
+local COLOR_WHITE = UITheme.Colors.TextPrimary
 
 local EXPANDED_WIDTH = 472
 local COLLAPSED_WIDTH = 96
@@ -44,6 +45,8 @@ export type StudioDevInspectorUIInstance = typeof(setmetatable(
 		_queueCount: number,
 		_autoQueuePaused: boolean,
 		_collapsed: boolean,
+		_savedLobbyCollapsed: boolean,
+		_raceHudOverlap: boolean,
 	},
 	StudioDevInspectorUI
 ))
@@ -61,6 +64,8 @@ function StudioDevInspectorUI.new(): StudioDevInspectorUIInstance
 		_queueCount = 0,
 		_autoQueuePaused = (ActiveProfile.session.autoQueueSoloAfterSec <= 0),
 		_collapsed = false,
+		_savedLobbyCollapsed = false,
+		_raceHudOverlap = false,
 	}, StudioDevInspectorUI)
 end
 
@@ -68,6 +73,13 @@ function StudioDevInspectorUI._render(self: StudioDevInspectorUIInstance)
 	if self._bar then
 		self._bar.Size =
 			UDim2.fromOffset(if self._collapsed then COLLAPSED_WIDTH else EXPANDED_WIDTH, 34)
+		if self._raceHudOverlap then
+			self._bar.AnchorPoint = Vector2.new(1, 0)
+			self._bar.Position = UDim2.new(1, -14, 0, 6)
+		else
+			self._bar.AnchorPoint = Vector2.new(0.5, 0)
+			self._bar.Position = UDim2.new(0.5, 0, 0, 6)
+		end
 	end
 	if self._contentGroup then
 		self._contentGroup.Visible = not self._collapsed
@@ -217,6 +229,9 @@ function StudioDevInspectorUI.Init(
 
 	self._janitor:Add(collapseBtn.Activated:Connect(function()
 		self._collapsed = not self._collapsed
+		if not self._raceHudOverlap then
+			self._savedLobbyCollapsed = self._collapsed
+		end
 		self:_render()
 	end))
 	self._janitor:Add(btnLobby.Activated:Connect(function()
@@ -254,6 +269,24 @@ function StudioDevInspectorUI.SetAutoQueuePaused(
 	paused: boolean
 )
 	self._autoQueuePaused = paused
+	self:_render()
+end
+
+function StudioDevInspectorUI.SetRaceHudOverlap(
+	self: StudioDevInspectorUIInstance,
+	raceHudVisible: boolean
+)
+	if self._raceHudOverlap == raceHudVisible then
+		return
+	end
+	if raceHudVisible then
+		self._savedLobbyCollapsed = self._collapsed
+		self._raceHudOverlap = true
+		self._collapsed = true
+	else
+		self._raceHudOverlap = false
+		self._collapsed = self._savedLobbyCollapsed
+	end
 	self:_render()
 end
 

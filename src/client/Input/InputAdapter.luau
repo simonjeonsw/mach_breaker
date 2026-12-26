@@ -8,7 +8,9 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 
 local Janitor = require(ReplicatedStorage.Packages.Janitor)
+local ActiveProfile = require(ReplicatedStorage.Shared.Profiles.ActiveProfile)
 local GameTypes = require(ReplicatedStorage.Shared.Types.GameTypes)
+local InputChordPolicy = require(ReplicatedStorage.Shared.MathCore.InputChordPolicy)
 local NetworkSchema = require(ReplicatedStorage.Shared.Types.NetworkSchema)
 
 export type PulseCallback = (actionMask: number, seqId: number, elapsedSec: number) -> ()
@@ -26,6 +28,8 @@ export type InputAdapterInstance = typeof(setmetatable(
 		_mashRemote: RemoteEvent?,
 		_leftDown: boolean,
 		_rightDown: boolean,
+		_chordState: InputChordPolicy.InputChordState,
+		_chordWindowMs: number,
 	},
 	InputAdapter
 ))
@@ -61,7 +65,13 @@ function InputAdapter.new(): InputAdapterInstance
 		_mashRemote = nil :: RemoteEvent?,
 		_leftDown = false,
 		_rightDown = false,
+		_chordState = InputChordPolicy.NewState(),
+		_chordWindowMs = ActiveProfile.controlsAndFeel.simultaneousChordWindowMs,
 	}, InputAdapter)
+end
+
+function InputAdapter.IsRaceActive(self: InputAdapterInstance): boolean
+	return self._enabled
 end
 
 function InputAdapter.SetTouchControlsSuppressed(self: InputAdapterInstance, suppressed: boolean)
@@ -117,6 +127,22 @@ function InputAdapter.EmitPulse(self: InputAdapterInstance, actionMask: number)
 	end
 end
 
+function InputAdapter.EmitDirectionalPulse(
+	self: InputAdapterInstance,
+	side: InputChordPolicy.ChordSide
+)
+	if not self._enabled then
+		return
+	end
+	local mask = InputChordPolicy.ResolveDirectionalPulse(
+		self._chordState,
+		side,
+		os.clock(),
+		self._chordWindowMs
+	)
+	self:EmitPulse(mask)
+end
+
 function InputAdapter.SetRaceActive(self: InputAdapterInstance, active: boolean)
 	self._enabled = active
 	if active then
@@ -124,6 +150,7 @@ function InputAdapter.SetRaceActive(self: InputAdapterInstance, active: boolean)
 		self._seqId = 0
 		self._leftDown = false
 		self._rightDown = false
+		InputChordPolicy.Reset(self._chordState)
 	end
 	self:SetTouchControlsSuppressed(active)
 end
@@ -144,16 +171,10 @@ function InputAdapter.Init(
 			local kc = input.KeyCode
 			if LEFT_KEYS[kc] then
 				self._leftDown = true
-				local mask = if self._rightDown
-					then GameTypes.ACTION_BOTH
-					else GameTypes.ACTION_LEFT
-				self:EmitPulse(mask)
+				self:EmitDirectionalPulse("LEFT")
 			elseif RIGHT_KEYS[kc] then
 				self._rightDown = true
-				local mask = if self._leftDown
-					then GameTypes.ACTION_BOTH
-					else GameTypes.ACTION_RIGHT
-				self:EmitPulse(mask)
+				self:EmitDirectionalPulse("RIGHT")
 			elseif CENTER_KEYS[kc] then
 				self:EmitPulse(GameTypes.ACTION_CENTER)
 			end

@@ -11,6 +11,7 @@ local SocialService = game:GetService("SocialService")
 local Janitor = require(ReplicatedStorage.Packages.Janitor)
 local ActiveProfile = require(ReplicatedStorage.Shared.Profiles.ActiveProfile)
 local ResponsiveUIScaler = require(script.Parent.ResponsiveUIScaler)
+local UITheme = require(script.Parent.UITheme)
 
 export type QueueAndPartyCallbacks = {
 	onQuickJoin: () -> (),
@@ -21,14 +22,14 @@ export type QueueAndPartyCallbacks = {
 	onLeaveParty: () -> (),
 }
 
-local COLOR_DARK = Color3.fromRGB(16, 22, 34)
-local COLOR_CARD = Color3.fromRGB(26, 35, 52)
-local COLOR_COBALT = Color3.fromRGB(0, 102, 255)
-local COLOR_GOLD = Color3.fromRGB(255, 208, 0)
-local COLOR_GREEN = Color3.fromRGB(0, 230, 118)
-local COLOR_CRIMSON = Color3.fromRGB(255, 46, 76)
+local COLOR_DARK = UITheme.Colors.SurfaceDark
+local COLOR_CARD = UITheme.Colors.SurfaceCard
+local COLOR_COBALT = UITheme.Colors.PrimaryCobalt
+local COLOR_GOLD = UITheme.Colors.AccentGold
+local COLOR_GREEN = UITheme.Colors.PositiveGreen
+local COLOR_CRIMSON = UITheme.Colors.AlertCrimson
 local COLOR_SLATE_MUTED = Color3.fromRGB(88, 102, 126)
-local COLOR_WHITE = Color3.fromRGB(255, 255, 255)
+local COLOR_WHITE = UITheme.Colors.TextPrimary
 
 local POD_DISPLAY_NAMES: { [string]: string } = {
 	CASUAL_HEAT = "CASUAL 8P SHUTTLE",

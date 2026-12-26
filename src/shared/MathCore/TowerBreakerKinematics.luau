@@ -48,6 +48,30 @@ export type BreakerPulseOutcome = {
 
 local TowerBreakerKinematics = {}
 
+-- Applies archetype-specific Casual modifiers (+12% Colossus/Ironclad power, -10% Flashpoint weak-power tradeoff);
+-- returns exact normalized 1.00x clone in RANKED_TIMETRIAL.
+function TowerBreakerKinematics.ApplyArchetypeModifiers(
+	baseCfg: TowerBreakerConfig,
+	archetypeId: string,
+	isRanked: boolean,
+	casualPowerBonusPct: number?,
+	casualWeakPenaltyPct: number?
+): TowerBreakerConfig
+	local cfg = table.clone(baseCfg)
+	cfg.casualPowerMult = 1.0
+	if isRanked then
+		return cfg
+	end
+	if archetypeId == "archetype_heavy_titan" or archetypeId == "archetype_martial_power" then
+		local bonus = casualPowerBonusPct or 12
+		cfg.casualPowerMult = 1 + bonus / 100
+	elseif archetypeId == "archetype_ultra_speed" then
+		local penalty = casualWeakPenaltyPct or 10
+		cfg.casualPowerMult = math.max(0.1, 1 - penalty / 100)
+	end
+	return cfg
+end
+
 function TowerBreakerKinematics.NewState(cfg: TowerBreakerConfig): TowerBreakerState
 	local totalReq = cfg.totalSlabs * cfg.energyPerSlab
 	return {

@@ -14,15 +14,17 @@ local Janitor = require(ReplicatedStorage.Packages.Janitor)
 local ActiveProfile = require(ReplicatedStorage.Shared.Profiles.ActiveProfile)
 local GameTypes = require(ReplicatedStorage.Shared.Types.GameTypes)
 local ResponsiveUIScaler = require(script.Parent.ResponsiveUIScaler)
+local UITheme = require(script.Parent.UITheme)
 
-local COLOR_COBALT = Color3.fromRGB(0, 102, 255)
-local COLOR_GOLD = Color3.fromRGB(255, 208, 0)
-local COLOR_CRIMSON = Color3.fromRGB(255, 46, 76)
-local COLOR_GREEN = Color3.fromRGB(0, 230, 118)
-local COLOR_DARK_BG = Color3.fromRGB(16, 22, 34)
-local COLOR_WHITE = Color3.fromRGB(255, 255, 255)
+local COLOR_COBALT = UITheme.Colors.PrimaryCobalt
+local COLOR_GOLD = UITheme.Colors.AccentGold
+local COLOR_CRIMSON = UITheme.Colors.AlertCrimson
+local COLOR_GREEN = UITheme.Colors.PositiveGreen
+local COLOR_DARK_BG = UITheme.Colors.SurfaceDark
+local COLOR_WHITE = UITheme.Colors.TextPrimary
 
-local MAX_CADENCE_HZ = 18.0
+local ANTI_MACRO_CAP_HZ = ActiveProfile.security.antiMacroMaxInputsPerSec
+local MAX_CADENCE_HZ = ANTI_MACRO_CAP_HZ + 2.0
 
 local HudController = {}
 HudController.__index = HudController
@@ -65,6 +67,8 @@ export type HudControllerInstance = typeof(setmetatable(
 		_ev01AngleTol: number,
 		_ev01CanyonMaxMeters: number,
 		_ev01WorldRecordMeters: number,
+		_ev01RunwayDurationSec: number,
+		_ev01MinRunwayLaunchFrac: number,
 		_ev02TotalSlabs: number,
 		_tapTimestamps: { number },
 		_displayHz: number,
@@ -85,6 +89,8 @@ local function readProfileEventParams(): (
 	number,
 	number,
 	number,
+	number,
+	number,
 	number
 )
 	local odNorm = 0.6953
@@ -94,6 +100,8 @@ local function readProfileEventParams(): (
 	local angleTol = 8.5
 	local canyonMax = 680.0
 	local gliderWr = 600.0
+	local runwayDurationSec = 7.0
+	local minRunwayLaunchFrac = 0.35
 	local totalSlabs = 24
 
 	for _, ev in ipairs(ActiveProfile.stagesOrEvents) do
@@ -106,15 +114,27 @@ local function readProfileEventParams(): (
 			angleTol = (ev.parameters.optimalToleranceDeg :: number?) or angleTol
 			canyonMax = (ev.parameters.canyonMaxMeters :: number?) or canyonMax
 			gliderWr = ev.defaultWorldRecord or gliderWr
+			runwayDurationSec = (ev.parameters.runwayDurationSec :: number?) or runwayDurationSec
+			minRunwayLaunchFrac = ev.parameters.minRunwayLaunchFrac :: number?
+				or minRunwayLaunchFrac
 		elseif ev.id == "ev02_tower_breaker" then
 			totalSlabs = (ev.parameters.totalSlabs :: number?) or totalSlabs
 		end
 	end
-	return odNorm, angleMin, angleMax, angleOpt, angleTol, canyonMax, gliderWr, totalSlabs
+	return odNorm,
+		angleMin,
+		angleMax,
+		angleOpt,
+		angleTol,
+		canyonMax,
+		gliderWr,
+		runwayDurationSec,
+		minRunwayLaunchFrac,
+		totalSlabs
 end
 
 function HudController.new(): HudControllerInstance
-	local odNorm, angleMin, angleMax, angleOpt, angleTol, canyonMax, gliderWr, totalSlabs =
+	local odNorm, angleMin, angleMax, angleOpt, angleTol, canyonMax, gliderWr, runwayDur, minLaunchFrac, totalSlabs =
 		readProfileEventParams()
 	return setmetatable({
 		_janitor = Janitor.new(),
@@ -153,6 +173,8 @@ function HudController.new(): HudControllerInstance
 		_ev01AngleTol = angleTol,
 		_ev01CanyonMaxMeters = canyonMax,
 		_ev01WorldRecordMeters = gliderWr,
+		_ev01RunwayDurationSec = runwayDur,
+		_ev01MinRunwayLaunchFrac = minLaunchFrac,
 		_ev02TotalSlabs = totalSlabs,
 		_tapTimestamps = {} :: { number },
 		_displayHz = 0,
@@ -466,21 +488,22 @@ function HudController.Init(
 	zRamp.BorderSizePixel = 0
 	zRamp.Parent = cadenceBg
 
-	-- Zone 2: 10 - 15.5 Hz Bright Gold OPTIMAL! (0.556 .. 0.861)
+	-- Zone 2: 10 - (cap-0.5) Hz Bright Gold OPTIMAL!
+	local optMaxHz = math.max(10.5, ANTI_MACRO_CAP_HZ - 0.5)
 	local zOpt = Instance.new("Frame")
 	zOpt.Name = "ZoneOptimal"
 	zOpt.Position = UDim2.fromScale(10 / MAX_CADENCE_HZ, 0)
-	zOpt.Size = UDim2.fromScale((15.5 - 10) / MAX_CADENCE_HZ, 1)
+	zOpt.Size = UDim2.fromScale((optMaxHz - 10) / MAX_CADENCE_HZ, 1)
 	zOpt.BackgroundColor3 = COLOR_GOLD
 	zOpt.BackgroundTransparency = 0.2
 	zOpt.BorderSizePixel = 0
 	zOpt.Parent = cadenceBg
 
-	-- Zone 3: > 16 Hz Red OVERHEAT / CAP (0.889 .. 1.00)
+	-- Zone 3: > cap Hz Red OVERHEAT / CAP
 	local zCap = Instance.new("Frame")
 	zCap.Name = "ZoneOverheat"
-	zCap.Position = UDim2.fromScale(16 / MAX_CADENCE_HZ, 0)
-	zCap.Size = UDim2.fromScale((MAX_CADENCE_HZ - 16) / MAX_CADENCE_HZ, 1)
+	zCap.Position = UDim2.fromScale(ANTI_MACRO_CAP_HZ / MAX_CADENCE_HZ, 0)
+	zCap.Size = UDim2.fromScale((MAX_CADENCE_HZ - ANTI_MACRO_CAP_HZ) / MAX_CADENCE_HZ, 1)
 	zCap.BackgroundColor3 = COLOR_CRIMSON
 	zCap.BackgroundTransparency = 0.22
 	zCap.BorderSizePixel = 0
@@ -796,30 +819,36 @@ function HudController.UpdateTelemetry(
 	maglevNorm: number,
 	speedNorm: number,
 	comboStacks: number,
-	inOverdrive: boolean
+	inOverdrive: boolean,
+	dt: number?
 )
 	local now = os.clock()
 	self:_applyPadHighlights(now)
 
-	-- Update live cadence Hz meter (prune > 1.0s)
+	-- Update live cadence Hz meter (prune > 1.0s) with framerate-independent exponential smoothing
 	while #self._tapTimestamps > 0 and (now - self._tapTimestamps[1]) > 1.0 do
 		table.remove(self._tapTimestamps, 1)
 	end
 	local rawHz = #self._tapTimestamps
-	self._displayHz += (rawHz - self._displayHz) * 0.25
+	local stepDt = if type(dt) == "number" and dt > 0 then dt else (1 / 60)
+	local smoothAlpha = 1 - math.exp(-stepDt * 14)
+	self._displayHz += (rawHz - self._displayHz) * smoothAlpha
 
 	if self._cadenceNeedle and self._cadenceLabel then
 		local frac = math.clamp(self._displayHz / MAX_CADENCE_HZ, 0, 1)
 		self._cadenceNeedle.Position = UDim2.fromScale(frac, 0.5)
-		if self._displayHz > 16.0 then
+		if self._displayHz > ANTI_MACRO_CAP_HZ then
 			self._cadenceLabel.Text = string.format("%.1f Hz  OVERHEAT / CAP!", self._displayHz)
 			self._cadenceLabel.TextColor3 = COLOR_CRIMSON
 		elseif self._displayHz >= 10.0 then
 			self._cadenceLabel.Text = string.format("%.1f Hz  OPTIMAL!", self._displayHz)
 			self._cadenceLabel.TextColor3 = COLOR_GOLD
 		else
-			self._cadenceLabel.Text =
-				string.format("CADENCE: %.1f Hz  (AIM 10-15.5 Hz)", self._displayHz)
+			self._cadenceLabel.Text = string.format(
+				"CADENCE: %.1f Hz  (AIM 10-%.1f Hz)",
+				self._displayHz,
+				math.max(10.5, ANTI_MACRO_CAP_HZ - 0.5)
+			)
 			self._cadenceLabel.TextColor3 = COLOR_WHITE
 		end
 	end
@@ -860,18 +889,27 @@ function HudController.UpdateTelemetry(
 				self._comboLabel.Text =
 					string.format("%s: %.1fm  (WR: %.0fm)", tag, distM, self._ev01WorldRecordMeters)
 			else
-				local angleSpan = self._ev01AngleMax - self._ev01AngleMin
-				local angleDeg = self._ev01AngleMin + math.clamp(maglevNorm, 0, 1) * angleSpan
-				local sweet = if math.abs(angleDeg - self._ev01AngleOptimal)
-						<= self._ev01AngleTol
-					then " [SWEET SPOT!]"
-					else ""
-				self._comboLabel.TextColor3 = if sweet ~= "" then COLOR_GREEN else COLOR_GOLD
-				self._comboLabel.Text = string.format(
-					"LAUNCH ANGLE: %d°%s — [SPACE] TO GLIDE!",
-					math.floor(angleDeg + 0.5),
-					sweet
-				)
+				local unlockSec = self._ev01RunwayDurationSec * self._ev01MinRunwayLaunchFrac
+				if elapsedSec < unlockSec then
+					self._comboLabel.TextColor3 = COLOR_GOLD
+					self._comboLabel.Text = string.format(
+						"BUILD SPEED! LIFTOFF UNLOCKS IN %.1fs",
+						math.max(0.1, unlockSec - elapsedSec)
+					)
+				else
+					local angleSpan = self._ev01AngleMax - self._ev01AngleMin
+					local angleDeg = self._ev01AngleMin + math.clamp(maglevNorm, 0, 1) * angleSpan
+					local sweet = if math.abs(angleDeg - self._ev01AngleOptimal)
+							<= self._ev01AngleTol
+						then " [SWEET SPOT!]"
+						else ""
+					self._comboLabel.TextColor3 = if sweet ~= "" then COLOR_GREEN else COLOR_GOLD
+					self._comboLabel.Text = string.format(
+						"LAUNCH ANGLE: %d°%s — [SPACE] TO GLIDE!",
+						math.floor(angleDeg + 0.5),
+						sweet
+					)
+				end
 			end
 		elseif self._activeEventId == "ev02_tower_breaker" then
 			local totalSlabs = self._ev02TotalSlabs

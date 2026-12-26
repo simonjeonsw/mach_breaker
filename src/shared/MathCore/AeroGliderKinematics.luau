@@ -32,6 +32,7 @@ export type AeroGliderConfig = {
 	referenceCurvePeak: number,
 	glideDurationSec: number,
 	casualLiftMult: number, -- 1.08 for Aero in Casual; 1.00 in Ranked
+	minRunwayLaunchFrac: number?, -- defaults to 0.35 (prevents accidental instant liftoff at 0 speed)
 }
 
 export type AeroGliderState = {
@@ -160,7 +161,11 @@ function AeroGliderKinematics.ApplyInputPulse(
 	end
 
 	if actionMask == GameTypes.ACTION_CENTER then
-		if state.phase == "RUNWAY" and state.runwayElapsedSec >= cfg.runwayDurationSec * 0.35 then
+		local minFrac = math.clamp(cfg.minRunwayLaunchFrac or 0.35, 0, 0.95)
+		if
+			state.phase == "RUNWAY"
+			and state.runwayElapsedSec >= cfg.runwayDurationSec * minFrac
+		then
 			local didLaunch = AeroGliderKinematics.TriggerLaunch(state, cfg, nil)
 			return { wasCleanAlternating = false, launched = didLaunch }
 		end

@@ -29,6 +29,7 @@ local ShopAndLoadoutUI = require(script.Parent.UI.ShopAndLoadoutUI)
 local ModeAndRetentionUI = require(script.Parent.UI.ModeAndRetentionUI)
 local QueueAndPartyUI = require(script.Parent.UI.QueueAndPartyUI)
 local StudioDevInspectorUI = require(script.Parent.UI.StudioDevInspectorUI)
+local ToastNotificationUI = require(script.Parent.UI.ToastNotificationUI)
 
 local remotes = Remotes.WaitForClient()
 local localPlayer = Players.LocalPlayer
@@ -48,6 +49,7 @@ local shopUI = ShopAndLoadoutUI.new()
 local retentionUI = ModeAndRetentionUI.new()
 local queuePartyUI = QueueAndPartyUI.new()
 local devInspectorUI = StudioDevInspectorUI.new()
+local toastUI = ToastNotificationUI.new()
 
 local localLaneIndex = 1
 local localInHeat = false
@@ -86,6 +88,12 @@ local function setRaceCoreGuiHidden(hidden: boolean)
 		StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList, not hidden)
 		StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Chat, not hidden)
 	end)
+end
+
+local function setRaceHudVisible(visible: boolean)
+	hud:SetRaceHudVisible(visible)
+	devInspectorUI:SetRaceHudOverlap(visible)
+	toastUI:SetRaceHudVisible(visible)
 end
 
 local function applyCosmeticsToVfx(equippedAuraId: string, equippedFinishId: string)
@@ -133,16 +141,21 @@ local function isTournamentSpectatorPanelAllowed(tState: any): boolean
 	return true
 end
 
--- TASK-041 [P0-1]: Single deterministic spectator & Lobby reconciliation helper invoked from
--- BOTH StateSync and TournamentSync so packet arrival ordering never hijacks non-participating Lobby players!
-local function reconcileSpectatorAndLobbyState(): boolean
-	local isSpectating = (
-		lastStateModeId == "KNOCKOUT_TOURNAMENT"
+local function isKnockoutSpectatorInSession(): boolean
+	return lastStateModeId == "KNOCKOUT_TOURNAMENT"
 		and not localInHeat
 		and #lastActiveLanes > 0
-		and isTournamentSpectatorPanelAllowed(lastTournamentState)
 		and isLocalEliminated(lastTournamentState)
+end
+
+-- TASK-041 [P0-1] & TASK-046 [P0-3]: Single deterministic spectator & Lobby reconciliation helper invoked from
+-- BOTH StateSync and TournamentSync so packet arrival ordering never hijacks non-participating Lobby players,
+-- while allowing eliminated Knockout spectators to view JUDGING round verdicts in read-only mode!
+local function reconcileSpectatorAndLobbyState(): boolean
+	local isSpectating = (
+		isKnockoutSpectatorInSession() and isTournamentSpectatorPanelAllowed(lastTournamentState)
 	)
+	local isSpectatorJudging = (currentPhase == "JUDGING" and isKnockoutSpectatorInSession())
 	cameraDirector:SetSpectatorMode(isSpectating, lastActiveLanes)
 	if isSpectating and lastTournamentState then
 		retentionUI:UpdateSpectatorState(
@@ -166,7 +179,7 @@ local function reconcileSpectatorAndLobbyState(): boolean
 			inputAdapter:SetRaceActive(false)
 			predictor:SetActive(false)
 			cameraDirector:SetRaceCameraActive(true)
-			hud:SetRaceHudVisible(true)
+			setRaceHudVisible(true)
 			hud:SetPhaseBanner(
 				if currentPhase == "COUNTDOWN"
 					then "SPECTATING KNOCKOUT..."
@@ -175,6 +188,17 @@ local function reconcileSpectatorAndLobbyState(): boolean
 				false
 			)
 		end
+	elseif isSpectatorJudging then
+		retentionUI:UpdateSpectatorState(false, 1, nil, nil)
+		setRaceCoreGuiHidden(false)
+		retentionUI:SetBarsHiddenForVerdict(true)
+		shopUI:SetLobbyAllowed(false)
+		retentionUI:SetLobbyAllowed(false)
+		queuePartyUI:SetLobbyAllowed(false)
+		inputAdapter:SetRaceActive(false)
+		predictor:SetActive(false)
+		setRaceHudVisible(false)
+		hud:SetPhaseBanner("VERDICT", false)
 	else
 		retentionUI:UpdateSpectatorState(false, 1, nil, nil)
 		if not localInHeat then
@@ -189,7 +213,7 @@ local function reconcileSpectatorAndLobbyState(): boolean
 			predictor:SetActive(false)
 			cameraDirector:SetRaceCameraActive(false)
 			vfxManager:ResetHeat()
-			hud:SetRaceHudVisible(false)
+			setRaceHudVisible(false)
 			hud:SetPhaseBanner(
 				if currentPhase == "LOBBY"
 					then "HELIOS LOBBY — BOARD A NORTH LAUNCH POD!"
@@ -226,7 +250,13 @@ inputAdapter:Init(remotes.MashPulse, function(actionMask: number)
 end)
 
 hud:Init(function(actionMask: number)
-	inputAdapter:EmitPulse(actionMask)
+	if actionMask == GameTypes.ACTION_LEFT then
+		inputAdapter:EmitDirectionalPulse("LEFT")
+	elseif actionMask == GameTypes.ACTION_RIGHT then
+		inputAdapter:EmitDirectionalPulse("RIGHT")
+	else
+		inputAdapter:EmitPulse(actionMask)
+	end
 end, function()
 	local q = vfxManager:CycleQuality()
 	cameraDirector:SetVfxQuality(q :: CameraDirector.VfxQualityLevel)
@@ -320,7 +350,61 @@ devInspectorUI:Init({
 	end,
 })
 
+toastUI:Init()
+
+-- Client-side network-owner impulse handler for Lobby Aero Leap Pad (TrainingLeapVelocityY attribute)
+local lastLocalLeapAt = 0
+local function bindCharacterTrainingPads(char: Model)
+	local hrp = char:WaitForChild("HumanoidRootPart", 5)
+	local hum = char:WaitForChild("Humanoid", 5)
+	if not (hrp and hrp:IsA("BasePart") and hum and hum:IsA("Humanoid")) then
+		return
+	end
+	local function onTouched(hit: BasePart)
+		local leapVel = hit:GetAttribute("TrainingLeapVelocityY")
+		if type(leapVel) ~= "number" or leapVel <= 0 then
+			return
+		end
+		if localInHeat or cameraDirector:IsSpectating() then
+			return
+		end
+		local now = os.clock()
+		if (now - lastLocalLeapAt) < 1.2 then
+			return
+		end
+		lastLocalLeapAt = now
+		hum:ChangeState(Enum.HumanoidStateType.Jumping)
+		local curVel = hrp.AssemblyLinearVelocity
+		hrp.AssemblyLinearVelocity = Vector3.new(curVel.X, leapVel, curVel.Z)
+	end
+	for _, part in ipairs(char:GetChildren()) do
+		if part:IsA("BasePart") then
+			part.Touched:Connect(onTouched)
+		end
+	end
+	char.ChildAdded:Connect(function(child: Instance)
+		if child:IsA("BasePart") then
+			child.Touched:Connect(onTouched)
+		end
+	end)
+end
+
+if localPlayer then
+	localPlayer.CharacterAdded:Connect(bindCharacterTrainingPads)
+	if localPlayer.Character then
+		task.spawn(bindCharacterTrainingPads, localPlayer.Character)
+	end
+end
+
 -- 2. Remote Subscriptions (Start Phase)
+remotes.ClientNotice.OnClientEvent:Connect(function(payload: any)
+	if type(payload) ~= "table" or type(payload.message) ~= "string" then
+		return
+	end
+	local kind = if type(payload.kind) == "string" then payload.kind else "INFO"
+	local dur = if type(payload.durationSec) == "number" then payload.durationSec else nil
+	toastUI:ShowToast(kind, payload.message, dur)
+end)
 remotes.DevInspect.OnClientEvent:Connect(function(payload: any)
 	if type(payload) ~= "table" then
 		return
@@ -364,11 +448,16 @@ remotes.StateSync.OnClientEvent:Connect(function(state: any)
 	local nextRound = if type(state.roundNumber) == "number"
 		then state.roundNumber
 		else lastRoundNumber
+	local isGoToActiveContinuation = (
+		prevPhase == "GO_LAUNCH"
+		and state.phase == "ACTIVE"
+		and nextRound == lastRoundNumber
+	)
 	local phaseChanged = (state.phase ~= prevPhase) or (nextRound ~= lastRoundNumber)
 	currentPhase = state.phase
 	lastRoundNumber = nextRound
 	devInspectorUI:UpdatePhase(currentPhase)
-	if phaseChanged then
+	if phaseChanged and not isGoToActiveContinuation then
 		phaseStartClock = os.clock()
 	end
 
@@ -407,15 +496,17 @@ remotes.StateSync.OnClientEvent:Connect(function(state: any)
 	end
 	localInHeat = inRoster
 	lastActiveLanes = activeLanes
+	ghostRenderer:UpdateOccupiedLanes(localLaneIndex, lastActiveLanes)
 
 	local isSpectating = reconcileSpectatorAndLobbyState()
+	local isSpectatorJudging = (currentPhase == "JUDGING" and isKnockoutSpectatorInSession())
 
 	if not phaseChanged then
 		return
 	end
 
 	-- Part A (No Forced Hijacking): Players NOT in the active heat stay freely browsing HeliosLobbyHub!
-	local isParticipating = inRoster or isSpectating
+	local isParticipating = inRoster or isSpectating or isSpectatorJudging
 
 	if currentPhase == "LOBBY" or not isParticipating then
 		setRaceCoreGuiHidden(false)
@@ -430,7 +521,7 @@ remotes.StateSync.OnClientEvent:Connect(function(state: any)
 		cameraDirector:SetRaceCameraActive(false)
 		vfxManager:ResetHeat()
 		runnerAnimator:Reset()
-		hud:SetRaceHudVisible(false)
+		setRaceHudVisible(false)
 		hud:SetPhaseBanner(
 			if currentPhase == "LOBBY"
 				then "HELIOS LOBBY — BOARD A NORTH LAUNCH POD!"
@@ -459,7 +550,7 @@ remotes.StateSync.OnClientEvent:Connect(function(state: any)
 		inputAdapter:SetRaceActive(false)
 		inputAdapter:SetTouchControlsSuppressed(not isSpectating)
 		cameraDirector:SetRaceCameraActive(true)
-		hud:SetRaceHudVisible(true)
+		setRaceHudVisible(true)
 		hud:SetPhaseBanner(
 			if isSpectating then "SPECTATING KNOCKOUT..." else "READY... SET...",
 			not isSpectating
@@ -479,12 +570,17 @@ remotes.StateSync.OnClientEvent:Connect(function(state: any)
 		shopUI:SetLobbyAllowed(false)
 		retentionUI:SetLobbyAllowed(false)
 		queuePartyUI:SetLobbyAllowed(false)
-		inputAdapter:SetRaceActive(not isSpectating)
+		local shouldRaceInputBeActive = not isSpectating
+		if not shouldRaceInputBeActive then
+			inputAdapter:SetRaceActive(false)
+		elseif not inputAdapter:IsRaceActive() then
+			inputAdapter:SetRaceActive(true)
+		end
 		predictor:SetActive(not isSpectating and activeEventId == "slice_01_turbo_sprint")
 		if currentPhase == "GO_LAUNCH" then
 			audioHaptics:PlayGoHorn()
 		end
-		hud:SetRaceHudVisible(true)
+		setRaceHudVisible(true)
 		hud:SetPhaseBanner(
 			if isSpectating then "SPECTATOR CAM" else "GO!! MASH L <-> R!",
 			not isSpectating
@@ -500,19 +596,20 @@ remotes.StateSync.OnClientEvent:Connect(function(state: any)
 			vfxManager:TriggerFinishExplosion(localLaneIndex)
 			audioHaptics:PlayFinishChime()
 		end
-		hud:SetRaceHudVisible(true)
+		setRaceHudVisible(true)
 		hud:SetPhaseBanner("FINISH!", false)
 	elseif currentPhase == "JUDGING" then
 		setRaceCoreGuiHidden(false)
 		-- Fix #4 (TASK-040): Hide LobbyModeBar / LobbyEventBar while VerdictCard is open during JUDGING!
 		retentionUI:SetBarsHiddenForVerdict(true)
-		shopUI:SetLobbyAllowed(true)
-		retentionUI:SetLobbyAllowed(true)
+		local allowLobbyDrawers = not isSpectatorJudging
+		shopUI:SetLobbyAllowed(allowLobbyDrawers)
+		retentionUI:SetLobbyAllowed(allowLobbyDrawers)
 		queuePartyUI:SetLobbyAllowed(false)
 		retentionUI:UpdateSpectatorState(false, 1, nil, nil)
 		inputAdapter:SetRaceActive(false)
 		vfxManager:ResetHeat()
-		hud:SetRaceHudVisible(false)
+		setRaceHudVisible(false)
 		hud:SetPhaseBanner("VERDICT", false)
 	elseif currentPhase == "RESET" then
 		setRaceCoreGuiHidden(false)
@@ -526,7 +623,7 @@ remotes.StateSync.OnClientEvent:Connect(function(state: any)
 		cameraDirector:SetRaceCameraActive(false)
 		vfxManager:ResetHeat()
 		runnerAnimator:Reset()
-		hud:SetRaceHudVisible(false)
+		setRaceHudVisible(false)
 		hud:SetPhaseBanner("RETURNING TO HELIOS LOBBY...", false)
 	end
 end)
@@ -583,7 +680,7 @@ remotes.PolicySync.OnClientEvent:Connect(function(policyPayload: any)
 end)
 
 remotes.GhostSync.OnClientEvent:Connect(function(ghostPayload: any)
-	ghostRenderer:SetGhostPayload(ghostPayload, localLaneIndex)
+	ghostRenderer:SetGhostPayload(ghostPayload, localLaneIndex, lastActiveLanes)
 end)
 
 remotes.TournamentSync.OnClientEvent:Connect(function(tPayload: any)
@@ -612,7 +709,15 @@ remotes.RaceSnapshot.OnClientEvent:Connect(function(rawBuf: any)
 end)
 
 remotes.VerdictSync.OnClientEvent:Connect(function(payload: any)
-	if type(payload) ~= "table" or not localPlayer or not localInHeat then
+	if type(payload) ~= "table" or not localPlayer then
+		return
+	end
+	local isSpecVerdict = (
+		not localInHeat
+		and (payload.modeId == "KNOCKOUT_TOURNAMENT" or lastStateModeId == "KNOCKOUT_TOURNAMENT")
+		and isLocalEliminated(lastTournamentState)
+	)
+	if not localInHeat and not isSpecVerdict then
 		return
 	end
 	retentionUI:SetBarsHiddenForVerdict(true)
@@ -622,7 +727,8 @@ remotes.VerdictSync.OnClientEvent:Connect(function(payload: any)
 		payload.coinsAwardedByLane or {},
 		payload.personalBestByLane,
 		payload.scoreUnit,
-		payload.medalsAwardedByLane
+		payload.medalsAwardedByLane,
+		isSpecVerdict
 	)
 end)
 
@@ -710,7 +816,15 @@ RunService.RenderStepped:Connect(function(dt: number)
 			elseif activeEventId == "ev02_tower_breaker" then speedNorm
 			else interpolator:GetMaglevPosNorm()
 
-		hud:UpdateTelemetry(elapsed, posNorm, secondaryNorm, speedNorm, comboStacks, inOverdrive)
+		hud:UpdateTelemetry(
+			elapsed,
+			posNorm,
+			secondaryNorm,
+			speedNorm,
+			comboStacks,
+			inOverdrive,
+			safeDt
+		)
 	end
 end)
 

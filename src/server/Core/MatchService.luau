@@ -71,12 +71,14 @@ export type MatchServiceInstance = typeof(setmetatable(
 		_phase: GameTypes.MatchPhase,
 		_roundNumber: number,
 		_phaseElapsedSec: number,
+		_raceElapsedSec: number,
 		_snapshotAccumSec: number,
 		_brakeFinalSnapshotResent: boolean,
 		_brakeFinalSnapshotElapsedSec: number,
 		_snapshotBuf: buffer,
 		_playerLanes: { [number]: number },
 		_activeHeatUserIds: { number },
+		_parkedHeatUserIds: { number },
 		_playerArchetypes: { [number]: string },
 		_playerCoinHistory: { [number]: { SanityValidator.CurrencyGrantRecord } },
 		_playerCoins: { [number]: number },
@@ -125,6 +127,7 @@ function MatchService.new(): MatchServiceInstance
 		entropySampleSize = ActiveProfile.security.antiMacroEntropySampleSize,
 		penaltyMult = ActiveProfile.security.antiMacroPenaltyMult,
 		entropyMinCheckHz = 9.0,
+		jitterGracePulses = ActiveProfile.security.antiMacroJitterGracePulses,
 	})
 
 	-- Fix #3 (TASK-040): Persist session World Records per event so switching IEventModule NEVER resets WRs!
@@ -146,12 +149,14 @@ function MatchService.new(): MatchServiceInstance
 		_phase = "LOBBY" :: GameTypes.MatchPhase,
 		_roundNumber = 0,
 		_phaseElapsedSec = 0,
+		_raceElapsedSec = 0,
 		_snapshotAccumSec = 0,
 		_brakeFinalSnapshotResent = false,
 		_brakeFinalSnapshotElapsedSec = 0,
 		_snapshotBuf = buffer.create(NetworkSchema.RACE_SNAPSHOT_BYTES),
 		_playerLanes = {} :: { [number]: number },
 		_activeHeatUserIds = {} :: { number },
+		_parkedHeatUserIds = {} :: { number },
 		_playerArchetypes = {} :: { [number]: string },
 		_playerCoinHistory = {} :: { [number]: { SanityValidator.CurrencyGrantRecord } },
 		_playerCoins = {} :: { [number]: number },
@@ -496,11 +501,30 @@ function MatchService._parkParticipatingPlayersForRace(self: MatchServiceInstanc
 	if not self._environmentService then
 		return
 	end
+	table.clear(self._parkedHeatUserIds)
+	local parkedSet: { [number]: boolean } = {}
 	for _, entry in ipairs(self._roster) do
 		if not entry.isBot and entry.userId then
 			local p = Players:GetPlayerByUserId(entry.userId)
 			if p then
 				self._environmentService:TeleportPlayerToRaceDeck(p, entry.laneIndex)
+				parkedSet[entry.userId] = true
+				table.insert(self._parkedHeatUserIds, entry.userId)
+			end
+		end
+	end
+	-- [P0-3]: Also safely park connected eliminated Knockout spectators on StadiumViewingDeck
+	-- so blind WASD movement while watching Spectator Cam can NEVER walk into Lobby pods!
+	if self._activeMode == "KNOCKOUT_TOURNAMENT" and self._tournamentService then
+		for _, specUid in ipairs(self._tournamentService:GetEliminatedUserIds()) do
+			if not parkedSet[specUid] then
+				local p = Players:GetPlayerByUserId(specUid)
+				if p then
+					local slotIdx = (#self._parkedHeatUserIds % GameTypes.MAX_LANES) + 1
+					self._environmentService:TeleportPlayerToRaceDeck(p, slotIdx)
+					parkedSet[specUid] = true
+					table.insert(self._parkedHeatUserIds, specUid)
+				end
 			end
 		end
 	end
@@ -510,12 +534,24 @@ function MatchService._returnParticipatingPlayersToLobby(self: MatchServiceInsta
 	if not self._environmentService then
 		return
 	end
-	for _, uid in ipairs(self._activeHeatUserIds) do
+	local returnedSet: { [number]: boolean } = {}
+	for _, uid in ipairs(self._parkedHeatUserIds) do
+		returnedSet[uid] = true
 		local p = Players:GetPlayerByUserId(uid)
 		if p then
 			self._environmentService:TeleportPlayerToLobby(p)
 		end
 	end
+	for _, uid in ipairs(self._activeHeatUserIds) do
+		if not returnedSet[uid] then
+			returnedSet[uid] = true
+			local p = Players:GetPlayerByUserId(uid)
+			if p then
+				self._environmentService:TeleportPlayerToLobby(p)
+			end
+		end
+	end
+	table.clear(self._parkedHeatUserIds)
 end
 
 function MatchService._transition(
@@ -523,7 +559,7 @@ function MatchService._transition(
 	nextPhase: GameTypes.MatchPhase,
 	participantUserIds: { number }?
 )
-	local prevPhaseElapsedSec = self._phaseElapsedSec
+	local prevPhase = self._phase
 	self._phase = nextPhase
 	self._phaseElapsedSec = 0
 	print(string.format("[MatchService] Round %d -> Phase %s", self._roundNumber, nextPhase))
@@ -641,6 +677,8 @@ function MatchService._transition(
 
 		self:_broadcastState(ActiveProfile.session.countdownSec)
 	elseif nextPhase == "GO_LAUNCH" then
+		self._raceElapsedSec = 0
+		self._snapshotAccumSec = 0
 		if self._funnelService then
 			for _, entry in ipairs(self._roster) do
 				if not entry.isBot and entry.userId then
@@ -656,15 +694,18 @@ function MatchService._transition(
 		end
 		self:_broadcastState(ActiveProfile.session.goLaunchBurstSec)
 	elseif nextPhase == "ACTIVE" then
-		self._snapshotAccumSec = 0
+		if prevPhase ~= "GO_LAUNCH" then
+			self._raceElapsedSec = 0
+			self._snapshotAccumSec = 0
+		end
 		self:_broadcastState(self._event.DurationSec)
 	elseif nextPhase == "BRAKE_COAST" then
 		self._event:LockUnfinishedOnTimeout()
 		self._brakeFinalSnapshotResent = false
-		self._brakeFinalSnapshotElapsedSec = prevPhaseElapsedSec
+		self._brakeFinalSnapshotElapsedSec = self._raceElapsedSec
 		-- TASK-041 [P1-2] & TASK-041B [FIX-4]: Emit final authoritative RaceSnapshot immediately (+ redundant confirmation at +0.15s)
 		if self._remotes then
-			self._event:WriteSnapshot(prevPhaseElapsedSec, self._snapshotBuf)
+			self._event:WriteSnapshot(self._raceElapsedSec, self._snapshotBuf)
 			self._remotes.RaceSnapshot:FireAllClients(self._snapshotBuf)
 		end
 		self:_broadcastState(ActiveProfile.session.finishCoastHoldSec)
@@ -901,6 +942,21 @@ function MatchService.Init(
 		end)
 	end
 
+	if self._tournamentService then
+		self._tournamentService:SetOnTournamentAbortedCallback(function()
+			if
+				self._activeMode == "KNOCKOUT_TOURNAMENT"
+				and self._phase ~= "LOBBY"
+				and self._phase ~= "RESET"
+			then
+				print(
+					"[MatchService] Knockout Tournament aborted (0 remaining humans/spectators) -> RESET"
+				)
+				self:_transition("RESET")
+			end
+		end)
+	end
+
 	self._janitor:Add(remotes.MashPulse.OnServerEvent:Connect(function(player: Player, rawBuf: any)
 		if self._phase ~= "ACTIVE" and self._phase ~= "GO_LAUNCH" then
 			return
@@ -1092,6 +1148,9 @@ function MatchService.Init(
 		self._sanity:ClearPlayer(uid)
 		self._antiMacro:ClearPlayer(uid)
 		self._playerLanes[uid] = nil
+		self._playerArchetypes[uid] = nil
+		self._playerCoinHistory[uid] = nil
+		self._playerCoins[uid] = nil
 		self._playerRaceCount[uid] = nil
 		self._pendingRetryUsers[uid] = nil
 		self._playerPreferredMode[uid] = nil
@@ -1144,13 +1203,21 @@ function MatchService.Start(self: MatchServiceInstance)
 				self:_transition("GO_LAUNCH")
 			end
 		elseif self._phase == "GO_LAUNCH" then
-			self._event:Step(safeDt, self._phaseElapsedSec)
+			self._raceElapsedSec += safeDt
+			self._event:Step(safeDt, self._raceElapsedSec)
+			if self._ghostService then
+				self._ghostService:StepSampling(safeDt, self._event:GetHumanProgressMap())
+			end
 			if self._phaseElapsedSec >= ActiveProfile.session.goLaunchBurstSec then
 				self:_transition("ACTIVE")
 			end
 		elseif self._phase == "ACTIVE" then
-			-- TASK-041 [P1-3]: Abort ghost heat immediately if all human participants disconnected in opt-in queue mode
-			if self._lobbyQueueService ~= nil and #self._activeHeatUserIds > 0 then
+			-- TASK-041 [P1-3] & TASK-046 [P0-3]: Abort bot-only ghost heat immediately if all human
+			-- participants AND all eliminated Knockout spectators have disconnected.
+			if
+				self._lobbyQueueService ~= nil
+				and (#self._activeHeatUserIds > 0 or self._activeMode == "KNOCKOUT_TOURNAMENT")
+			then
 				local anyHumanConnected = false
 				for _, uid in ipairs(self._activeHeatUserIds) do
 					if Players:GetPlayerByUserId(uid) ~= nil then
@@ -1158,23 +1225,37 @@ function MatchService.Start(self: MatchServiceInstance)
 						break
 					end
 				end
+				if
+					not anyHumanConnected
+					and self._activeMode == "KNOCKOUT_TOURNAMENT"
+					and self._tournamentService ~= nil
+					and self._tournamentService:IsActive()
+				then
+					for _, specUid in ipairs(self._tournamentService:GetEliminatedUserIds()) do
+						if Players:GetPlayerByUserId(specUid) ~= nil then
+							anyHumanConnected = true
+							break
+						end
+					end
+				end
 				if not anyHumanConnected then
 					print(
-						"[MatchService] All human participants disconnected during ACTIVE -> aborting to RESET"
+						"[MatchService] All human participants/spectators disconnected during ACTIVE -> aborting to RESET"
 					)
 					self:_transition("RESET")
 					return
 				end
 			end
 
-			local done = self._event:Step(safeDt, self._phaseElapsedSec)
+			self._raceElapsedSec += safeDt
+			local done = self._event:Step(safeDt, self._raceElapsedSec)
 			if self._ghostService then
 				self._ghostService:StepSampling(safeDt, self._event:GetHumanProgressMap())
 			end
 			self._snapshotAccumSec += safeDt
 			if self._snapshotAccumSec >= SNAPSHOT_INTERVAL_SEC and self._remotes then
 				self._snapshotAccumSec -= SNAPSHOT_INTERVAL_SEC
-				self._event:WriteSnapshot(self._phaseElapsedSec, self._snapshotBuf)
+				self._event:WriteSnapshot(self._raceElapsedSec, self._snapshotBuf)
 				self._remotes.RaceSnapshot:FireAllClients(self._snapshotBuf)
 			end
 			if done then

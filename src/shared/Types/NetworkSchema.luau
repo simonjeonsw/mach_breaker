@@ -11,6 +11,14 @@ export type MashPulsePacket = {
 	clientElapsedSec: number,
 }
 
+export type ClientNoticeKind = "INFO" | "SUCCESS" | "WARN" | "COINS"
+
+export type ClientNoticePayload = {
+	kind: ClientNoticeKind,
+	message: string,
+	durationSec: number?,
+}
+
 local NetworkSchema = {
 	RACE_SNAPSHOT_BYTES = 32,
 	MASH_PULSE_BYTES = 6,
@@ -34,6 +42,7 @@ local NetworkSchema = {
 		ServerBroadcast = "Rem_ServerBroadcast",
 		QueueSync = "Rem_QueueSync",
 		OpenShop = "Rem_OpenShop",
+		ClientNotice = "Rem_ClientNotice",
 		DevInspect = "Rem_DevInspect",
 		RaceSnapshot = "Rem_RaceSnapshot",
 	},
