@@ -3601,6 +3601,138 @@ table.insert(tests, {
 		return "Human rematch gaps, bot separation, ties and timeouts"
 	end,
 })
+table.insert(tests, {
+	name = "Test_46_SprintBotPace",
+	fn = function()
+		local ai = ActiveProfile.aiBotController
+		local cfg: BotController.BotConfig = {
+			skillTier = ai.botSkillTiers.rookie,
+			enableRubberBand = true,
+			minSpeedFloorNorm = ai.minSpeedFloorNorm,
+			velocitySmoothingTauSec = ai.velocitySmoothingTauSec,
+			rubberBandProportionalGainKp = ai.rubberBandProportionalGainKp,
+		}
+		local st = BotController.NewState(1, 123)
+		assert(
+			BotController.AssistSprint(st, 0.4, -0.1, 1, 0.1, cfg) == 0.4,
+			"leader got free speed"
+		)
+		local assisted = BotController.AssistSprint(st, 0.4, 0.05, 1, 0.1, cfg)
+		assert(assisted > 0.4 and assisted < 0.41, "catch-up copied rival speed")
+		cfg.enableRubberBand = false
+		assert(BotController.AssistSprint(st, 0.4, 0.2, 1, 0.1, cfg) == 0.4, "ranked assist")
+		cfg.enableRubberBand = true
+		local report: { string } = {}
+		local baseline: { number } = {}
+		for _, fps in { 30, 60, 144 } do
+			local prev = math.huge
+			for idx, tier in { "rookie", "pro", "champion" } do
+				cfg.skillTier = ai.botSkillTiers[tier]
+				local track = buildEv00SprintConfig(false)
+				local input = buildEv00RendaConfig()
+				local r = RendaPhysics.NewState(track.launchBurstNorm)
+				local bot = BotController.NewState(r.speedNorm, 0x1634FAD7)
+				local runner = SprintKinematics.NewRunnerState()
+				local dt = 1 / fps
+				for tick = 1, 25 * fps do
+					local pulse = BotController.StepSkillPulse(bot, dt, cfg, true)
+					if pulse ~= GameTypes.ACTION_NONE then
+						RendaPhysics.ApplyInputPulse(r, pulse, input, 1)
+					end
+					local leader = math.min(1, tick * dt / 10)
+					local gap = if leader < 1 then leader - runner.posNorm else 0
+					local v = BotController.AssistSprint(bot, r.speedNorm, gap, 0.7, dt, cfg)
+					r.speedNorm = v
+					local endSpeed = RendaPhysics.Step(r, dt, input, 0)
+					SprintKinematics.StepRunner(runner, v, endSpeed, leader, dt, track, true)
+					if runner.finished then
+						break
+					end
+				end
+				local finish = runner.finishTimeSec or 25
+				assert(finish < prev and finish < 25, tier .. " tier order")
+				if fps == 30 then
+					baseline[idx] = finish
+				end
+				assert(
+					math.abs(finish - baseline[idx]) < 0.15,
+					"frame drift " .. finish .. " vs " .. baseline[idx]
+				)
+				prev = finish
+				table.insert(report, string.format("%.2f", finish))
+			end
+		end
+		return table.concat(report, " / ")
+	end,
+})
+table.insert(tests, {
+	name = "Test_47_FriendlySeriesExperiment",
+	fn = function()
+		-- selene: allow(incorrect_standard_library_use)
+		local cup = require("./FriendlySeries")
+		local roster = { "A", "B", "C", "D" }
+		local sprint: cup.Round = {
+			higherWins = false,
+			results = {
+				{ id = "A", score = 11 },
+				{ id = "B", score = 12 },
+				{ id = "C", score = 13 },
+				{
+					id = "D",
+					score = 10,
+				},
+			},
+		}
+		local glide: cup.Round = {
+			higherWins = true,
+			results = { { id = "A", score = 90 }, { id = "B", score = 100 }, { id = "C" } },
+		}
+		local smash: cup.Round = {
+			higherWins = false,
+			results = {
+				{ id = "B", score = 17 },
+				{ id = "A", score = 17 },
+				{ id = "C", score = 18 },
+			},
+		}
+		local events = { sprint, glide, smash }
+		for i = 1, 3 do
+			for j = 1, 3 do
+				if i == j then
+					continue
+				end
+				local board = cup.Score(
+					roster,
+					{ events[i], events[j], events[6 - i - j] },
+					{ D = true }
+				)
+				assert(
+					#board == 3 and board[1].points == 9.5 and board[2].points == 9.5,
+					"order or tie bias"
+				)
+				assert(
+					board[1].place == 1
+						and board[2].place == 1
+						and board[3].place == 3
+						and board[3].points == 3,
+					"withdrawal or DNF"
+				)
+			end
+		end
+		assert(#cup.Score(roster, {}, {}) == 0, "no winner without finish")
+		for _, id in { "A", "late" } do
+			local bad: cup.Round = {
+				higherWins = false,
+				results = {
+					{ id = "A", score = 1 },
+					{ id = id, score = 2 },
+				},
+			}
+			assert(not pcall(cup.Score, roster, { bad }, {}), "invalid roster accepted")
+		end
+		return "6 permutations, tied podium, DNF, withdrawal, late and duplicate entries"
+	end,
+})
 -- Execute all test suites in deterministic order
 local passed = 0
 local failed = 0

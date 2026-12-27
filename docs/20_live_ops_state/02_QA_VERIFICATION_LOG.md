@@ -873,3 +873,13 @@ verify_all exit 0. Studio desktop, one player with bots. No input left wallet at
     0 warnings
     Lune Test Summary: 45 passed, 0 failed.
     [OK] ALL 9 VERIFICATION GATES PASSED (EXIT 0)
+
+## 2026-12-27 KST · Sprint bot pace and offline friendly series
+
+- Rojo propagated both edits to Studio build.rbxl. Blender MCP protocol 23 returned the empty Mach_Empty_Test scene after starting the local test server.
+- Two fresh Studio sessions with the same 106 alternating A/D key presses and ftueFirstTwoHeats. With bounded bot acceleration but human lag assist still stacked, player 11.01s (#8), AI 10.54–10.87s. With the second assist removed from bots, player 11.00s (#2), pro 10.54s and six rookies 11.53–12.19s. No human usability claim. Returned to Edit.
+- Test_46 at 30/60/144 Hz against a synthetic 10s leader. Rookie 11.25–11.27, pro 10.02–10.03, champion 8.98 seconds. Sprint only carries fractional pulse time. Ranked has no AI.
+- Test_47 is offline only. Four starters, points 4/3/2/1 per event, shared places average points, no finish earns zero, withdrawn players leave the board without retroactive scoring changes. Six event orders produced 9.5/9.5/3 and shared first. Unknown and duplicate entrants rejected. Not an enabled queue or currency source.
+
+    Lune Test Summary: 47 passed, 0 failed.
+    [OK] ALL 9 VERIFICATION GATES PASSED (EXIT 0)

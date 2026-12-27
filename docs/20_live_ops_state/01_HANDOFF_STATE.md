@@ -1,7 +1,12 @@
 # Live Project Handoff State — Hyper Stride: Apex Games
 **Document Tier**: Tier 3 (Updated Every Session by Agent, Audited by Brain)
 
-## CURRENT · 2026-12-27 KST · Phase 4B · 다인 대회·달리기 재대결
+## CURRENT · 2026-12-27 KST · Phase 4B · 달리기 봇 균형 및 친선전 예비 실험
+
+- 달리기 봇의 선두 속도 복제와 중복 추격 보정 제거. 신규 캐주얼 Studio 입력 재생에서 11.01초 8위 → 11.00초 2위. 47/47, 9단계 통과. [QA 마지막 항목](02_QA_VERIFICATION_LOG.md) 참조.
+- 무탈락 친선전은 tests/lune/FriendlySeries.luau 모의 계산만 구현. 기존 모드와 경제는 유지. 다음은 친구 2~4명의 실제 입력 속도별 재대결 의향 확인과 친선전 내부 시제품의 로스터 유지·중도 이탈 처리. 정식 모델·출시 보류.
+
+## HISTORY · 2026-12-27 KST · Phase 4B · 다인 대회·달리기 재대결
 
 - 목표는 여러 선수가 다종목 순위를 겨루고 주말에는 큰 경기에 참여하는 스포츠 파티. 기존 녹아웃 유지. [나침반](00_PROJECT_COMPASS_KO.md)에 무탈락 친선전과 주말 컵 제안 기록. 일정·합산 규칙·출시 미확정.
 - Rojo 7.8.1 hyper-stride 34872 연결 및 후속 편집 자동 반영 확인, Auto Reconnect 활성화. 기존 Studio 편집 창은 읽기 전용 ChatVersion이 LegacyChatService로 남음. 다음 세션은 새 dist/build.rbxl로 열어 TextChatService 확인. 로컬 Blender는 기존 19876 무응답 창 보존, 19877 빈 장면 사용. local_backups/blender-mcp/Connect.cmd와 .codex 설정은 로컬에만 있음.

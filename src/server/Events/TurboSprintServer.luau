@@ -570,6 +570,8 @@ function TurboSprintServer.Prepare(
 		local botState: BotController.BotState? = nil
 		local botCfg: BotController.BotConfig? = nil
 		if entry.isBot then
+			-- Bots already get bounded acceleration. Never stack the human catch-up multiplier.
+			bundle.sprintCfg.lagAssistEnabled = false
 			local tierName = entry.botSkillTier or "pro"
 			local tier = ActiveProfile.aiBotController.botSkillTiers[tierName]
 				or ActiveProfile.aiBotController.botSkillTiers.pro
@@ -681,6 +683,7 @@ function TurboSprintServer.Step(
 		end
 		if
 			not lane.roster.isBot
+			and not lane.runner.finished
 			and RendaPhysics.CanAdvanceSprint(
 				lane.renda,
 				ActiveProfile.controlsAndFeel.sprintCoastSec
@@ -700,7 +703,7 @@ function TurboSprintServer.Step(
 	for _, lane in pairs(self._lanes) do
 		-- Step AI Bot Backfill inputs
 		if lane.roster.isBot and lane.bot and lane.botConfig and not lane.runner.finished then
-			local botPulse = BotController.StepSkillPulse(lane.bot, dt, lane.botConfig)
+			local botPulse = BotController.StepSkillPulse(lane.bot, dt, lane.botConfig, true)
 			if botPulse ~= GameTypes.ACTION_NONE then
 				local botMult = ArchetypePassives.ComputePulseMultiplier(
 					lane.passiveRuntime,
@@ -709,17 +712,14 @@ function TurboSprintServer.Step(
 				)
 				RendaPhysics.ApplyInputPulse(lane.renda, botPulse, lane.rendaCfg, botMult)
 			end
-			if lane.botConfig.enableRubberBand then
-				local guided = BotController.StepRubberBandSpeed(
-					lane.bot,
-					humanLeaderPos,
-					lane.runner.posNorm,
-					humanLeaderSpeed,
-					dt,
-					lane.botConfig
-				)
-				lane.renda.speedNorm = 0.5 * lane.renda.speedNorm + 0.5 * guided
-			end
+			lane.renda.speedNorm = BotController.AssistSprint(
+				lane.bot,
+				lane.renda.speedNorm,
+				humanLeaderPos - lane.runner.posNorm,
+				humanLeaderSpeed,
+				dt,
+				lane.botConfig
+			)
 		end
 
 		-- Apply dynamic Casual Passive step modifiers (Zephyr high-speed drag, Ironclad mid/homestretch, Pulse surge)

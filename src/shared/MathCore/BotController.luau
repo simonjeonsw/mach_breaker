@@ -67,8 +67,29 @@ function BotController.StepRubberBandSpeed(
 	return state.currentSpeedNorm
 end
 
+-- The follower provides a ceiling, not a replacement for the runner's cadence.
+function BotController.AssistSprint(
+	state: BotState,
+	speed: number,
+	gap: number,
+	leaderSpeed: number,
+	dt: number,
+	config: BotConfig
+): number
+	if not config.enableRubberBand or gap <= 0 or dt <= 0 then
+		return speed
+	end
+	local guided = BotController.StepRubberBandSpeed(state, gap, 0, leaderSpeed, dt, config)
+	return math.max(speed, math.min(guided, speed + dt * gap * config.rubberBandProportionalGainKp))
+end
+
 -- Generates organic alternating L/R pulses for AI Bot Backfill lanes
-function BotController.StepSkillPulse(state: BotState, dt: number, config: BotConfig): number
+function BotController.StepSkillPulse(
+	state: BotState,
+	dt: number,
+	config: BotConfig,
+	carryRemainder: boolean?
+): number
 	state.nextPulseTimerSec -= dt
 	if state.nextPulseTimerSec > 0 then
 		return GameTypes.ACTION_NONE
@@ -76,7 +97,10 @@ function BotController.StepSkillPulse(state: BotState, dt: number, config: BotCo
 
 	local jitterOffset = (nextRand01(state) * 2 - 1) * config.skillTier.jitterHz
 	local effectiveHz = math.max(2.0, config.skillTier.targetMashHz + jitterOffset)
-	state.nextPulseTimerSec = 1.0 / effectiveHz
+	local interval = 1.0 / effectiveHz
+	state.nextPulseTimerSec = if carryRemainder
+		then math.max(0, state.nextPulseTimerSec + interval)
+		else interval
 
 	local mask = if state.nextHandLeft then GameTypes.ACTION_LEFT else GameTypes.ACTION_RIGHT
 	state.nextHandLeft = not state.nextHandLeft

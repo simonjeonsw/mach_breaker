@@ -1821,11 +1821,11 @@
           "symbol": "TurboSprintServer.Prepare"
         },
         {
-          "line": 636,
+          "line": 638,
           "symbol": "TurboSprintServer.OnInputPulse"
         },
         {
-          "line": 661,
+          "line": 663,
           "symbol": "TurboSprintServer.Step"
         },
         {
@@ -2209,7 +2209,7 @@
       ]
     },
     "src/shared/MathCore/BotController.luau": {
-      "lineCount": 87,
+      "lineCount": 111,
       "symbols": [
         {
           "line": 8,
@@ -2237,6 +2237,10 @@
         },
         {
           "line": 71,
+          "symbol": "BotController.AssistSprint"
+        },
+        {
+          "line": 87,
           "symbol": "BotController.StepSkillPulse"
         }
       ]
@@ -3190,8 +3194,29 @@
         }
       ]
     },
+    "tests/lune/FriendlySeries.luau": {
+      "lineCount": 65,
+      "symbols": [
+        {
+          "line": 3,
+          "symbol": "Result"
+        },
+        {
+          "line": 4,
+          "symbol": "Round"
+        },
+        {
+          "line": 5,
+          "symbol": "Entry"
+        },
+        {
+          "line": 10,
+          "symbol": "FriendlySeries.Score"
+        }
+      ]
+    },
     "tests/lune/runner.luau": {
-      "lineCount": 3622,
+      "lineCount": 3754,
       "symbols": [
         {
           "line": 69,
@@ -3352,6 +3377,6 @@
       ]
     }
   },
-  "generatedAt": "2026-12-27T06:59:34.056238900+00:00",
+  "generatedAt": "2026-12-27T11:38:41.035943600+00:00",
   "generator": "tools/source_map_gen.luau"
 }
