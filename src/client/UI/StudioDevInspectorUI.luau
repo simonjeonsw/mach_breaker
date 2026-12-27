@@ -179,6 +179,7 @@ function StudioDevInspectorUI.Init(
 	self._contentGroup = contentGroup
 
 	local rowLayout = Instance.new("UIListLayout")
+	rowLayout.SortOrder = Enum.SortOrder.LayoutOrder
 	rowLayout.FillDirection = Enum.FillDirection.Horizontal
 	rowLayout.HorizontalAlignment = Enum.HorizontalAlignment.Left
 	rowLayout.VerticalAlignment = Enum.VerticalAlignment.Center
@@ -195,9 +196,11 @@ function StudioDevInspectorUI.Init(
 	telemetry.TextXAlignment = Enum.TextXAlignment.Left
 	telemetry.TextColor3 = COLOR_GOLD
 	telemetry.Text = "LOBBY | Q:0"
+	telemetry.LayoutOrder = 1
 	telemetry.Parent = contentGroup
 	self._telemetryLabel = telemetry
 
+	local order = 1
 	local function makeBtn(
 		name: string,
 		text: string,
@@ -214,6 +217,8 @@ function StudioDevInspectorUI.Init(
 		b.TextColor3 = txtColor
 		b.Text = text
 		b.Selectable = true
+		order += 1
+		b.LayoutOrder = order
 		b.Parent = contentGroup
 		local bc = Instance.new("UICorner")
 		bc.CornerRadius = UDim.new(0, 6)

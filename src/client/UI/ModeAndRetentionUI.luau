@@ -283,13 +283,14 @@ function ModeAndRetentionUI.Init(
 	mbCorner.Parent = modeBar
 
 	local mbLayout = Instance.new("UIListLayout")
+	mbLayout.SortOrder = Enum.SortOrder.LayoutOrder
 	mbLayout.FillDirection = Enum.FillDirection.Horizontal
 	mbLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
 	mbLayout.VerticalAlignment = Enum.VerticalAlignment.Center
 	mbLayout.Padding = UDim.new(0, 6)
 	mbLayout.Parent = modeBar
 
-	for _, spec in ipairs(MODE_SPECS) do
+	for idx, spec in ipairs(MODE_SPECS) do
 		local btn = Instance.new("TextButton")
 		btn.Name = "Mode_" .. spec.id
 		btn.Size = UDim2.fromOffset(124, 28)
@@ -297,6 +298,7 @@ function ModeAndRetentionUI.Init(
 		btn.TextSize = 11
 		btn.Text = spec.label
 		btn.Selectable = true
+		btn.LayoutOrder = idx
 		btn.Parent = modeBar
 
 		local c = Instance.new("UICorner")
@@ -313,10 +315,12 @@ function ModeAndRetentionUI.Init(
 
 	-- 1B. Compact Event Selector Bar (shown ONLY at bottom-center above Boarding Dock when boarded/queued!)
 	local eventBar = Instance.new("Frame")
+	local touch = UserInputService.TouchEnabled
+	local target = UITheme.TouchTarget
 	eventBar.Name = "LobbyEventBar"
 	eventBar.AnchorPoint = Vector2.new(0.5, 1)
-	eventBar.Position = UDim2.new(0.5, 0, 1, -100)
-	eventBar.Size = UDim2.fromOffset(396, 34)
+	eventBar.Position = UDim2.new(0.5, 0, 1, if touch then -68 - target else -100)
+	eventBar.Size = UDim2.fromOffset(396, if touch then target + 10 else 34)
 	eventBar.BackgroundColor3 = COLOR_DARK
 	eventBar.BackgroundTransparency = 0.14
 	eventBar.Visible = false
@@ -333,20 +337,23 @@ function ModeAndRetentionUI.Init(
 	ebStroke.Parent = eventBar
 
 	local ebLayout = Instance.new("UIListLayout")
+	ebLayout.SortOrder = Enum.SortOrder.LayoutOrder
 	ebLayout.FillDirection = Enum.FillDirection.Horizontal
 	ebLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
 	ebLayout.VerticalAlignment = Enum.VerticalAlignment.Center
 	ebLayout.Padding = UDim.new(0, 6)
 	ebLayout.Parent = eventBar
 
-	for _, evSpec in ipairs(EVENT_SPECS) do
+	for idx, evSpec in ipairs(EVENT_SPECS) do
 		local eBtn = Instance.new("TextButton")
 		eBtn.Name = "Event_" .. evSpec.id
-		eBtn.Size = UDim2.fromOffset(124, 24)
+		eBtn.Size = UDim2.fromOffset(124, if touch then target else 24)
 		eBtn.Font = Enum.Font.GothamBold
-		eBtn.TextSize = 10
+		eBtn.TextSize = if touch then 16 else 10
+		eBtn.TextWrapped = touch
 		eBtn.Text = evSpec.label
 		eBtn.Selectable = true
+		eBtn.LayoutOrder = idx
 		eBtn.Parent = eventBar
 
 		local ec = Instance.new("UICorner")
@@ -637,6 +644,7 @@ function ModeAndRetentionUI.Init(
 	self._cheerList = cheerList
 
 	local chLayout = Instance.new("UIListLayout")
+	chLayout.SortOrder = Enum.SortOrder.LayoutOrder
 	chLayout.FillDirection = Enum.FillDirection.Horizontal
 	chLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
 	chLayout.Padding = UDim.new(0, 8)
@@ -904,6 +912,7 @@ function ModeAndRetentionUI.UpdateSpectatorState(
 			btn.TextColor3 = if pickedId == f.id then COLOR_DARK else Color3.fromRGB(255, 255, 255)
 			btn.Text = f.displayName
 			btn.Selectable = true
+			btn.LayoutOrder = idx
 			btn.Parent = list
 
 			local corner = Instance.new("UICorner")

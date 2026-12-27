@@ -126,11 +126,12 @@ function QueueAndPartyUI.Init(self: QueueAndPartyUIInstance, callbacks: QueueAnd
 	self._gui = gui
 
 	-- 1. Bottom-Center DOORS-Style Boarding Dock (visible ONLY when inside a Launch Pod / queued!)
+	local target = UITheme.TouchTarget
 	local dock = Instance.new("Frame")
 	dock.Name = "PodBoardingDock"
 	dock.AnchorPoint = Vector2.new(0.5, 1)
 	dock.Position = UDim2.new(0.5, 0, 1, -16)
-	dock.Size = UDim2.fromOffset(396, 78)
+	dock.Size = UDim2.fromOffset(396, if touch then target + 46 else 78)
 	dock.BackgroundColor3 = COLOR_DARK
 	dock.BackgroundTransparency = 0.1
 	dock.Visible = false
@@ -161,10 +162,11 @@ function QueueAndPartyUI.Init(self: QueueAndPartyUIInstance, callbacks: QueueAnd
 	local launchBtn = Instance.new("TextButton")
 	launchBtn.Name = "LaunchNowButton"
 	launchBtn.Position = UDim2.fromOffset(12, 36)
-	launchBtn.Size = UDim2.fromOffset(182, 32)
+	launchBtn.Size = UDim2.fromOffset(182, if touch then target else 32)
 	launchBtn.BackgroundColor3 = COLOR_GOLD
 	launchBtn.Font = Enum.Font.GothamBlack
-	launchBtn.TextSize = 13
+	launchBtn.TextSize = if touch then 16 else 13
+	launchBtn.TextWrapped = touch
 	launchBtn.TextColor3 = COLOR_DARK
 	launchBtn.Text = "LAUNCH NOW!"
 	launchBtn.Selectable = true
@@ -178,10 +180,11 @@ function QueueAndPartyUI.Init(self: QueueAndPartyUIInstance, callbacks: QueueAnd
 	exitBtn.Name = "ExitPodButton"
 	exitBtn.AnchorPoint = Vector2.new(1, 0)
 	exitBtn.Position = UDim2.new(1, -12, 0, 36)
-	exitBtn.Size = UDim2.fromOffset(182, 32)
+	exitBtn.Size = UDim2.fromOffset(182, if touch then target else 32)
 	exitBtn.BackgroundColor3 = COLOR_CRIMSON
 	exitBtn.Font = Enum.Font.GothamBlack
-	exitBtn.TextSize = 13
+	exitBtn.TextSize = if touch then 16 else 13
+	exitBtn.TextWrapped = touch
 	exitBtn.TextColor3 = COLOR_WHITE
 	exitBtn.Text = "EXIT POD"
 	exitBtn.Selectable = true
@@ -197,7 +200,7 @@ function QueueAndPartyUI.Init(self: QueueAndPartyUIInstance, callbacks: QueueAnd
 	panel.AnchorPoint = Vector2.new(1, 1)
 	-- Keep Roblox touch controls available while walking around the lobby.
 	panel.Position = if touch then UDim2.new(1, -14, 0.48, 0) else UDim2.new(1, -14, 1, -16)
-	panel.Size = UDim2.fromOffset(266, 136)
+	panel.Size = UDim2.fromOffset(266, if touch then target + 108 else 136)
 	panel.BackgroundColor3 = COLOR_DARK
 	panel.BackgroundTransparency = 0.14
 	panel.Visible = false
@@ -312,10 +315,11 @@ function QueueAndPartyUI.Init(self: QueueAndPartyUIInstance, callbacks: QueueAnd
 	local primaryBtn = Instance.new("TextButton")
 	primaryBtn.Name = "QueuePrimaryButton"
 	primaryBtn.Position = UDim2.fromOffset(10, 74)
-	primaryBtn.Size = UDim2.fromOffset(120, 28)
+	primaryBtn.Size = UDim2.fromOffset(120, if touch then target else 28)
 	primaryBtn.BackgroundColor3 = COLOR_GREEN
 	primaryBtn.Font = Enum.Font.GothamBlack
-	primaryBtn.TextSize = 11
+	primaryBtn.TextSize = if touch then 16 else 11
+	primaryBtn.TextWrapped = touch
 	primaryBtn.TextColor3 = COLOR_DARK
 	primaryBtn.Text = "QUICK JOIN"
 	primaryBtn.Selectable = true
@@ -329,10 +333,11 @@ function QueueAndPartyUI.Init(self: QueueAndPartyUIInstance, callbacks: QueueAnd
 	inviteBtn.Name = "InviteFriendsButton"
 	inviteBtn.AnchorPoint = Vector2.new(1, 0)
 	inviteBtn.Position = UDim2.new(1, -10, 0, 74)
-	inviteBtn.Size = UDim2.fromOffset(120, 28)
+	inviteBtn.Size = UDim2.fromOffset(120, if touch then target else 28)
 	inviteBtn.BackgroundColor3 = COLOR_GOLD
 	inviteBtn.Font = Enum.Font.GothamBlack
-	inviteBtn.TextSize = 10
+	inviteBtn.TextSize = if touch then 16 else 10
+	inviteBtn.TextWrapped = touch
 	inviteBtn.TextColor3 = COLOR_DARK
 	inviteBtn.Text = string.format("INVITE +%d%%", ActiveProfile.session.partyCoinBonusPct)
 	inviteBtn.Selectable = true

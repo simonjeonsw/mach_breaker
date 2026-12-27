@@ -206,6 +206,7 @@ export type UiThemeSpec = {
 	alertCrimsonHex: string,
 	maxUiScale: number,
 	minUiScale: number,
+	touchTargetPx: number,
 	mutedSlateHex: string,
 	positiveGreenHex: string,
 	primaryCobaltHex: string,

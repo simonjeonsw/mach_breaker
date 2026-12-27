@@ -100,6 +100,7 @@ export type UiThemeSpec = {
 	alertCrimsonHex: string,
 	maxUiScale: number,
 	minUiScale: number,
+	touchTargetPx: number,
 	mutedSlateHex: string,
 	positiveGreenHex: string,
 	primaryCobaltHex: string,
@@ -1094,6 +1095,7 @@ local ActiveProfile: ActiveProfileType = {
 		surfaceCardHex = "#1A2334",
 		surfaceDarkHex = "#101622",
 		textPrimaryHex = "#F8FAFC",
+		touchTargetPx = 44,
 	},
 	visualsAndTraining = {
 		atmosphereDensity = 0.18,

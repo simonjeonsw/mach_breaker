@@ -568,7 +568,7 @@
       ]
     },
     "src/client/UI/ModeAndRetentionUI.luau": {
-      "lineCount": 954,
+      "lineCount": 963,
       "symbols": [
         {
           "line": 15,
@@ -595,57 +595,57 @@
           "symbol": "ModeAndRetentionUI.Init"
         },
         {
-          "line": 700,
+          "line": 708,
           "symbol": "ModeAndRetentionUI.OpenDrawer"
         },
         {
-          "line": 725,
+          "line": 733,
           "symbol": "ModeAndRetentionUI.CloseDrawer"
         },
         {
-          "line": 739,
+          "line": 747,
           "symbol": "ModeAndRetentionUI._syncBarVisibility"
         },
         {
-          "line": 755,
+          "line": 763,
           "symbol": "ModeAndRetentionUI.SetQueueBoardedState"
         },
         {
-          "line": 768,
+          "line": 776,
           "symbol": "ModeAndRetentionUI.SetBarsHiddenForVerdict"
         },
         {
-          "line": 776,
+          "line": 784,
           "symbol": "ModeAndRetentionUI.SetLobbyAllowed"
         },
         {
-          "line": 793,
+          "line": 801,
           "symbol": "ModeAndRetentionUI.SetActiveMode"
         },
         {
-          "line": 805,
+          "line": 813,
           "symbol": "ModeAndRetentionUI.SetQueuedSelection"
         },
         {
-          "line": 839,
+          "line": 847,
           "symbol": "ModeAndRetentionUI.UpdateProfile"
         },
         {
-          "line": 869,
+          "line": 877,
           "symbol": "ModeAndRetentionUI.UpdateSpectatorState"
         },
         {
-          "line": 922,
+          "line": 931,
           "symbol": "ModeAndRetentionUI.ShowBroadcastBanner"
         },
         {
-          "line": 948,
+          "line": 957,
           "symbol": "ModeAndRetentionUI.Destroy"
         }
       ]
     },
     "src/client/UI/PodiumAndVerdictUI.luau": {
-      "lineCount": 335,
+      "lineCount": 337,
       "symbols": [
         {
           "line": 18,
@@ -664,21 +664,21 @@
           "symbol": "PodiumAndVerdictUI.Init"
         },
         {
-          "line": 182,
+          "line": 184,
           "symbol": "PodiumAndVerdictUI.ShowVerdicts"
         },
         {
-          "line": 319,
+          "line": 321,
           "symbol": "PodiumAndVerdictUI.Hide"
         },
         {
-          "line": 330,
+          "line": 332,
           "symbol": "PodiumAndVerdictUI.Destroy"
         }
       ]
     },
     "src/client/UI/QueueAndPartyUI.luau": {
-      "lineCount": 581,
+      "lineCount": 586,
       "symbols": [
         {
           "line": 17,
@@ -705,19 +705,19 @@
           "symbol": "QueueAndPartyUI.Init"
         },
         {
-          "line": 357,
+          "line": 362,
           "symbol": "submitTypedRoomCode"
         },
         {
-          "line": 420,
+          "line": 425,
           "symbol": "QueueAndPartyUI.SetLobbyAllowed"
         },
         {
-          "line": 425,
+          "line": 430,
           "symbol": "QueueAndPartyUI.UpdateQueueState"
         },
         {
-          "line": 576,
+          "line": 581,
           "symbol": "QueueAndPartyUI.Destroy"
         }
       ]
@@ -829,7 +829,7 @@
       ]
     },
     "src/client/UI/StudioDevInspectorUI.luau": {
-      "lineCount": 298,
+      "lineCount": 303,
       "symbols": [
         {
           "line": 16,
@@ -852,27 +852,27 @@
           "symbol": "StudioDevInspectorUI.Init"
         },
         {
-          "line": 201,
+          "line": 204,
           "symbol": "makeBtn"
         },
         {
-          "line": 257,
+          "line": 262,
           "symbol": "StudioDevInspectorUI.UpdatePhase"
         },
         {
-          "line": 262,
+          "line": 267,
           "symbol": "StudioDevInspectorUI.UpdateQueueCount"
         },
         {
-          "line": 267,
+          "line": 272,
           "symbol": "StudioDevInspectorUI.SetAutoQueuePaused"
         },
         {
-          "line": 275,
+          "line": 280,
           "symbol": "StudioDevInspectorUI.SetRaceHudOverlap"
         },
         {
-          "line": 293,
+          "line": 298,
           "symbol": "StudioDevInspectorUI.Destroy"
         }
       ]
@@ -919,7 +919,7 @@
       ]
     },
     "src/client/UI/UITheme.luau": {
-      "lineCount": 50,
+      "lineCount": 51,
       "symbols": [
         {
           "line": 11,
@@ -2971,7 +2971,7 @@
       ]
     },
     "src/shared/Profiles/ActiveProfile.luau": {
-      "lineCount": 1150,
+      "lineCount": 1152,
       "symbols": [
         {
           "line": 5,
@@ -3018,15 +3018,15 @@
           "symbol": "UiThemeSpec"
         },
         {
-          "line": 113,
+          "line": 114,
           "symbol": "EventStageSpec"
         },
         {
-          "line": 128,
+          "line": 129,
           "symbol": "WorldThemeSpec"
         },
         {
-          "line": 133,
+          "line": 134,
           "symbol": "ActiveProfileType"
         }
       ]
@@ -3237,7 +3237,7 @@
       ]
     },
     "tools/compile_profile.luau": {
-      "lineCount": 411,
+      "lineCount": 412,
       "symbols": [
         {
           "line": 20,
@@ -3296,15 +3296,15 @@
           "symbol": "UiThemeSpec"
         },
         {
-          "line": 219,
+          "line": 220,
           "symbol": "EventStageSpec"
         },
         {
-          "line": 234,
+          "line": 235,
           "symbol": "WorldThemeSpec"
         },
         {
-          "line": 239,
+          "line": 240,
           "symbol": "ActiveProfileType"
         }
       ]
@@ -3332,6 +3332,6 @@
       ]
     }
   },
-  "generatedAt": "2026-12-27T06:18:14.944916300+00:00",
+  "generatedAt": "2026-12-27T06:26:19.351431300+00:00",
   "generator": "tools/source_map_gen.luau"
 }

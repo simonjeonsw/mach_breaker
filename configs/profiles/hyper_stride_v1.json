@@ -52,6 +52,7 @@
     "referenceWidthPx": 1280,
     "referenceHeightPx": 720,
     "minUiScale": 0.55,
+    "touchTargetPx": 44,
     "maxUiScale": 1.0,
     "surfaceDarkHex": "#101622",
     "surfaceCardHex": "#1A2334",

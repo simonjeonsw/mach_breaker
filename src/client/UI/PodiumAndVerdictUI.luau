@@ -76,11 +76,13 @@ function PodiumAndVerdictUI.Init(self: PodiumAndVerdictUIInstance, onRetryHeat: 
 	self._janitor:Add(gui, "Destroy")
 	self._gui = gui
 
+	local touch = UserInputService.TouchEnabled
+	local target = if touch then UITheme.TouchTarget else 44
 	local card = Instance.new("Frame")
 	card.Name = "VerdictCard"
 	card.AnchorPoint = Vector2.new(0.5, 0.5)
 	card.Position = UDim2.new(0.5, 0, 0.57, 0)
-	card.Size = UDim2.fromOffset(476, 286)
+	card.Size = UDim2.fromOffset(476, 254 + target)
 	card.BackgroundColor3 = Color3.fromRGB(18, 24, 38)
 	card.BackgroundTransparency = 0.08
 	card.Parent = gui
@@ -150,7 +152,7 @@ function PodiumAndVerdictUI.Init(self: PodiumAndVerdictUIInstance, onRetryHeat: 
 	retryBtn.Name = "RetryHeatButton"
 	retryBtn.AnchorPoint = Vector2.new(0.5, 1)
 	retryBtn.Position = UDim2.new(0.5, 0, 1, -14)
-	retryBtn.Size = UDim2.fromOffset(220, 44)
+	retryBtn.Size = UDim2.fromOffset(220, target)
 	retryBtn.BackgroundColor3 = Color3.fromRGB(0, 102, 255)
 	retryBtn.Font = Enum.Font.GothamBlack
 	retryBtn.TextSize = 18
@@ -240,7 +242,7 @@ function PodiumAndVerdictUI.ShowVerdicts(
 		self._headline.Text = "KNOCKOUT ROUND RESULTS"
 		self._headline.TextColor3 = UITheme.Colors.AccentGold
 		local topEntry = verdicts[1]
-		self._nearMissLabel.Text = if topEntry
+		self._nearMissLabel.Text = if topEntry and not topEntry.incompleteReason
 			then string.format(
 				"ROUND LEADER: LANE %d (%s)",
 				topEntry.laneIndex,

@@ -27,6 +27,7 @@ end
 
 local UITheme = {
 	ParseHex = parseHex,
+	TouchTarget = math.ceil(rawTheme.touchTargetPx / rawTheme.minUiScale),
 	Scale = {
 		ReferenceWidth = rawTheme.referenceWidthPx,
 		ReferenceHeight = rawTheme.referenceHeightPx,

@@ -850,3 +850,13 @@ verify_all exit 0. Studio desktop, one player with bots. No input left wallet at
     100 COINS  |  0 MEDALS
     Headline=QUALIFIED!  13.11s/NearMissHint=ONLY 03.91s FROM WORLD RECORD (09.20s)! | overlaps=0
     +160 Apex Coins Earned  |  NEW PERSONAL BEST!
+
+## 2026-12-27 KST · Sprint finish eligibility and touch targets
+
+- Baseline b5c83ea plus working changes already had Test_40 (48 simulated knockout permutations). Saved as 2a63b90. One accepted tap previously left the speed floor active indefinitely. Timeout also reached match completion rewards. f293cd4 gates human movement on recent positive impulses and requires an actual finish for a scored sprint. New Lune regression covers 30/60/144 Hz, zero impulse, resume and knockout timeout.
+- Studio MCP used a local copy of the verified build, one client, bots and mock profiles. Desktop 1505×562, normal queue and retry requests, one A then alternating A/D on retry. JUDGING preceded both results. TIMEOUT +0, wallet 100. QUALIFIED 13.99s, +25 completion +60 qualification +75 PB, wallet 260. RESET removed ActiveArena both times. One 60-frame active sample ~61 FPS. No sustained or hardware performance claim. Reduced cadence text formatting when the displayed value and band stay unchanged.
+- Desktop boarding uncovered alphabetical event order. Corrected four lists. Applied verified UI modules and generated profile to QA copy. iPhone 7 landscape 666×374 simulated. First usable lobby, queued, countdown, active, judging samples had zero >=2px intersections among sampled visible game buttons, text boxes, named docks/panels/pills excluding ancestor pairs. Sprint first, event X positions 227/299/370. Main queue, event, launch, retry heights 44 px, left/right pads 75×75. NO_START +0, wallet 100. Chat/PlayerList enabled in lobby, disabled active, restored with TouchGui after reset. Test observer removed. Edit mode and default simulator restored.
+- G-UI-AUDIT remains open. Desktop first viewport was 1×1, CoreGui rectangles unavailable, party/utility targets still small. No live multiplayer, hardware touch, persistence or full drawer audit. Asset warning 203785492 not reproduced in captured output. Rojo TCP 34872 connected to Studio but original edit source stale. Blender MCP initialized, get_scene_info timed out. No publication.
+
+    Lune Test Summary: 41 passed, 0 failed.
+    [OK] ALL 9 VERIFICATION GATES PASSED (EXIT 0)

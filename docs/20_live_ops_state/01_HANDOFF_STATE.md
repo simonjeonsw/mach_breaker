@@ -1,7 +1,13 @@
 # Live Project Handoff State — Hyper Stride: Apex Games
 **Document Tier**: Tier 3 (Updated Every Session by Agent, Audited by Brain)
 
-## CURRENT · Codex · Phase 4B · 달리기 무입력 처리 및 로컬 백업
+## CURRENT · 2026-12-27 KST · Phase 4B · 달리기 완주 판정과 작은 화면
+
+- GitHub main에 이전 작업 2a63b90, 달리기 f293cd4 백업. 이번 UI 변경은 종목 정렬과 터치 주요 버튼 확대. 무입력과 시간 초과를 구분하고 두 경우 모두 경기 보상·기록·진출 제외. 유효 입력 후 관성 1.5초는 controlsAndFeel.sprintCoastSec에서 조정. [검사 근거](02_QA_VERIFICATION_LOG.md) 마지막 항목 참조.
+- Studio MCP 검증용 복사본에서 데스크톱 재도전 및 iPhone 7 가로 모의 로비 복귀 확인. 원래 build.rbxl 편집 창은 Rojo 연결 중에도 변경 누락. 재개 시 최신 빌드를 다시 열고 소스 확인. Blender MCP 19876 장면 조회 시간 초과.
+- 다음 순서 ① 실제 두 클라이언트 중도 입장·관전과 CoreGui 경계·최초 프레임 ② 작은 화면 보조 메뉴 및 실기기 양손 입력 ③ 신규 5명의 첫 참가 시간·자발적 재도전·개인 기록 이해도 측정. 이후 기존 고스트와 개인 기록을 활용한 재방문 효과 검토. 정식 모델·출시·단계 승격 보류.
+
+## HISTORY · Codex · Phase 4B · 달리기 무입력 처리 및 로컬 백업
 
 - b5c83ea 기반 미커밋. GitHub main 0f78e7a 대비 로컬 8커밋 앞섬. local_backups에 이력·변경 전후 파일 별도 보관, 원격 전송 없음. Rojo 서버 자체 응답은 확인했으나 Studio의 localhost 연결은 시간 초과. tools/start_rojo.ps1을 로컬에서 실행하고 Studio 플러그인에서 연결 확인 필요. 검증은 새 빌드로 진행.
 - 달리기만 첫 유효 좌우 입력까지 시간만 흐르며 미출발자는 경기 보상·기록·진출 제외. Studio에서 무입력 후 재도전 정상 통과. 다음은 4단계 다인 중도 입장·관전 및 모바일 조작 크기 점검 후 5단계 대표 콘셉트로 진행. 전체 UI 감사와 203785492 경고는 미해결.
