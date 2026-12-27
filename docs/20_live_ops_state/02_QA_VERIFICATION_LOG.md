@@ -883,3 +883,11 @@ verify_all exit 0. Studio desktop, one player with bots. No input left wallet at
 
     Lune Test Summary: 47 passed, 0 failed.
     [OK] ALL 9 VERIFICATION GATES PASSED (EXIT 0)
+
+## 2026-12-27 KST · Friendly Cup · 1eff3f1
+
+- Replaced the offline experiment with a separate opt-in queue. The server sums event placements from the original field size down to one. Ties share occupied points, including shared first overall. A missed event scores zero without elimination. Withdrawals drop out without changing earlier awards. No extra cup currency.
+- First Studio pass with two clients and six bots left the humans fifth and eighth after event two. Changed multiplayer cups to humans only. Kept bot fill for solo practice. Fixed a stale join button, automatic glider landings awarding inactive players and unfinished tower attempts counting as finishes.
+- Second Studio local server, two clients with scripted InputAdapter pulses and normal queue and retry remotes. Both clients agreed on Player1 / Player2 totals of 2–1 (10.76s vs 11.25s), 3–3 (298.8m vs 471.8m), 3–5 (timeout vs 18.57s). Early retry requests did not skip rounds. Both opted in at the final. New totals 1–2, 3–2, 5–2. Player2 skipped glider input and still reached the final. Zero points and coins for that glide and both tower timeouts.
+- Both clients showed retry only at the final. Standings, hint and cup status TextFits passed. 34 sampled visible button/textbox audits across both clients found zero intersections of at least 2px in both axes. Chat and PlayerList disabled in active heats and restored at results. Desktop spot checks only, no full panel or device matrix. Direct lobby button click after the two cups launched solo with seven bots while the other client remained in the lobby. The countdown expired before the leave click. Temporary fixture removed and Edit settings restored. No game runtime errors observed. Studio logged an unrelated plugin icon load failure.
+- Lune 47/47 and all nine verification gates passed. Party retry consent, withdrawal with lane reassignment, duplicate scoring, ties and event permutations covered in Lune. Real human usability, mobile, mid-series disconnect and partial party rematch remain unverified in Studio.

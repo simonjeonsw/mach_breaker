@@ -1,7 +1,13 @@
 # Live Project Handoff State — Hyper Stride: Apex Games
 **Document Tier**: Tier 3 (Updated Every Session by Agent, Audited by Brain)
 
-## CURRENT · 2026-12-27 KST · Phase 4B · 달리기 봇 균형 및 친선전 예비 실험
+## CURRENT · 2026-12-27 KST · Phase 4B · 무탈락 친선전 구현
+
+- 1eff3f1에서 로비 FRIENDLY CUP을 추가했다. 달리기 → 글라이더 → 타워 브레이커를 같은 선수들이 치른다. 2~8명은 사람끼리 겨루고 혼자 입장하면 봇이 채운다. 결승 REMATCH CUP은 누른 선수만 새 공개 대기열에 넣는다. 파티로 최초 입장할 때는 리더가 신청한다.
+- 두 Studio 클라이언트의 입력 재생으로 2개 컵을 완주했다. 역전, 재대결 초기화, 무입력과 시간 초과 보상 차단은 [QA 마지막 항목](02_QA_VERIFICATION_LOG.md) 참조. 9단계와 47개 테스트 통과.
+- 다음은 3~4인 파티에서 중도 이탈·재접속, 일부만 재대결하는 경우와 모바일 실기기 조작 검증이다. 친구들의 자발적 재도전 여부와 타워 완주율을 확인하고 주말 대회 규칙을 결정한다. 정식 모델과 출시 보류.
+
+## HISTORY · 2026-12-27 KST · Phase 4B · 달리기 봇 균형 및 친선전 예비 실험
 
 - 달리기 봇의 선두 속도 복제와 중복 추격 보정 제거. 신규 캐주얼 Studio 입력 재생에서 11.01초 8위 → 11.00초 2위. 47/47, 9단계 통과. [QA 마지막 항목](02_QA_VERIFICATION_LOG.md) 참조.
 - 무탈락 친선전은 tests/lune/FriendlySeries.luau 모의 계산만 구현. 기존 모드와 경제는 유지. 다음은 친구 2~4명의 실제 입력 속도별 재대결 의향 확인과 친선전 내부 시제품의 로스터 유지·중도 이탈 처리. 정식 모델·출시 보류.
