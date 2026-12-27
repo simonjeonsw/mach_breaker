@@ -166,7 +166,8 @@ local function reconcileSpectatorAndLobbyState()
 			true,
 			cameraDirector:GetSpectatorLane(),
 			lastTournamentState.activeContestants,
-			getLocalCheerPick(lastTournamentState)
+			getLocalCheerPick(lastTournamentState),
+			currentPhase
 		)
 	else
 		retentionUI:UpdateSpectatorState(false, 1, nil, nil)
@@ -266,7 +267,8 @@ retentionUI:Init(hud:GetChromeDock(), {
 				cameraDirector:IsSpectating(),
 				lane,
 				lastTournamentState.activeContestants,
-				getLocalCheerPick(lastTournamentState)
+				getLocalCheerPick(lastTournamentState),
+				currentPhase
 			)
 		end
 	end,
@@ -520,11 +522,14 @@ remotes.StateSync.OnClientEvent:Connect(function(state: any)
 				else "GO!"
 		)
 	elseif currentPhase == "BRAKE_COAST" then
-		if not isSpectating then
+		local timedOut = not isSpectating
+			and state.finishedLanes
+			and state.finishedLanes[tostring(localLaneIndex)] == false
+		if not isSpectating and not timedOut then
 			vfxManager:TriggerFinishExplosion(localLaneIndex)
 			audioHaptics:PlayFinishChime()
 		end
-		hud:SetPhaseBanner("FINISH!")
+		hud:SetPhaseBanner(if timedOut then "TIME UP" else "FINISH!")
 	elseif currentPhase == "JUDGING" then
 		vfxManager:ResetHeat()
 	end
@@ -602,12 +607,17 @@ remotes.ServerBroadcast.OnClientEvent:Connect(function(bPayload: any)
 end)
 
 remotes.RaceSnapshot.OnClientEvent:Connect(function(rawBuf: any)
+	if not localInHeat and not cameraDirector:IsSpectating() then
+		return
+	end
 	if type(rawBuf) ~= "buffer" or buffer.len(rawBuf) ~= NetworkSchema.RACE_SNAPSHOT_BYTES then
 		return
 	end
 	local snapshot = NetworkSchema.UnpackRaceSnapshot(rawBuf)
 	interpolator:IngestSnapshot(snapshot)
-	predictor:ReconcileSnapshot(snapshot)
+	if localInHeat then
+		predictor:ReconcileSnapshot(snapshot)
+	end
 end)
 
 remotes.VerdictSync.OnClientEvent:Connect(function(payload: any)
@@ -632,7 +642,9 @@ remotes.VerdictSync.OnClientEvent:Connect(function(payload: any)
 		payload.medalsAwardedByLane,
 		isSpecVerdict,
 		payload.previousBest,
-		activeEventId
+		activeEventId,
+		v,
+		lastTournamentState
 	)
 end)
 

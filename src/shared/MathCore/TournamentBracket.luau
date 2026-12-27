@@ -82,6 +82,11 @@ function TournamentBracket.IsFinalRound(state: BracketState): boolean
 	return state.roundIndex >= #state.roundsConfig
 end
 
+-- Close before the first competitive input, including the finish-coast interval.
+function TournamentBracket.CanPick(phase: string): boolean
+	return phase == "COUNTDOWN"
+end
+
 function TournamentBracket.SetCheerPick(
 	state: BracketState,
 	spectatorUserId: number,

@@ -38,6 +38,8 @@ export type UIVisibilityMap = {
 	dailyDrawer: boolean, -- DisplayOrder = 15 (never conflicts with VerdictCard!)
 	verdictModal: boolean, -- DisplayOrder = 25
 	verdictReadOnlySpectator: boolean,
+	verdictRetry: boolean,
+	verdictCupStatus: boolean,
 	spectatorCheerPanel: boolean,
 	devInspectorRaceOverlap: boolean, -- Auto-collapse & park DevInspector top-right during active races
 }
@@ -104,6 +106,8 @@ function UIStateResolver.Resolve(ctx: UIContext): UIVisibilityMap
 		dailyDrawer = canBrowse and ctx.activeDrawer == "DAILY",
 		verdictModal = isVerdictState,
 		verdictReadOnlySpectator = isSpectatorJudging,
+		verdictRetry = isParticipantJudging and ctx.modeId ~= "KNOCKOUT_TOURNAMENT",
+		verdictCupStatus = isVerdictState and ctx.modeId == "KNOCKOUT_TOURNAMENT",
 		spectatorCheerPanel = isActiveSpectator,
 		devInspectorRaceOverlap = raceOrSpectating,
 	}

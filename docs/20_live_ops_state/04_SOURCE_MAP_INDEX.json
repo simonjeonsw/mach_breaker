@@ -1,7 +1,7 @@
 {
   "files": {
     "src/client/Bootstrap.client.luau": {
-      "lineCount": 743,
+      "lineCount": 755,
       "symbols": [
         {
           "line": 87,
@@ -28,11 +28,11 @@
           "symbol": "reconcileSpectatorAndLobbyState"
         },
         {
-          "line": 316,
+          "line": 318,
           "symbol": "bindCharacterTrainingPads"
         },
         {
-          "line": 322,
+          "line": 324,
           "symbol": "onTouched"
         }
       ]
@@ -491,188 +491,188 @@
       ]
     },
     "src/client/UI/HudController.luau": {
-      "lineCount": 986,
+      "lineCount": 1005,
       "symbols": [
         {
           "line": 34,
           "symbol": "HudControllerInstance"
         },
         {
-          "line": 86,
+          "line": 87,
           "symbol": "readProfileEventParams"
         },
         {
-          "line": 138,
+          "line": 139,
           "symbol": "HudController.new"
         },
         {
-          "line": 191,
+          "line": 193,
           "symbol": "makeThumbPad"
         },
         {
-          "line": 226,
+          "line": 228,
           "symbol": "HudController.Init"
         },
         {
-          "line": 611,
+          "line": 627,
           "symbol": "bindThumbInput"
         },
         {
-          "line": 629,
+          "line": 645,
           "symbol": "HudController.SetAudioMuted"
         },
         {
-          "line": 645,
+          "line": 661,
           "symbol": "HudController.SetVfxQualityLabel"
         },
         {
-          "line": 651,
+          "line": 667,
           "symbol": "HudController.SetGliderPhase"
         },
         {
-          "line": 655,
+          "line": 671,
           "symbol": "HudController.ResetCadence"
         },
         {
-          "line": 681,
+          "line": 697,
           "symbol": "HudController.OnPadPulse"
         },
         {
-          "line": 717,
+          "line": 733,
           "symbol": "HudController._applyPadHighlights"
         },
         {
-          "line": 771,
+          "line": 787,
           "symbol": "HudController.SetEventId"
         },
         {
-          "line": 797,
+          "line": 813,
           "symbol": "HudController.GetChromeDock"
         },
         {
-          "line": 801,
+          "line": 817,
           "symbol": "HudController.ApplyVisibility"
         },
         {
-          "line": 844,
+          "line": 863,
           "symbol": "HudController.SetPhaseBanner"
         },
         {
-          "line": 850,
+          "line": 869,
           "symbol": "HudController.UpdateTelemetry"
         },
         {
-          "line": 981,
+          "line": 1000,
           "symbol": "HudController.Destroy"
         }
       ]
     },
     "src/client/UI/ModeAndRetentionUI.luau": {
-      "lineCount": 963,
+      "lineCount": 997,
       "symbols": [
         {
-          "line": 15,
+          "line": 16,
           "symbol": "ModeAndRetentionCallbacks"
         },
         {
-          "line": 48,
+          "line": 49,
           "symbol": "ModeAndRetentionUIInstance"
         },
         {
-          "line": 89,
+          "line": 92,
           "symbol": "ModeAndRetentionUI.new"
         },
         {
-          "line": 129,
+          "line": 134,
           "symbol": "ModeAndRetentionUI._renderModeButtons"
         },
         {
-          "line": 147,
+          "line": 152,
           "symbol": "ModeAndRetentionUI._renderDailyDrawer"
         },
         {
-          "line": 244,
+          "line": 249,
           "symbol": "ModeAndRetentionUI.Init"
         },
         {
-          "line": 708,
+          "line": 716,
           "symbol": "ModeAndRetentionUI.OpenDrawer"
         },
         {
-          "line": 733,
+          "line": 741,
           "symbol": "ModeAndRetentionUI.CloseDrawer"
         },
         {
-          "line": 747,
+          "line": 755,
           "symbol": "ModeAndRetentionUI._syncBarVisibility"
         },
         {
-          "line": 763,
+          "line": 771,
           "symbol": "ModeAndRetentionUI.SetQueueBoardedState"
         },
         {
-          "line": 776,
+          "line": 784,
           "symbol": "ModeAndRetentionUI.SetBarsHiddenForVerdict"
         },
         {
-          "line": 784,
+          "line": 792,
           "symbol": "ModeAndRetentionUI.SetLobbyAllowed"
         },
         {
-          "line": 801,
+          "line": 809,
           "symbol": "ModeAndRetentionUI.SetActiveMode"
         },
         {
-          "line": 813,
+          "line": 821,
           "symbol": "ModeAndRetentionUI.SetQueuedSelection"
         },
         {
-          "line": 847,
+          "line": 855,
           "symbol": "ModeAndRetentionUI.UpdateProfile"
         },
         {
-          "line": 877,
+          "line": 885,
           "symbol": "ModeAndRetentionUI.UpdateSpectatorState"
         },
         {
-          "line": 931,
+          "line": 965,
           "symbol": "ModeAndRetentionUI.ShowBroadcastBanner"
         },
         {
-          "line": 957,
+          "line": 991,
           "symbol": "ModeAndRetentionUI.Destroy"
         }
       ]
     },
     "src/client/UI/PodiumAndVerdictUI.luau": {
-      "lineCount": 337,
+      "lineCount": 394,
       "symbols": [
         {
-          "line": 18,
+          "line": 19,
           "symbol": "PodiumAndVerdictUIInstance"
         },
         {
-          "line": 33,
+          "line": 35,
           "symbol": "PodiumAndVerdictUI.new"
         },
         {
-          "line": 47,
+          "line": 50,
           "symbol": "PodiumAndVerdictUI._resetRetryButton"
         },
         {
-          "line": 59,
+          "line": 62,
           "symbol": "PodiumAndVerdictUI.Init"
         },
         {
-          "line": 184,
+          "line": 201,
           "symbol": "PodiumAndVerdictUI.ShowVerdicts"
         },
         {
-          "line": 321,
+          "line": 378,
           "symbol": "PodiumAndVerdictUI.Hide"
         },
         {
-          "line": 332,
+          "line": 389,
           "symbol": "PodiumAndVerdictUI.Destroy"
         }
       ]
@@ -1277,7 +1277,7 @@
       ]
     },
     "src/server/Core/MatchService.luau": {
-      "lineCount": 1336,
+      "lineCount": 1355,
       "symbols": [
         {
           "line": 34,
@@ -1312,47 +1312,47 @@
           "symbol": "sendState"
         },
         {
-          "line": 316,
+          "line": 325,
           "symbol": "MatchService._broadcastState"
         },
         {
-          "line": 321,
+          "line": 330,
           "symbol": "MatchService._wireEventCallbacks"
         },
         {
-          "line": 336,
+          "line": 345,
           "symbol": "MatchService._switchActiveEvent"
         },
         {
-          "line": 352,
+          "line": 361,
           "symbol": "MatchService._resolveParticipantPlayers"
         },
         {
-          "line": 372,
+          "line": 381,
           "symbol": "MatchService._buildRoster"
         },
         {
-          "line": 469,
+          "line": 478,
           "symbol": "MatchService._grantSafeCoins"
         },
         {
-          "line": 528,
+          "line": 537,
           "symbol": "MatchService._parkParticipatingPlayersForRace"
         },
         {
-          "line": 561,
+          "line": 570,
           "symbol": "MatchService._returnParticipatingPlayersToLobby"
         },
         {
-          "line": 585,
+          "line": 594,
           "symbol": "MatchService._transition"
         },
         {
-          "line": 958,
+          "line": 976,
           "symbol": "MatchService.Init"
         },
         {
-          "line": 1200,
+          "line": 1219,
           "symbol": "MatchService.Start"
         }
       ]
@@ -1403,58 +1403,62 @@
       ]
     },
     "src/server/Core/TournamentService.luau": {
-      "lineCount": 445,
+      "lineCount": 457,
       "symbols": [
         {
           "line": 36,
           "symbol": "TournamentServiceInstance"
         },
         {
-          "line": 50,
+          "line": 51,
           "symbol": "TournamentService.new"
         },
         {
-          "line": 67,
+          "line": 69,
           "symbol": "TournamentService.SetOnTournamentAbortedCallback"
         },
         {
-          "line": 74,
+          "line": 76,
           "symbol": "TournamentService.GetEliminatedUserIds"
         },
         {
-          "line": 89,
+          "line": 91,
           "symbol": "TournamentService.Init"
         },
         {
-          "line": 106,
+          "line": 108,
           "symbol": "TournamentService.IsActive"
         },
         {
-          "line": 110,
+          "line": 112,
           "symbol": "TournamentService.GetActiveRoundEventId"
         },
         {
-          "line": 117,
+          "line": 119,
           "symbol": "TournamentService.Reset"
         },
         {
-          "line": 127,
+          "line": 129,
           "symbol": "syncBracket"
         },
         {
-          "line": 183,
+          "line": 185,
           "symbol": "TournamentService._broadcastBracket"
         },
         {
-          "line": 187,
+          "line": 189,
           "symbol": "TournamentService.PrepareRoundRoster"
         },
         {
-          "line": 287,
+          "line": 289,
           "symbol": "TournamentService.ResolveRoundVerdicts"
         },
         {
-          "line": 382,
+          "line": 384,
+          "symbol": "TournamentService.SetCheerWindow"
+        },
+        {
+          "line": 391,
           "symbol": "TournamentService.Start"
         }
       ]
@@ -2786,7 +2790,7 @@
       ]
     },
     "src/shared/MathCore/TournamentBracket.luau": {
-      "lineCount": 225,
+      "lineCount": 230,
       "symbols": [
         {
           "line": 6,
@@ -2825,15 +2829,19 @@
           "symbol": "TournamentBracket.IsFinalRound"
         },
         {
-          "line": 85,
+          "line": 86,
+          "symbol": "TournamentBracket.CanPick"
+        },
+        {
+          "line": 90,
           "symbol": "TournamentBracket.SetCheerPick"
         },
         {
-          "line": 102,
+          "line": 107,
           "symbol": "TournamentBracket.ResolveRound"
         },
         {
-          "line": 187,
+          "line": 192,
           "symbol": "TournamentBracket.HandlePlayerDisconnect"
         }
       ]
@@ -2876,7 +2884,7 @@
       ]
     },
     "src/shared/MathCore/UIStateResolver.luau": {
-      "lineCount": 113,
+      "lineCount": 117,
       "symbols": [
         {
           "line": 7,
@@ -2891,7 +2899,7 @@
           "symbol": "UIVisibilityMap"
         },
         {
-          "line": 47,
+          "line": 49,
           "symbol": "UIStateResolver.Resolve"
         }
       ]
@@ -2971,7 +2979,7 @@
       ]
     },
     "src/shared/Profiles/ActiveProfile.luau": {
-      "lineCount": 1152,
+      "lineCount": 1158,
       "symbols": [
         {
           "line": 5,
@@ -3018,15 +3026,15 @@
           "symbol": "UiThemeSpec"
         },
         {
-          "line": 114,
+          "line": 117,
           "symbol": "EventStageSpec"
         },
         {
-          "line": 129,
+          "line": 132,
           "symbol": "WorldThemeSpec"
         },
         {
-          "line": 134,
+          "line": 137,
           "symbol": "ActiveProfileType"
         }
       ]
@@ -3171,7 +3179,7 @@
       ]
     },
     "tests/lune/runner.luau": {
-      "lineCount": 3528,
+      "lineCount": 3569,
       "symbols": [
         {
           "line": 69,
@@ -3237,7 +3245,7 @@
       ]
     },
     "tools/compile_profile.luau": {
-      "lineCount": 412,
+      "lineCount": 415,
       "symbols": [
         {
           "line": 20,
@@ -3296,15 +3304,15 @@
           "symbol": "UiThemeSpec"
         },
         {
-          "line": 220,
+          "line": 223,
           "symbol": "EventStageSpec"
         },
         {
-          "line": 235,
+          "line": 238,
           "symbol": "WorldThemeSpec"
         },
         {
-          "line": 240,
+          "line": 243,
           "symbol": "ActiveProfileType"
         }
       ]
@@ -3332,6 +3340,6 @@
       ]
     }
   },
-  "generatedAt": "2026-12-27T06:26:19.351431300+00:00",
+  "generatedAt": "2026-12-27T06:51:31.009385200+00:00",
   "generator": "tools/source_map_gen.luau"
 }

@@ -10,6 +10,7 @@ local UserInputService = game:GetService("UserInputService")
 local Janitor = require(ReplicatedStorage.Packages.Janitor)
 local ActiveProfile = require(ReplicatedStorage.Shared.Profiles.ActiveProfile)
 local ResponsiveUIScaler = require(script.Parent.ResponsiveUIScaler)
+local TournamentBracket = require(ReplicatedStorage.Shared.MathCore.TournamentBracket)
 local UITheme = require(script.Parent.UITheme)
 
 export type ModeAndRetentionCallbacks = {
@@ -65,6 +66,8 @@ export type ModeAndRetentionUIInstance = typeof(setmetatable(
 		_questList: Frame?,
 		_spectatorPanel: Frame?,
 		_spectatorTargetLabel: TextLabel?,
+		_cheerHeader: TextLabel?,
+		_cheerKey: string,
 		_cheerList: Frame?,
 		_broadcastBanner: Frame?,
 		_broadcastTitle: TextLabel?,
@@ -106,6 +109,8 @@ function ModeAndRetentionUI.new(): ModeAndRetentionUIInstance
 		_questList = nil :: Frame?,
 		_spectatorPanel = nil :: Frame?,
 		_spectatorTargetLabel = nil :: TextLabel?,
+		_cheerHeader = nil :: TextLabel?,
+		_cheerKey = "",
 		_cheerList = nil :: Frame?,
 		_broadcastBanner = nil :: Frame?,
 		_broadcastTitle = nil :: TextLabel?,
@@ -578,7 +583,9 @@ function ModeAndRetentionUI.Init(
 	specPanel.Name = "SpectatorCheerPanel"
 	specPanel.AnchorPoint = Vector2.new(0.5, 1)
 	specPanel.Position = UDim2.new(0.5, 0, 1, -18)
-	specPanel.Size = UDim2.fromOffset(420, 118)
+	local navHeight = if touch then target else 28
+	local pickHeight = if touch then target else 34
+	specPanel.Size = UDim2.fromOffset(420, navHeight + pickHeight + 56)
 	specPanel.BackgroundColor3 = COLOR_DARK
 	specPanel.BackgroundTransparency = 0.14
 	specPanel.Visible = false
@@ -591,10 +598,10 @@ function ModeAndRetentionUI.Init(
 
 	local prevBtn = Instance.new("TextButton")
 	prevBtn.Position = UDim2.fromOffset(10, 8)
-	prevBtn.Size = UDim2.fromOffset(96, 28)
+	prevBtn.Size = UDim2.fromOffset(96, navHeight)
 	prevBtn.BackgroundColor3 = COLOR_COBALT
 	prevBtn.Font = Enum.Font.GothamBlack
-	prevBtn.TextSize = 11
+	prevBtn.TextSize = if touch then 16 else 11
 	prevBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
 	prevBtn.Text = "< PREV"
 	prevBtn.Selectable = true
@@ -603,10 +610,10 @@ function ModeAndRetentionUI.Init(
 	local nextBtn = Instance.new("TextButton")
 	nextBtn.AnchorPoint = Vector2.new(1, 0)
 	nextBtn.Position = UDim2.new(1, -10, 0, 8)
-	nextBtn.Size = UDim2.fromOffset(96, 28)
+	nextBtn.Size = UDim2.fromOffset(96, navHeight)
 	nextBtn.BackgroundColor3 = COLOR_COBALT
 	nextBtn.Font = Enum.Font.GothamBlack
-	nextBtn.TextSize = 11
+	nextBtn.TextSize = if touch then 16 else 11
 	nextBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
 	nextBtn.Text = "NEXT >"
 	nextBtn.Selectable = true
@@ -615,7 +622,7 @@ function ModeAndRetentionUI.Init(
 	local specTarget = Instance.new("TextLabel")
 	specTarget.BackgroundTransparency = 1
 	specTarget.Position = UDim2.fromOffset(110, 8)
-	specTarget.Size = UDim2.new(1, -220, 0, 28)
+	specTarget.Size = UDim2.new(1, -220, 0, navHeight)
 	specTarget.Font = Enum.Font.GothamBlack
 	specTarget.TextSize = 12
 	specTarget.TextColor3 = COLOR_GOLD
@@ -625,7 +632,7 @@ function ModeAndRetentionUI.Init(
 
 	local cheerHeader = Instance.new("TextLabel")
 	cheerHeader.BackgroundTransparency = 1
-	cheerHeader.Position = UDim2.fromOffset(10, 40)
+	cheerHeader.Position = UDim2.fromOffset(10, navHeight + 12)
 	cheerHeader.Size = UDim2.new(1, -20, 0, 18)
 	cheerHeader.Font = Enum.Font.GothamBold
 	cheerHeader.TextSize = 11
@@ -635,11 +642,12 @@ function ModeAndRetentionUI.Init(
 		ActiveProfile.tournamentConfig.cheerPredictionBonusCoins
 	)
 	cheerHeader.Parent = specPanel
+	self._cheerHeader = cheerHeader
 
 	local cheerList = Instance.new("Frame")
 	cheerList.BackgroundTransparency = 1
-	cheerList.Position = UDim2.fromOffset(10, 62)
-	cheerList.Size = UDim2.new(1, -20, 0, 46)
+	cheerList.Position = UDim2.fromOffset(10, navHeight + 34)
+	cheerList.Size = UDim2.new(1, -20, 0, pickHeight)
 	cheerList.Parent = specPanel
 	self._cheerList = cheerList
 
@@ -879,7 +887,8 @@ function ModeAndRetentionUI.UpdateSpectatorState(
 	isSpectating: boolean,
 	watchingLane: number,
 	finalists: { { id: string, displayName: string } }?,
-	pickedId: string?
+	pickedId: string?,
+	phase: string?
 )
 	if self._spectatorPanel then
 		self._spectatorPanel.Visible = isSpectating
@@ -891,6 +900,27 @@ function ModeAndRetentionUI.UpdateSpectatorState(
 	local list = self._cheerList
 	if not list or not isSpectating then
 		return
+	end
+	local open = TournamentBracket.CanPick(phase or "")
+	local key = { if open then "open" else "closed", pickedId or "" }
+	if finalists then
+		for _, f in finalists do
+			table.insert(key, f.id .. "=" .. f.displayName)
+		end
+	end
+	local nextKey = table.concat(key, "|")
+	if nextKey == self._cheerKey then
+		return
+	end
+	self._cheerKey = nextKey
+	if self._cheerHeader then
+		self._cheerHeader.Text = if open
+			then string.format(
+				"PICK THE CUP WINNER BEFORE GO  •  +%d COINS",
+				ActiveProfile.tournamentConfig.cheerPredictionBonusCoins
+			)
+			elseif pickedId then "YOUR PICK IS LOCKED"
+			else "PICKS CLOSED  •  SWITCH LANES TO FOLLOW THE RACE"
 	end
 	for _, c in ipairs(list:GetChildren()) do
 		if c:IsA("TextButton") then
@@ -904,14 +934,16 @@ function ModeAndRetentionUI.UpdateSpectatorState(
 				break
 			end
 			local btn = Instance.new("TextButton")
-			btn.Size = UDim2.fromOffset(92, 34)
+			btn.Size = UDim2.new(0, 92, 1, 0)
 			btn.Font = Enum.Font.GothamBlack
 			btn.TextSize = 11
 			btn.TextTruncate = Enum.TextTruncate.AtEnd
 			btn.BackgroundColor3 = if pickedId == f.id then COLOR_GREEN else COLOR_CARD
 			btn.TextColor3 = if pickedId == f.id then COLOR_DARK else Color3.fromRGB(255, 255, 255)
-			btn.Text = f.displayName
-			btn.Selectable = true
+			btn.Text = string.gsub(f.displayName, "^ApexBot_", "AI ")
+			btn.Active = open
+			btn.Selectable = open
+			btn.AutoButtonColor = open
 			btn.LayoutOrder = idx
 			btn.Parent = list
 
@@ -921,7 +953,9 @@ function ModeAndRetentionUI.UpdateSpectatorState(
 
 			btn.Activated:Connect(function()
 				if self._callbacks then
-					self._callbacks.onCheerPick(f.id)
+					if open then
+						self._callbacks.onCheerPick(f.id)
+					end
 				end
 			end)
 		end

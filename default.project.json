@@ -6,6 +6,15 @@
   ],
   "tree": {
     "$className": "DataModel",
+    "TextChatService": {
+      "$className": "TextChatService",
+      "$properties": {
+        "ChatVersion": "TextChatService",
+        "CreateDefaultCommands": true,
+        "CreateDefaultTextChannels": true
+      },
+      "$ignoreUnknownInstances": true
+    },
     "ReplicatedStorage": {
       "$ignoreUnknownInstances": true,
       "Shared": {

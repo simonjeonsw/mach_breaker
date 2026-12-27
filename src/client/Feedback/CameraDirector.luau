@@ -138,7 +138,7 @@ function CameraDirector.Step(
 		return
 	end
 	if camera.CameraType ~= Enum.CameraType.Scriptable then
-		camera.CameraType = Enum.CameraType.Scriptable
+		return
 	end
 
 	self._bobClock += dt

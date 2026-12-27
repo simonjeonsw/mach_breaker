@@ -39,6 +39,7 @@ export type TournamentServiceInstance = typeof(setmetatable(
 		_remotes: Remotes.RemoteHandles?,
 		_dataService: DataService.DataServiceInstance?,
 		_economyService: EconomyService.EconomyServiceInstance?,
+		_cheerOpen: boolean,
 		_bracket: TournamentBracket.BracketState?,
 		_laneToContestantId: { [number]: string },
 		_onChampionBanner: ((championName: string, bestScore: number, scoreUnit: string) -> ())?,
@@ -53,6 +54,7 @@ function TournamentService.new(): TournamentServiceInstance
 		_remotes = nil :: Remotes.RemoteHandles?,
 		_dataService = nil :: DataService.DataServiceInstance?,
 		_economyService = nil :: EconomyService.EconomyServiceInstance?,
+		_cheerOpen = false,
 		_bracket = nil :: TournamentBracket.BracketState?,
 		_laneToContestantId = {} :: { [number]: string },
 		_onChampionBanner = nil :: ((
@@ -379,6 +381,13 @@ function TournamentService.ResolveRoundVerdicts(
 	return outcome
 end
 
+function TournamentService.SetCheerWindow(
+	self: TournamentServiceInstance,
+	phase: GameTypes.MatchPhase
+)
+	self._cheerOpen = TournamentBracket.CanPick(phase)
+end
+
 function TournamentService.Start(self: TournamentServiceInstance)
 	self._janitor:Add(Players.PlayerAdded:Connect(function(player: Player)
 		syncBracket(self, player)
@@ -428,7 +437,10 @@ function TournamentService.Start(self: TournamentServiceInstance)
 		if not bracket or bracket.isComplete then
 			return
 		end
-		if TournamentBracket.SetCheerPick(bracket, player.UserId, payload.contestantId) then
+		if
+			self._cheerOpen
+			and TournamentBracket.SetCheerPick(bracket, player.UserId, payload.contestantId)
+		then
 			print(
 				string.format(
 					"[TournamentService] Spectator %s cheered for %s (zero-risk free bonus)",

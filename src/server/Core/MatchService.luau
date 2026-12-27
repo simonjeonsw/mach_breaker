@@ -289,7 +289,16 @@ local function sendState(self: MatchServiceInstance, player: Player?)
 			end
 		end
 	end
+	local finishedLanes: { [string]: boolean }? = nil
+	if self._phase == "BRAKE_COAST" and self._event.EventId == "slice_01_turbo_sprint" then
+		local flags: { [string]: boolean } = {}
+		for _, lane in self._event:GetSnapshot(self._raceElapsedSec).lanes do
+			flags[tostring(lane.laneIndex)] = lane.isFinished
+		end
+		finishedLanes = flags
+	end
 	local packet = {
+		finishedLanes = finishedLanes,
 		qualifyingTarget = target,
 		phase = self._phase,
 		roundNumber = self._roundNumber,
@@ -589,8 +598,17 @@ function MatchService._transition(
 )
 	local prevPhase = self._phase
 	self._phase = nextPhase
+	if self._tournamentService then
+		self._tournamentService:SetCheerWindow(nextPhase)
+	end
 	self._phaseElapsedSec = 0
-	print(string.format("[MatchService] Round %d -> Phase %s", self._roundNumber, nextPhase))
+	print(
+		string.format(
+			"[MatchService] Round %d -> Phase %s",
+			if nextPhase == "COUNTDOWN" then self._roundNumber + 1 else self._roundNumber,
+			nextPhase
+		)
+	)
 
 	if nextPhase == "LOBBY" then
 		if self._lobbyQueueService then
@@ -1043,6 +1061,7 @@ function MatchService.Init(
 			-- transition early to RESET only once >= 2.0s readability window has elapsed AND all participants are ready.
 			if
 				payload.actionId == "RETRY_HEAT"
+				and self._activeMode ~= "KNOCKOUT_TOURNAMENT"
 				and self._phase == "JUDGING"
 				and self._playerLanes[player.UserId] ~= nil
 			then

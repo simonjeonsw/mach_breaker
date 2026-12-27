@@ -46,6 +46,7 @@ export type HudControllerInstance = typeof(setmetatable(
 		_cadenceLabel: TextLabel?,
 		_gaugeBg: Frame?,
 		_gaugeFill: Frame?,
+		_playerTag: TextLabel?,
 		_playerDot: Frame?,
 		_maglevDot: Frame?,
 		_maglevTag: TextLabel?,
@@ -152,6 +153,7 @@ function HudController.new(): HudControllerInstance
 		_cadenceLabel = nil :: TextLabel?,
 		_gaugeBg = nil :: Frame?,
 		_gaugeFill = nil :: Frame?,
+		_playerTag = nil :: TextLabel?,
 		_playerDot = nil :: Frame?,
 		_maglevDot = nil :: Frame?,
 		_maglevTag = nil :: TextLabel?,
@@ -238,6 +240,19 @@ function HudController.Init(
 		return
 	end
 
+	if touch then
+		local chat = game:GetService("TextChatService")
+			:FindFirstChildOfClass("ChatWindowConfiguration")
+		if chat then
+			local oldWidth, oldHeight = chat.WidthScale, chat.HeightScale
+			chat.WidthScale = ActiveProfile.uiTheme.touchChatWidthScale
+			chat.HeightScale = ActiveProfile.uiTheme.touchChatHeightScale
+			self._janitor:Add(function()
+				chat.WidthScale = oldWidth
+				chat.HeightScale = oldHeight
+			end)
+		end
+	end
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "HyperStrideHUD"
 	gui.ResetOnSpawn = false
@@ -355,7 +370,7 @@ function HudController.Init(
 	local vfxBtn = Instance.new("TextButton")
 	vfxBtn.LayoutOrder = 2
 	vfxBtn.Name = "VfxQualityPill"
-	vfxBtn.Size = UDim2.fromOffset(84, 24)
+	vfxBtn.Size = UDim2.fromOffset(78, 24)
 	vfxBtn.BackgroundColor3 = COLOR_COBALT
 	vfxBtn.Font = Enum.Font.GothamBold
 	vfxBtn.TextSize = 11
@@ -458,6 +473,7 @@ function HudController.Init(
 	youTag.Text = "YOU"
 	youTag.ZIndex = 3
 	youTag.Parent = playerDot
+	self._playerTag = youTag
 
 	-- Bottom Center Kinetic Gauge
 	local gaugeBg = Instance.new("Frame")
@@ -805,12 +821,15 @@ function HudController.ApplyVisibility(
 	if self._dock then
 		self._dock.Position = if v.raceTopBar
 			then UDim2.new(0, 14, 1, -162)
-			elseif touch then UDim2.new(0, 14, 0.48, 0)
+			elseif touch then UDim2.new(0, 14, ActiveProfile.uiTheme.touchDockBottomScale, 0)
 			else UDim2.new(0, 14, 1, -18)
 		self._dock.Visible = v.lobbyChromeDock or v.raceTopBar or v.verdictModal
 	end
 	if self._topBar then
 		self._topBar.Visible = v.raceTopBar
+	end
+	if self._playerTag then
+		self._playerTag.Text = if v.spectatorCameraActive then "CAM" else "YOU"
 	end
 	if self._leftPad then
 		self._leftPad.Visible = v.raceInputPads

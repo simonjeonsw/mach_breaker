@@ -10,6 +10,7 @@ local UserInputService = game:GetService("UserInputService")
 local Janitor = require(ReplicatedStorage.Packages.Janitor)
 local GameTypes = require(ReplicatedStorage.Shared.Types.GameTypes)
 local ResponsiveUIScaler = require(script.Parent.ResponsiveUIScaler)
+local UIStateResolver = require(ReplicatedStorage.Shared.MathCore.UIStateResolver)
 local UITheme = require(script.Parent.UITheme)
 
 local PodiumAndVerdictUI = {}
@@ -24,6 +25,7 @@ export type PodiumAndVerdictUIInstance = typeof(setmetatable(
 		_nearMissLabel: TextLabel?,
 		_standingsLabel: TextLabel?,
 		_rewardLabel: TextLabel?,
+		_cupStatus: TextLabel?,
 		_retryBtn: TextButton?,
 		_retryClicked: boolean,
 	},
@@ -39,6 +41,7 @@ function PodiumAndVerdictUI.new(): PodiumAndVerdictUIInstance
 		_nearMissLabel = nil :: TextLabel?,
 		_standingsLabel = nil :: TextLabel?,
 		_rewardLabel = nil :: TextLabel?,
+		_cupStatus = nil :: TextLabel?,
 		_retryBtn = nil :: TextButton?,
 		_retryClicked = false,
 	}, PodiumAndVerdictUI)
@@ -52,7 +55,7 @@ function PodiumAndVerdictUI._resetRetryButton(self: PodiumAndVerdictUIInstance)
 		btn.BackgroundColor3 = UITheme.Colors.PrimaryCobalt
 		btn.TextColor3 = UITheme.Colors.TextPrimary
 		btn.Active = true
-		btn.Visible = true
+		btn.Visible = false
 	end
 end
 
@@ -159,7 +162,21 @@ function PodiumAndVerdictUI.Init(self: PodiumAndVerdictUIInstance, onRetryHeat: 
 	retryBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
 	retryBtn.Text = "RETRY HEAT"
 	retryBtn.Selectable = true
+	retryBtn.Visible = false
 	retryBtn.Parent = card
+	local status = Instance.new("TextLabel")
+	status.Name = "CupStatus"
+	status.Visible = false
+	status.AnchorPoint = retryBtn.AnchorPoint
+	status.Position = retryBtn.Position
+	status.Size = UDim2.new(1, -28, 0, target)
+	status.TextWrapped = true
+	status.Font = Enum.Font.GothamBold
+	status.TextSize = 17
+	status.BackgroundTransparency = 1
+	status.TextColor3 = UITheme.Colors.AccentGold
+	status.Parent = card
+	self._cupStatus = status
 	self._retryBtn = retryBtn
 
 	local btnCorner = Instance.new("UICorner")
@@ -191,7 +208,9 @@ function PodiumAndVerdictUI.ShowVerdicts(
 	medalsByLane: { [number]: number }?,
 	isSpectatorView: boolean?,
 	previousBest: number?,
-	eventId: string?
+	eventId: string?,
+	visibility: UIStateResolver.UIVisibilityMap,
+	cup: any
 )
 	if not self._gui then
 		return
@@ -207,12 +226,14 @@ function PodiumAndVerdictUI.ShowVerdicts(
 		return string.format("%05.2fs", val)
 	end
 
+	local myRank = 0
 	local localVerdict: GameTypes.LaneVerdict? = nil
 	local lines: { string } = {}
 	for rank, v in ipairs(verdicts) do
 		local isMe = (not spectatorMode) and (v.userId == localUserId)
 		if isMe then
 			localVerdict = v
+			myRank = rank
 		end
 		if rank <= 5 or isMe then
 			local tag = if isMe then " <-- YOU" else ""
@@ -235,7 +256,29 @@ function PodiumAndVerdictUI.ShowVerdicts(
 	end
 
 	if self._retryBtn then
-		self._retryBtn.Visible = not spectatorMode
+		self._retryBtn.Visible = visibility.verdictRetry
+	end
+	if self._cupStatus then
+		self._cupStatus.Visible = visibility.verdictCupStatus
+		if visibility.verdictCupStatus and cup then
+			local eliminated = spectatorMode
+				or (cup.eliminatedUserIds and cup.eliminatedUserIds[tostring(localUserId)])
+			local nextEvent = if cup.eventId == "ev01_aero_glider"
+				then "AERO GLIDER"
+				elseif cup.eventId == "ev02_tower_breaker" then "TOWER BREAKER"
+				else "TURBO SPRINT"
+			self._cupStatus.Text = if cup.isComplete
+				then (if cup.championName
+					then "CUP WINNER  •  " .. cup.championName
+					else "CUP COMPLETE")
+				else string.format(
+					"%s  •  ROUND %d/%d  •  %s",
+					if eliminated then "WATCH NEXT" else "ADVANCED",
+					cup.roundIndex,
+					cup.totalRounds,
+					nextEvent
+				)
+		end
 	end
 
 	if spectatorMode and self._headline and self._nearMissLabel and self._rewardLabel then
@@ -296,6 +339,20 @@ function PodiumAndVerdictUI.ShowVerdicts(
 			self._nearMissLabel.Text =
 				string.format("%s   |   Previous best %s", gap, fmtScore(previousBest))
 		end
+		if eventId == "slice_01_turbo_sprint" and not localVerdict.incompleteReason then
+			local ahead = verdicts[myRank - 1]
+			local behind = verdicts[myRank + 1]
+			local rival = ahead or behind
+			if rival and not rival.incompleteReason then
+				local gap = math.abs(localVerdict.scoreValue - rival.scoreValue)
+				local hint = if gap < 0.005
+					then "Tied time • lane tiebreak"
+					elseif ahead then string.format("%.2fs behind #%d", gap, myRank - 1)
+					else string.format("Won by %.2fs", gap)
+				self._nearMissLabel.Text =
+					string.format("#%d  •  %s  |  %s", myRank, hint, self._nearMissLabel.Text)
+			end
+		end
 		local coins = coinsByLane[localVerdict.laneIndex] or 0
 		local medals = if medalsByLane then (medalsByLane[localVerdict.laneIndex] or 0) else 0
 		local isPb = personalBestByLane ~= nil
@@ -313,7 +370,7 @@ function PodiumAndVerdictUI.ShowVerdicts(
 	end
 
 	self._gui.Enabled = true
-	if UserInputService.GamepadEnabled and not spectatorMode and self._retryBtn then
+	if UserInputService.GamepadEnabled and visibility.verdictRetry and self._retryBtn then
 		GuiService.SelectedObject = self._retryBtn
 	end
 end

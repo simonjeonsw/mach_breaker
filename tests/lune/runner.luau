@@ -3443,6 +3443,21 @@ table.insert(tests, {
 				assert(v.spectatorCheerPanel == watching and v.hideRaceCoreGui == watching, label)
 				assert(v.verdictModal == verdict and v.verdictReadOnlySpectator == verdict, label)
 				assert(v.lobbyQueuePartyPanel == (not watching and not verdict), label)
+				assert(not v.verdictRetry and v.verdictCupStatus == verdict, label)
+				c.isInHeat = true
+				local racing = Visibility.Resolve(c)
+				assert(
+					not racing.verdictRetry and racing.verdictCupStatus == (phase == "JUDGING"),
+					label
+				)
+				c.modeId = "CASUAL_HEAT"
+				local normal = Visibility.Resolve(c)
+				assert(
+					normal.verdictRetry == (phase == "JUDGING") and not normal.verdictCupStatus,
+					label
+				)
+				c.modeId = "KNOCKOUT_TOURNAMENT"
+				c.isInHeat = false
 			end
 		end
 		return "48 knockout snapshot combinations"
@@ -3505,6 +3520,32 @@ table.insert(tests, {
 		}, 0, "lower_is_better")
 		assert(not out.champion and #out.advancing == 0, "timeout champion")
 		return "Single tap stalls at 30/60/144 Hz, resume and timeout elimination"
+	end,
+})
+table.insert(tests, {
+	name = "Test_42_CheerWindow",
+	fn = function()
+		for _, phase in
+			{ "LOBBY", "COUNTDOWN", "GO_LAUNCH", "ACTIVE", "BRAKE_COAST", "JUDGING", "RESET" }
+		do
+			assert(TournamentBracket.CanPick(phase) == (phase == "COUNTDOWN"), phase)
+		end
+		return "Picks lock before GO through result and reset"
+	end,
+})
+table.insert(tests, {
+	name = "Test_43_TouchChatClearance",
+	fn = function()
+		local t = ActiveProfile.uiTheme
+		local dockBottom = 316 * t.touchDockBottomScale
+		local dockTop = dockBottom - 144 * t.minUiScale
+		assert(dockTop >= 12 + 79 * t.touchChatHeightScale + 45 + 4, "chat input overlaps menu")
+		assert(dockBottom + 4 < 223, "thumbstick overlaps menu")
+		assert(
+			8 + 266.4 * t.touchChatWidthScale + 4 < 333 - 238 * t.minUiScale,
+			"chat overlaps verdict"
+		)
+		return "Landscape 666x374 measured chat, verdict and stick bounds"
 	end,
 })
 -- Execute all test suites in deterministic order
