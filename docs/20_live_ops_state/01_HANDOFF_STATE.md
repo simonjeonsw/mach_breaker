@@ -1,7 +1,13 @@
 # Live Project Handoff State — Hyper Stride: Apex Games
 **Document Tier**: Tier 3 (Updated Every Session by Agent, Audited by Brain)
 
-## CURRENT · 2026-12-27 KST · Phase 4B · 무탈락 친선전 구현
+## CURRENT · 2026-12-27 KST · Phase 4B · 자동 QA와 4인 파티 검증
+
+- [AGENTS.md](../../AGENTS.md)의 QA 절차를 따른다. python tools/qa.py multiplayer --players 4는 전체 검사 후 로컬 설치·제거 스크립트를 생성한다. Studio에서 실행하고 report로 수집한다. replay는 보관한 기록을 재검사한다. 생성물은 local_backups/qa 아래에만 둔다.
+- 4명 파티 → 달리기 중 이탈 → 3명 완주 → 2명 선택 재대결 검증. 이탈자를 경기 순위와 시상 보너스 인원에서 제외했다. [QA 마지막 항목](02_QA_VERIFICATION_LOG.md)에 결과와 한계를 기록했다.
+- 다음 검증 대상은 동일 계정 재접속, 모바일 실기기, 실제 친구의 재도전 의향이다. 정식 모델과 출시 보류.
+
+## HISTORY · 2026-12-27 KST · Phase 4B · 무탈락 친선전 구현
 
 - 1eff3f1에서 로비 FRIENDLY CUP을 추가했다. 달리기 → 글라이더 → 타워 브레이커를 같은 선수들이 치른다. 2~8명은 사람끼리 겨루고 혼자 입장하면 봇이 채운다. 결승 REMATCH CUP은 누른 선수만 새 공개 대기열에 넣는다. 파티로 최초 입장할 때는 리더가 신청한다.
 - 두 Studio 클라이언트의 입력 재생으로 2개 컵을 완주했다. 역전, 재대결 초기화, 무입력과 시간 초과 보상 차단은 [QA 마지막 항목](02_QA_VERIFICATION_LOG.md) 참조. 9단계와 47개 테스트 통과.

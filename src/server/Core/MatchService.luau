@@ -809,8 +809,17 @@ function MatchService._transition(
 		local previousByUser: { [number]: number } = {}
 		local rewards = ActiveProfile.economy.matchRewards
 		local unitSuffix = self._event.ScoreUnit
-		local totalParticipants = #verdicts
 		local series = self._series
+		-- A departing runner must not occupy a podium slot or inflate bonus eligibility.
+		if series then
+			for i = #verdicts, 1, -1 do
+				local uid = verdicts[i].userId
+				if uid and series.withdrawn[tostring(uid)] then
+					table.remove(verdicts, i)
+				end
+			end
+		end
+		local totalParticipants = #verdicts
 		local standings = if series
 			then FriendlySeries.Finish(
 				series,
@@ -835,10 +844,7 @@ function MatchService._transition(
 					)
 				)
 			end
-			if
-				v.userId ~= nil
-				and (v.incompleteReason or (series and series.withdrawn[tostring(v.userId)]))
-			then
+			if v.userId ~= nil and v.incompleteReason then
 				rewardMap[v.laneIndex] = 0
 				continue
 			end

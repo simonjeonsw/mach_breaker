@@ -1,0 +1,188 @@
+--!strict
+-- Scenario body for probe.luau. Uses public player actions and replicated state.
+local function remote(name: string): RemoteEvent
+	local untilTime = os.clock() + 50
+	repeat
+		local event = shared:FindFirstChild("Rem_" .. name, true)
+		if event and event:IsA("RemoteEvent") then
+			return event
+		end
+		task.wait(0.15)
+	until os.clock() > untilTime
+	error("missing remote " .. name)
+end
+local janitor = require(shared:WaitForChild("Packages"):WaitForChild("Janitor")).new()
+local adapter =
+	require(player:WaitForChild("PlayerScripts"):WaitForChild("Client").Input.InputAdapter).new()
+local center = require(shared.Shared.Types.GameTypes).ACTION_CENTER
+local action = remote("ActionCommit")
+local party = remote("PartyAction")
+local queue = remote("QueueAction")
+adapter:Init(remote("MashPulse"), function() end)
+janitor:Add(adapter, "Destroy")
+janitor:Add(RunService.RenderStepped:Connect(sample))
+janitor:Add(
+	game:GetService("LogService").MessageOut
+		:Connect(function(message: string, kind: Enum.MessageType)
+			if
+				kind == Enum.MessageType.MessageError
+				and not message:find("Unable to load plugin icon", 1, true)
+			then
+				check(false, "runtime " .. message:sub(1, 200))
+			end
+		end)
+)
+local function play(index: number)
+	local fast = (slot == 1) == (index == 1)
+	if round > 3 then
+		fast = not fast
+	end
+	if round == 5 and slot == 2 then
+		return
+	end
+	adapter:SetRaceActive(true)
+	for step = 1, 360 do
+		if phase ~= "GO_LAUNCH" and phase ~= "ACTIVE" then
+			break
+		end
+		if
+			(index == 2 and step == (if fast then 32 else 10)) or (index == 3 and step % 32 == 0)
+		then
+			adapter:EmitPulse(center)
+		else
+			adapter:EmitDirectionalPulse(if step % 2 == 1 then "LEFT" else "RIGHT")
+		end
+		if step % 12 == 1 then
+			record("pulse " .. step)
+		end
+		task.wait(
+			if fast
+				then 0.112
+				else (if index == 1 then 0.208 elseif index == 2 then 0.28 else 0.195)
+		)
+	end
+	adapter:SetRaceActive(false)
+end
+local participant = false
+local function inspect()
+	local judging = participant and phase == "JUDGING"
+	check(shown("VerdictCard") == judging, "verdict visibility")
+	check(shown("RetryHeatButton") == (judging and round % 3 == 0), "retry visibility")
+	check(shown("CupStatus") == (judging and round % 3 ~= 0), "next event visibility")
+	check(shown("FriendlyCup") == not participant, "join visibility")
+	audit(participant, { "Standings", "NearMissHint", "CupStatus", "Headline", "RewardLabel" })
+end
+janitor:Add(remote("StateSync").OnClientEvent:Connect(function(s: any)
+	if phase == s.phase and round == s.roundNumber then
+		return
+	end
+	phase = s.phase
+	round = s.roundNumber
+	record(phase .. " " .. round)
+	if round < 1 then
+		return
+	end
+	local roster = {}
+	participant = false
+	for _, row in s.laneRoster do
+		table.insert(roster, row.displayName)
+		if row.userId == player.UserId then
+			participant = true
+		end
+	end
+	emit("state", { roster = roster, event = s.eventId, mode = s.modeId, index = s.seriesIndex })
+	if phase == "GO_LAUNCH" and participant then
+		task.spawn(play, s.seriesIndex)
+	end
+	if phase == "ACTIVE" then
+		task.delay(0.8, function()
+			if phase == "ACTIVE" then
+				inspect()
+			end
+			if count == 4 and slot == 4 and round == 1 then
+				emit("depart", {})
+				janitor:Cleanup()
+				player:Kick("Studio QA planned departure")
+			end
+		end)
+	elseif phase == "LOBBY" and round == 6 then
+		task.delay(0.8, function()
+			inspect()
+			emit("done", {})
+			janitor:Cleanup()
+		end)
+	end
+end))
+janitor:Add(remote("VerdictSync").OnClientEvent:Connect(function(t: any)
+	if t.roundNumber < 1 or t.roundNumber > 6 then
+		return
+	end
+	check(phase == "JUDGING" and t.roundNumber == round, "verdict ordering")
+	local results = {}
+	for _, v in t.verdicts do
+		table.insert(results, {
+			id = tostring(v.userId),
+			score = v.scoreValue,
+			dnf = v.incompleteReason,
+			coins = t.coinsAwardedByLane[v.laneIndex] or 0,
+		})
+	end
+	emit("result", { rows = t.series.rows, results = results, index = t.series.index })
+	task.wait(0.8)
+	inspect()
+	if round <= 3 and slot <= 2 then
+		action:FireServer({ actionId = "RETRY_HEAT" })
+	end
+end))
+local joined = false
+local queued = false
+local ready = false
+local roomCode: string? = nil
+local function join()
+	if ready and roomCode and slot ~= 1 and not joined then
+		joined = true
+		party:FireServer({ action = "join", roomCode = roomCode })
+	end
+end
+janitor:Add(remote("QueueSync").OnClientEvent:Connect(function(q: any)
+	if round > 0 then
+		return
+	end
+	for code, room in q.rooms do
+		roomCode = code
+		join()
+		if slot == 1 and room.memberCount == count and not queued then
+			queued = true
+			emit("party", { members = room.memberCount })
+			queue:FireServer({ action = "join", modeId = "FRIENDLY_SERIES" })
+		end
+	end
+end))
+emit("start", { id = tostring(player.UserId) })
+repeat
+	task.wait(0.2)
+until #Players:GetPlayers() >= count
+check(not shown("VerdictCard") and not shown("RetryHeatButton"), "early verdict")
+local deadline = os.clock() + 30
+repeat
+	RunService.RenderStepped:Wait()
+until (workspace.CurrentCamera.ViewportSize.Magnitude > 10 and shown("FriendlyCup"))
+	or os.clock() > deadline
+RunService.RenderStepped:Wait()
+task.wait(1)
+inspect()
+ready = true
+local signal = shared:WaitForChild("Ready_" .. run) :: RemoteEvent
+local barrier = false
+janitor:Add(signal.OnClientEvent:Connect(function()
+	barrier = true
+end))
+signal:FireServer()
+repeat
+	task.wait(0.1)
+until barrier
+if slot == 1 then
+	party:FireServer({ action = "create" })
+else
+	join()
+end

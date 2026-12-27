@@ -1281,7 +1281,7 @@
       ]
     },
     "src/server/Core/MatchService.luau": {
-      "lineCount": 1432,
+      "lineCount": 1438,
       "symbols": [
         {
           "line": 35,
@@ -1352,11 +1352,11 @@
           "symbol": "MatchService._transition"
         },
         {
-          "line": 1028,
+          "line": 1034,
           "symbol": "MatchService.Init"
         },
         {
-          "line": 1275,
+          "line": 1281,
           "symbol": "MatchService.Start"
         }
       ]
@@ -3374,6 +3374,73 @@
       "lineCount": 67,
       "symbols": {}
     },
+    "tools/qa/friendly.luau": {
+      "lineCount": 189,
+      "symbols": [
+        {
+          "line": 3,
+          "symbol": "remote"
+        },
+        {
+          "line": 35,
+          "symbol": "play"
+        },
+        {
+          "line": 67,
+          "symbol": "inspect"
+        },
+        {
+          "line": 141,
+          "symbol": "join"
+        }
+      ]
+    },
+    "tools/qa/probe.luau": {
+      "lineCount": 123,
+      "symbols": [
+        {
+          "line": 25,
+          "symbol": "record"
+        },
+        {
+          "line": 31,
+          "symbol": "emit"
+        },
+        {
+          "line": 38,
+          "symbol": "check"
+        },
+        {
+          "line": 46,
+          "symbol": "visible"
+        },
+        {
+          "line": 58,
+          "symbol": "shown"
+        },
+        {
+          "line": 61,
+          "symbol": "audit"
+        },
+        {
+          "line": 118,
+          "symbol": "sample"
+        }
+      ]
+    },
+    "tools/qa/server.luau": {
+      "lineCount": 49,
+      "symbols": {}
+    },
+    "tools/qa/simulate.luau": {
+      "lineCount": 70,
+      "symbols": [
+        {
+          "line": 5,
+          "symbol": "draw"
+        }
+      ]
+    },
     "tools/source_map_gen.luau": {
       "lineCount": 49,
       "symbols": [
@@ -3393,6 +3460,6 @@
       ]
     }
   },
-  "generatedAt": "2026-12-27T12:01:20.044319700+00:00",
+  "generatedAt": "2026-12-27T12:25:29.759216500+00:00",
   "generator": "tools/source_map_gen.luau"
 }
