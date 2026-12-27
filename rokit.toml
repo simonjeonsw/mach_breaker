@@ -1,6 +1,6 @@
 # Pinned Roblox CLI Toolchain (run `rokit install` or update versions via `rokit update`)
 [tools]
-rojo = "rojo-rbx/rojo@7.4.4"
+rojo = "rojo-rbx/rojo@7.8.1"
 wally = "UpliftGames/wally@0.3.2"
 lune = "lune-org/lune@0.8.9"
 selene = "Kampfkarren/selene@0.27.1"

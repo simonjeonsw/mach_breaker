@@ -12,6 +12,7 @@ local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 
 local Janitor = require(ReplicatedStorage.Packages.Janitor)
+local WorldTheme = require(script.Parent.Parent.Visuals.WorldTheme)
 local ActiveProfile = require(ReplicatedStorage.Shared.Profiles.ActiveProfile)
 local GameTypes = require(ReplicatedStorage.Shared.Types.GameTypes)
 local Remotes = require(ReplicatedStorage.Shared.Network.Remotes)
@@ -258,6 +259,7 @@ function EnvironmentService._buildHeliosLobbyHub(self: EnvironmentServiceInstanc
 
 	local hub = Instance.new("Folder")
 	hub.Name = "HeliosLobbyHub"
+	hub:SetAttribute("WorldTheme", WorldTheme.Id)
 	hub.Parent = workspace
 	self._janitor:Add(hub, "Destroy")
 	self._hubFolder = hub
@@ -267,7 +269,7 @@ function EnvironmentService._buildHeliosLobbyHub(self: EnvironmentServiceInstanc
 		"OrbitalPlazaDeck",
 		Vector3.new(PLAZA_SIZE_X, PLAZA_THICKNESS, PLAZA_SIZE_Z),
 		CFrame.new(0, -PLAZA_THICKNESS * 0.5, HUB_CENTER_Z),
-		Color3.fromRGB(30, 38, 56),
+		WorldTheme.Deck,
 		Enum.Material.SmoothPlastic,
 		hub,
 		true
@@ -278,7 +280,7 @@ function EnvironmentService._buildHeliosLobbyHub(self: EnvironmentServiceInstanc
 		"PlazaCenterTrim",
 		Vector3.new(44, 0.12, 44),
 		CFrame.new(0, 0.06, HUB_CENTER_Z),
-		Color3.fromRGB(0, 102, 255),
+		WorldTheme.Trim,
 		Enum.Material.Neon,
 		hub,
 		false,

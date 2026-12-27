@@ -187,7 +187,9 @@ function PodiumAndVerdictUI.ShowVerdicts(
 	personalBestByLane: { [number]: boolean }?,
 	scoreUnit: string?,
 	medalsByLane: { [number]: number }?,
-	isSpectatorView: boolean?
+	isSpectatorView: boolean?,
+	previousBest: number?,
+	eventId: string?
 )
 	if not self._gui then
 		return
@@ -218,7 +220,7 @@ function PodiumAndVerdictUI.ShowVerdicts(
 					"#%d  Lane %d  %s  [%s]%s",
 					rank,
 					v.laneIndex,
-					fmtScore(v.scoreValue),
+					if v.didNotStart then "--" else fmtScore(v.scoreValue),
 					v.verdict,
 					tag
 				)
@@ -247,7 +249,11 @@ function PodiumAndVerdictUI.ShowVerdicts(
 			else "SPECTATOR VIEW — TOURNAMENT STANDINGS"
 		self._rewardLabel.Text = "SPECTATOR MODE — READ ONLY"
 	elseif localVerdict and self._headline and self._nearMissLabel and self._rewardLabel then
-		if localVerdict.verdict == "NEW_WORLD_RECORD" then
+		if localVerdict.didNotStart then
+			self._headline.Text = "NO START"
+			self._headline.TextColor3 = UITheme.Colors.AccentGold
+			self._nearMissLabel.Text = "After GO, alternate LEFT and RIGHT to start running."
+		elseif localVerdict.verdict == "NEW_WORLD_RECORD" then
 			self._headline.Text =
 				string.format("NEW WORLD RECORD! %s", fmtScore(localVerdict.scoreValue))
 			self._headline.TextColor3 = UITheme.Colors.AccentGold
@@ -267,12 +273,23 @@ function PodiumAndVerdictUI.ShowVerdicts(
 				string.format("DISQUALIFIED  %s", fmtScore(localVerdict.scoreValue))
 			self._headline.TextColor3 = UITheme.Colors.AlertCrimson
 			local delta = localVerdict.nearMissDelta or 0
-			self._nearMissLabel.Text = string.format(
-				"SO CLOSE! %s FROM QUALIFYING — ALTERNATE L/R FOR +12%% COMBO!",
-				fmtScore(delta)
-			)
+			local tip = if eventId == "ev01_aero_glider"
+				then "Launch in the sweet spot."
+				elseif eventId == "ev02_tower_breaker" then "Time your power smash."
+				else "Alternate left and right without a pause."
+			self._nearMissLabel.Text = string.format("%s to qualify. %s", fmtScore(delta), tip)
 		end
 
+		if previousBest and localVerdict.verdict == "QUALIFIED" then
+			local delta = math.abs(previousBest - localVerdict.scoreValue)
+			local improved = personalBestByLane and personalBestByLane[localVerdict.laneIndex]
+			local gap = if delta < (if unit == "m" then 0.05 else 0.005)
+				then "Photo finish!"
+				elseif improved then "Improved by " .. fmtScore(delta)
+				else fmtScore(delta) .. " from your best"
+			self._nearMissLabel.Text =
+				string.format("%s   |   Previous best %s", gap, fmtScore(previousBest))
+		end
 		local coins = coinsByLane[localVerdict.laneIndex] or 0
 		local medals = if medalsByLane then (medalsByLane[localVerdict.laneIndex] or 0) else 0
 		local isPb = personalBestByLane ~= nil
@@ -284,7 +301,9 @@ function PodiumAndVerdictUI.ShowVerdicts(
 		if isPb then
 			table.insert(parts, "NEW PERSONAL BEST!")
 		end
-		self._rewardLabel.Text = table.concat(parts, "  |  ")
+		self._rewardLabel.Text = if localVerdict.didNotStart
+			then "No race rewards this time"
+			else table.concat(parts, "  |  ")
 	end
 
 	self._gui.Enabled = true

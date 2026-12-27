@@ -63,8 +63,8 @@ function StudioDevInspectorUI.new(): StudioDevInspectorUIInstance
 		_phase = "LOBBY",
 		_queueCount = 0,
 		_autoQueuePaused = (ActiveProfile.session.autoQueueSoloAfterSec <= 0),
-		_collapsed = false,
-		_savedLobbyCollapsed = false,
+		_collapsed = true,
+		_savedLobbyCollapsed = true,
 		_raceHudOverlap = false,
 	}, StudioDevInspectorUI)
 end

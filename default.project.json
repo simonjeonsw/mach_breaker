@@ -1,5 +1,9 @@
 {
   "name": "hyper-stride",
+  "globIgnorePaths": [
+    "**/*.template.luau",
+    "**/*.template.*"
+  ],
   "tree": {
     "$className": "DataModel",
     "ReplicatedStorage": {
@@ -32,6 +36,7 @@
       }
     },
     "ServerStorage": {
+      "SeasonAssets": { "$path": "assets_runtime/SeasonAssets" },
       "$ignoreUnknownInstances": true
     },
     "Workspace": {

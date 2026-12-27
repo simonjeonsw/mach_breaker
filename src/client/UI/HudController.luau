@@ -8,10 +8,12 @@
 --   - ProgressTrack with clear YOU, MAGLEV, and 70% OD tick labels.
 
 local Players = game:GetService("Players")
+local touch = game:GetService("UserInputService").TouchEnabled
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Janitor = require(ReplicatedStorage.Packages.Janitor)
 local ActiveProfile = require(ReplicatedStorage.Shared.Profiles.ActiveProfile)
+local UIStateResolver = require(ReplicatedStorage.Shared.MathCore.UIStateResolver)
 local GameTypes = require(ReplicatedStorage.Shared.Types.GameTypes)
 local ResponsiveUIScaler = require(script.Parent.ResponsiveUIScaler)
 local UITheme = require(script.Parent.UITheme)
@@ -35,7 +37,7 @@ export type HudControllerInstance = typeof(setmetatable(
 		_gui: ScreenGui?,
 		_topBar: Frame?,
 		_utilityStrip: Frame?,
-		_raceHudVisible: boolean,
+		_dock: Frame?,
 		_timerLabel: TextLabel?,
 		_phaseLabel: TextLabel?,
 		_comboLabel: TextLabel?,
@@ -59,7 +61,6 @@ export type HudControllerInstance = typeof(setmetatable(
 		_centerStroke: UIStroke?,
 		_activeEventId: string,
 		_gliderPhase: string,
-		_showPads: boolean,
 		_ev00OverdriveNorm: number,
 		_ev01AngleMin: number,
 		_ev01AngleMax: number,
@@ -141,7 +142,7 @@ function HudController.new(): HudControllerInstance
 		_gui = nil :: ScreenGui?,
 		_topBar = nil :: Frame?,
 		_utilityStrip = nil :: Frame?,
-		_raceHudVisible = false,
+		_dock = nil :: Frame?,
 		_timerLabel = nil :: TextLabel?,
 		_phaseLabel = nil :: TextLabel?,
 		_comboLabel = nil :: TextLabel?,
@@ -165,7 +166,6 @@ function HudController.new(): HudControllerInstance
 		_centerStroke = nil :: UIStroke?,
 		_activeEventId = "slice_01_turbo_sprint",
 		_gliderPhase = "RUNWAY",
-		_showPads = false,
 		_ev00OverdriveNorm = odNorm,
 		_ev01AngleMin = angleMin,
 		_ev01AngleMax = angleMax,
@@ -194,6 +194,7 @@ local function makeThumbPad(
 	parent: Instance
 ): (TextButton, UIStroke)
 	local btn = Instance.new("TextButton")
+	btn.Visible = false
 	btn.Name = name
 	btn.AnchorPoint = anchor
 	btn.Position = pos
@@ -296,14 +297,28 @@ function HudController.Init(
 	-- Bottom-Left Compact Utility Strip (SFX + VFX toggles, clear of Chat, PlayerList & Shop button!)
 	local utilityStrip = Instance.new("Frame")
 	utilityStrip.Name = "BottomLeftUtilityStrip"
-	utilityStrip.AnchorPoint = Vector2.new(0, 1)
-	utilityStrip.Position = UDim2.new(0, 14, 1, -138)
+	local dock = Instance.new("Frame")
+	dock.Name = "ChromeDock"
+	dock.Visible = false
+	dock.BackgroundTransparency = 1
+	dock.AnchorPoint = Vector2.new(0, 1)
+	dock.Size = UDim2.fromOffset(162, 144)
+	dock.Position = UDim2.new(0, 14, 1, -18)
+	dock.Parent = gui
+	self._dock = dock
+	local stack = Instance.new("UIListLayout")
+	stack.SortOrder = Enum.SortOrder.LayoutOrder
+	stack.VerticalAlignment = Enum.VerticalAlignment.Bottom
+	stack.Padding = UDim.new(0, 6)
+	stack.Parent = dock
+	utilityStrip.LayoutOrder = 1
 	utilityStrip.Size = UDim2.fromOffset(162, 26)
 	utilityStrip.BackgroundTransparency = 1
-	utilityStrip.Parent = gui
+	utilityStrip.Parent = dock
 	self._utilityStrip = utilityStrip
 
 	local utilLayout = Instance.new("UIListLayout")
+	utilLayout.SortOrder = Enum.SortOrder.LayoutOrder
 	utilLayout.FillDirection = Enum.FillDirection.Horizontal
 	utilLayout.HorizontalAlignment = Enum.HorizontalAlignment.Left
 	utilLayout.VerticalAlignment = Enum.VerticalAlignment.Center
@@ -312,6 +327,7 @@ function HudController.Init(
 
 	-- Audio Mute Toggle Pill (TASK-041 [P1-6])
 	local muteBtn = Instance.new("TextButton")
+	muteBtn.LayoutOrder = 1
 	muteBtn.Name = "AudioMutePill"
 	muteBtn.Size = UDim2.fromOffset(72, 24)
 	muteBtn.BackgroundColor3 = COLOR_GREEN
@@ -335,6 +351,7 @@ function HudController.Init(
 
 	-- 4-Level VFX Quality Toggle Pill
 	local vfxBtn = Instance.new("TextButton")
+	vfxBtn.LayoutOrder = 2
 	vfxBtn.Name = "VfxQualityPill"
 	vfxBtn.Size = UDim2.fromOffset(84, 24)
 	vfxBtn.BackgroundColor3 = COLOR_COBALT
@@ -448,6 +465,7 @@ function HudController.Init(
 	gaugeBg.Size = UDim2.new(0.36, 0, 0, 22)
 	gaugeBg.BackgroundColor3 = COLOR_DARK_BG
 	gaugeBg.BackgroundTransparency = 0.18
+	gaugeBg.Visible = false
 	gaugeBg.Parent = gui
 	local gCorner = Instance.new("UICorner")
 	gCorner.CornerRadius = UDim.new(0, 8)
@@ -472,6 +490,7 @@ function HudController.Init(
 	cadenceBg.Size = UDim2.new(0.36, 0, 0, 16)
 	cadenceBg.BackgroundColor3 = COLOR_DARK_BG
 	cadenceBg.BackgroundTransparency = 0.15
+	cadenceBg.Visible = false
 	cadenceBg.Parent = gui
 	local cCorner = Instance.new("UICorner")
 	cCorner.CornerRadius = UDim.new(0, 6)
@@ -547,15 +566,21 @@ function HudController.Init(
 	comboLabel.TextSize = 17
 	comboLabel.TextColor3 = COLOR_GOLD
 	comboLabel.Text = "ALTERNATE [A / D] OR [L / R]"
+	comboLabel.Visible = false
 	comboLabel.Parent = gui
 	self._comboLabel = comboLabel
 
 	-- Mobile 136x136pt Left & Right Thumb Pads (also echo PC keyboard A/D, J/L, Arrows!)
-	local leftPad, leftStroke =
-		makeThumbPad("LeftThumbPad", "LEFT\n[A]", Vector2.new(0, 1), UDim2.new(0, 16, 1, -16), gui)
+	local leftPad, leftStroke = makeThumbPad(
+		"LeftThumbPad",
+		if touch then "LEFT" else "LEFT\n[A]",
+		Vector2.new(0, 1),
+		UDim2.new(0, 16, 1, -16),
+		gui
+	)
 	local rightPad, rightStroke = makeThumbPad(
 		"RightThumbPad",
-		"RIGHT\n[D]",
+		if touch then "RIGHT" else "RIGHT\n[D]",
 		Vector2.new(1, 1),
 		UDim2.new(1, -16, 1, -16),
 		gui
@@ -634,7 +659,19 @@ function HudController.ResetCadence(self: HudControllerInstance)
 	self._centerFlashUntil = 0
 	self._expectedNextMask = GameTypes.ACTION_LEFT
 	self._gliderPhase = "RUNWAY"
-	self:_applyPadHighlights(os.clock())
+	-- Clear all previous heat values before showing this heat's instructions.
+	self:UpdateTelemetry(0, 0, 0, 0, 0, false)
+	if self._cadenceLabel then
+		self._cadenceLabel.Text = "WAIT FOR GO"
+		self._cadenceLabel.TextColor3 = COLOR_WHITE
+	end
+	if self._comboLabel then
+		self._comboLabel.TextColor3 = COLOR_GOLD
+		self._comboLabel.Text = if self._activeEventId == "ev01_aero_glider"
+			then "Build speed, then launch at the sweet spot."
+			elseif self._activeEventId == "ev02_tower_breaker" then "Build power, then smash!"
+			else "Alternate LEFT and RIGHT to beat the train."
+	end
 end
 
 -- Deliverable 9: Called on EVERY PC keyboard AND mobile touch pulse so next target pad pulses Solar Gold!
@@ -735,9 +772,9 @@ function HudController.SetEventId(self: HudControllerInstance, eventId: string)
 	self._activeEventId = eventId
 	if self._centerPad then
 		if eventId == "ev01_aero_glider" then
-			self._centerPad.Text = "LIFTOFF!\n[SPACE]"
+			self._centerPad.Text = if touch then "LIFTOFF!" else "LIFTOFF!\n[SPACE]"
 		elseif eventId == "ev02_tower_breaker" then
-			self._centerPad.Text = "SMASH!\n[SPACE]"
+			self._centerPad.Text = if touch then "SMASH!" else "SMASH!\n[SPACE]"
 		end
 	end
 	if self._overdriveTick then
@@ -746,69 +783,64 @@ function HudController.SetEventId(self: HudControllerInstance, eventId: string)
 	if self._maglevTag then
 		if eventId == "slice_01_turbo_sprint" then
 			self._maglevTag.Text = "MAGLEV"
-			self._maglevTag.Visible = true
 		elseif eventId == "ev01_aero_glider" then
 			self._maglevTag.Text = "ANGLE"
-			self._maglevTag.Visible = true
 		else
 			self._maglevTag.Text = "SMASH"
-			self._maglevTag.Visible = true
 		end
 	end
 end
 
-function HudController.SetRaceHudVisible(self: HudControllerInstance, visible: boolean)
-	self._raceHudVisible = visible
-	if self._topBar then
-		self._topBar.Visible = visible
-	end
-	if self._utilityStrip then
-		self._utilityStrip.Position = if visible
+function HudController.GetChromeDock(self: HudControllerInstance): Frame
+	return assert(self._dock, "Initialize HUD before lobby controls")
+end
+
+function HudController.ApplyVisibility(
+	self: HudControllerInstance,
+	v: UIStateResolver.UIVisibilityMap
+)
+	if self._dock then
+		self._dock.Position = if v.raceTopBar
 			then UDim2.new(0, 14, 1, -162)
-			else UDim2.new(0, 14, 1, -138)
+			elseif touch then UDim2.new(0, 14, 0.48, 0)
+			else UDim2.new(0, 14, 1, -18)
+		self._dock.Visible = v.lobbyChromeDock or v.raceTopBar or v.verdictModal
+	end
+	if self._topBar then
+		self._topBar.Visible = v.raceTopBar
+	end
+	if self._leftPad then
+		self._leftPad.Visible = v.raceInputPads
+	end
+	if self._rightPad then
+		self._rightPad.Visible = v.raceInputPads
+	end
+	if self._centerPad then
+		self._centerPad.Visible = v.raceCenterPad
+	end
+	if self._cadenceBg then
+		self._cadenceBg.Visible = v.raceCadenceMeter
+	end
+	if self._gaugeBg then
+		self._gaugeBg.Visible = v.raceGaugesAndCombo
+	end
+	if self._comboLabel then
+		self._comboLabel.Visible = v.raceGaugesAndCombo
+	end
+	if self._maglevDot then
+		self._maglevDot.Visible = v.raceProgressSecondaryMarker
+	end
+	if self._maglevTag then
+		self._maglevTag.Visible = v.raceProgressSecondaryMarker
+	end
+	if v.raceInputPads then
+		self:_applyPadHighlights(os.clock())
 	end
 end
 
-function HudController.SetPhaseBanner(self: HudControllerInstance, text: string, showPads: boolean)
-	self._showPads = showPads
+function HudController.SetPhaseBanner(self: HudControllerInstance, text: string)
 	if self._phaseLabel then
 		self._phaseLabel.Text = text
-	end
-	if self._leftPad then
-		self._leftPad.Visible = showPads
-	end
-	if self._rightPad then
-		self._rightPad.Visible = showPads
-	end
-	if self._centerPad then
-		local isGliderAirborne = (
-			self._activeEventId == "ev01_aero_glider"
-			and (self._gliderPhase == "GLIDING" or self._gliderPhase == "LANDED")
-		)
-		local needsCenter = (
-			(self._activeEventId == "ev01_aero_glider" and not isGliderAirborne)
-			or self._activeEventId == "ev02_tower_breaker"
-		)
-		self._centerPad.Visible = showPads and needsCenter
-	end
-	if self._maglevDot then
-		local hideAngleDot = (
-			self._activeEventId == "ev01_aero_glider"
-			and (self._gliderPhase == "GLIDING" or self._gliderPhase == "LANDED")
-		)
-		self._maglevDot.Visible = not hideAngleDot
-	end
-	if self._cadenceBg then
-		self._cadenceBg.Visible = showPads
-	end
-	if self._gaugeBg then
-		self._gaugeBg.Visible = showPads
-	end
-	if self._comboLabel then
-		self._comboLabel.Visible = showPads
-	end
-	if showPads then
-		self:_applyPadHighlights(os.clock())
 	end
 end
 
@@ -870,11 +902,7 @@ function HudController.UpdateTelemetry(
 		self._activeEventId == "ev01_aero_glider"
 		and (self._gliderPhase == "GLIDING" or self._gliderPhase == "LANDED")
 	)
-	if self._centerPad and self._activeEventId == "ev01_aero_glider" then
-		self._centerPad.Visible = self._showPads and not isGliderAirborne
-	end
 	if self._maglevDot then
-		self._maglevDot.Visible = not isGliderAirborne
 		self._maglevDot.Position = UDim2.new(math.clamp(maglevNorm, 0, 1), 0, 0.5, 0)
 	end
 	if self._comboLabel then
@@ -930,7 +958,7 @@ function HudController.UpdateTelemetry(
 				string.format("ALTERNATE STREAK x%d (KEEP <0.35s)", math.floor(comboStacks))
 		else
 			self._comboLabel.TextColor3 = COLOR_GOLD
-			self._comboLabel.Text = "ALTERNATE [A / D] OR [L / R] — FOLLOW GOLD PAD!"
+			self._comboLabel.Text = "LEFT / RIGHT   |   FOLLOW GOLD PAD!"
 		end
 	end
 end

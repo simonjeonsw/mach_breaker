@@ -40,6 +40,14 @@
     "lobbyWalkSpeed": 16.0,
     "warmupWalkSpeed": 34.0
   },
+  "worldThemes": {
+    "active": "orbital",
+    "presets": {
+      "orbital": { "deck": "#1E2638", "trim": "#0066FF", "track": "#00D4FF" },
+      "winter": { "deck": "#203955", "trim": "#70D8FF", "track": "#B5F4FF" },
+      "harvest": { "deck": "#382938", "trim": "#FF8359", "track": "#FFAA65" }
+    }
+  },
   "uiTheme": {
     "referenceWidthPx": 1280,
     "referenceHeightPx": 720,

@@ -93,7 +93,7 @@ function ShopAndLoadoutUI.new(): ShopAndLoadoutUIInstance
 		_statusToken = 0,
 		_isOpen = false,
 		_dirty = true,
-		_lobbyAllowed = true,
+		_lobbyAllowed = false,
 		_profile = {
 			coins = 0,
 			medals = 0,
@@ -667,6 +667,7 @@ end
 
 function ShopAndLoadoutUI.Init(
 	self: ShopAndLoadoutUIInstance,
+	dock: Frame,
 	onPurchaseAction: PurchaseCallback,
 	onDrawerOpened: (() -> ())?
 )
@@ -696,8 +697,8 @@ function ShopAndLoadoutUI.Init(
 	-- Compact Lobby Toggle Button (Bottom-Left Safe Area, 100% clear of top-left CoreGui/Chat!)
 	local toggleBtn = Instance.new("TextButton")
 	toggleBtn.Name = "ShopToggleButton"
-	toggleBtn.AnchorPoint = Vector2.new(0, 1)
-	toggleBtn.Position = UDim2.new(0, 14, 1, -60)
+	toggleBtn.Visible = false
+	toggleBtn.LayoutOrder = 3
 	toggleBtn.Size = UDim2.fromOffset(152, 38)
 	toggleBtn.BackgroundColor3 = COLOR_COBALT
 	toggleBtn.Font = Enum.Font.GothamBlack
@@ -706,7 +707,8 @@ function ShopAndLoadoutUI.Init(
 	toggleBtn.Text = "LOADOUT & SHOP"
 	toggleBtn.Selectable = true
 	toggleBtn.ZIndex = 1
-	toggleBtn.Parent = gui
+	toggleBtn.Parent = dock
+	self._janitor:Add(toggleBtn, "Destroy")
 	self._toggleButton = toggleBtn
 
 	local tCorner = Instance.new("UICorner")

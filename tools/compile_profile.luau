@@ -231,6 +231,11 @@ export type EventStageSpec = {
 	scoreUnit: string,
 }
 
+export type WorldThemeSpec = {
+	active: string,
+	presets: { [string]: { deck: string, trim: string, track: string } },
+}
+
 export type ActiveProfileType = {
 	aiBotController: {
 		botSkillTiers: { [string]: BotSkillTier },
@@ -356,6 +361,7 @@ export type ActiveProfileType = {
 		eventRotation: { string },
 		rounds: { number },
 	},
+	worldThemes: WorldThemeSpec,
 	uiTheme: UiThemeSpec,
 	visualsAndTraining: {
 		atmosphereDensity: number,

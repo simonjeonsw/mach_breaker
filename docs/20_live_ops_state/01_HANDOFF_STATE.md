@@ -1,5 +1,32 @@
 # Live Project Handoff State — Hyper Stride: Apex Games
-**Document Tier**: Tier 3 (Updated Every Session by Agent, Audited by Brain)  
+**Document Tier**: Tier 3 (Updated Every Session by Agent, Audited by Brain)
+
+## CURRENT · Codex · Phase 4B · 달리기 무입력 처리 및 로컬 백업
+
+- b5c83ea 기반 미커밋. GitHub main 0f78e7a 대비 로컬 8커밋 앞섬. local_backups에 이력·변경 전후 파일 별도 보관, 원격 전송 없음. Rojo 서버 자체 응답은 확인했으나 Studio의 localhost 연결은 시간 초과. tools/start_rojo.ps1을 로컬에서 실행하고 Studio 플러그인에서 연결 확인 필요. 검증은 새 빌드로 진행.
+- 달리기만 첫 유효 좌우 입력까지 시간만 흐르며 미출발자는 경기 보상·기록·진출 제외. Studio에서 무입력 후 재도전 정상 통과. 다음은 4단계 다인 중도 입장·관전 및 모바일 조작 크기 점검 후 5단계 대표 콘셉트로 진행. 전체 UI 감사와 203785492 경고는 미해결.
+
+## HISTORY · 2026-12-26 KST · Codex · Phase 4B · 달리기 기반 정비 (부분 검증)
+
+- 사용자 방향은 내 Roblox 아바타 우선, 보유 캐릭터는 선택 스킨·미니미, 종목 순서와 시즌 외형을 교체 가능하게 유지하는 것이다. 메달 합산제·추가 유료 상품은 미확정이다. 작은 확인마다 문서를 작성하지 말고 주요 작업 단위나 요청 시 한 번에 기록한다.
+- 작업 트리 b5c83ea 기반, 미커밋·미게시. UIStateResolver 연결, 공용 좌측 메뉴, 모바일 이동 공간, 초기 상태와 판정 순서, 달리기 목표·기록 차이·재도전 초기화 수정. 검사 근거는 [QA 마지막 항목](02_QA_VERIFICATION_LOG.md).
+- 설정은 configs/profiles/hyper_stride_v1.json의 tournamentConfig.eventRotation(기존 녹아웃 순서)과 worldThemes.active(orbital/winter/harvest). assets_runtime/SeasonAssets/<테마>/<prop_ 또는 arena_ 키>.rbxm에 같은 피벗의 단일 Model을 두고 재빌드한다. 현재 연결된 시각 요소는 광장 바닥·테두리, 달리기 트랙 강조색, 템플릿 경유 소품이다. 미등록 소품은 기존 템플릿·시제품 순으로 대체한다.
+- 다음은 다인 중도 접속 및 관전, 최초 프레임과 CoreGui 검사, 작은 화면 글자·터치 크기 점검이다. 무입력으로도 오버드라이브와 완주 코인이 발생하는 현상은 경제 밸런스 검토 대상으로 남긴다. 203785492 자산 유형 경고 미해결. 전체 UI 감사 완료로 간주하지 않는다.
+
+## HISTORY · 2026-12-26 KST · Codex · 최초 평가 (수정 전)
+
+**먼저 읽기** — [제작 목표와 원칙](00_PROJECT_COMPASS_KO.md) · [상세 평가](05_GAMEPLAY_REVIEW_KO.md) · [검사 기록](02_QA_VERIFICATION_LOG.md)
+
+- 사용자 요청은 목표·계획·중요 결정과 실측 결과를 로컬 문서에 유지하는 것이다. 이번 작업은 평가 및 문서화다. 게임 코드 수정·콘셉트 승인·단계 승격은 하지 않았다.
+- **다음 권장 작업 하나** — 첫 접속 및 중도 입장 시 로비의 경기 조작판 노출부터 재현·수정한다. 로비에서는 좌우 패드가 사라지고 참가자에게만 필요한 단계에 나타나야 한다. 검증 전에 표면 디자인이나 새 종목으로 범위를 넓히지 않는다. 기존 TASK-047 시각 개선 계획은 아래 보존했다.
+- 로컬 main b5c83ea 기준. 이전 작업 중 변경 default.project.json, UIStateResolver, verify_all, 규칙 파일 등을 보존했다. 평가서와 운영 문서 변경은 로컬 미커밋이다. origin/main 로컬 추적값보다 8커밋 앞섰으며 fetch·push하지 않았다.
+- **검증 범위** — 기존 테스트 36개 통과. 복제한 변경분은 서식에서 중단, 복제본 두 파일만 포맷하고 캐시 활용 후 9단계 통과. 별도로 Studio의 기존 build.rbxl에서 로비 1505×602, 대기 0, 버튼 7쌍 교차 확인. 편집 모드로 복귀. 최신 소스로 다시 빌드해 최초 프레임·참가·비참가·판정·모바일·CoreGui를 재검증해야 한다.
+- **미확인** — 등록된 콘셉트 22건의 conceptSheetPath에 로컬 파일 0개. 이전 원본 위치와 승인 근거를 확인한 뒤 신규 제작 여부를 결정한다. GLB 출력 9개, 미리보기 36장, 텍스처 9개는 별도로 존재한다. Studio 내 정식 교체를 입증하지 않는다.
+- **기록 위치** — AGENTS.md, README.md, CLAUDE.md, GEMINI.md, docs/00_universal/01_AGENT_GOVERNANCE_AND_GATES.md 및 이 폴더 00·01·02·05. .agents/rules는 읽기 전용이며 기존 Antigravity 지침이 위 공통 거버넌스를 참조한다.
+
+## HISTORY · Antigravity TASK-046 시점의 기록
+
+아래의 통과 판정·차단 문제 없음·다음 작업은 과거 시점에 한정한다. 현 상태는 위 CURRENT를 우선한다.
 **Last Updated**: `2026-12-26 19:35 KST`  
 **Updated By**: `Antigravity`
 

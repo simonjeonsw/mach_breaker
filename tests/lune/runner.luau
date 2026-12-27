@@ -3218,6 +3218,229 @@ table.insert(tests, {
 	end,
 })
 
+-- selene: allow(incorrect_standard_library_use)
+local Visibility = require("../../src/shared/MathCore/UIStateResolver")
+-- selene: allow(incorrect_standard_library_use)
+local Rotation = require("../../src/shared/MathCore/EventRotation")
+table.insert(tests, {
+	name = "Test_37_UIStateResolver",
+	fn = function()
+		local c: Visibility.UIContext = {
+			phase = "LOBBY",
+			isInHeat = false,
+			isEliminatedInKnockout = false,
+			isTournamentActive = false,
+			hasActiveLanes = true,
+			modeId = "CASUAL_HEAT",
+			isQueued = false,
+			activeDrawer = "NONE",
+			eventId = "slice_01_turbo_sprint",
+			gliderPhase = nil,
+		}
+		for _, phase in
+			{ "LOBBY", "COUNTDOWN", "GO_LAUNCH", "ACTIVE", "BRAKE_COAST", "JUDGING", "RESET" }
+		do
+			c.phase = phase
+			local v = Visibility.Resolve(c)
+			assert(
+				v.lobbyChromeDock
+					and not v.raceCameraActive
+					and not v.raceInputPads
+					and not v.raceProgressSecondaryMarker
+					and not v.verdictModal,
+				"bystander " .. phase
+			)
+		end
+		c.isQueued = true
+		assert(Visibility.Resolve(c).podBoardingDock, "boarding")
+		c.isInHeat = true
+		for _, phase in { "COUNTDOWN", "GO_LAUNCH", "ACTIVE" } do
+			c.phase = phase
+			local v = Visibility.Resolve(c)
+			assert(
+				v.raceInputPads
+					and v.suppressMobileTouchGui
+					and not v.podBoardingDock
+					and not v.raceCenterPad,
+				"runner " .. phase
+			)
+		end
+		c.eventId = "ev01_aero_glider"
+		assert(Visibility.Resolve(c).raceCenterPad, "launch")
+		for _, g in { "GLIDING", "LANDED" } do
+			c.gliderPhase = g
+			local v = Visibility.Resolve(c)
+			assert(
+				not v.raceInputPads
+					and not v.raceCenterPad
+					and v.raceGaugesAndCombo
+					and not v.raceProgressSecondaryMarker,
+				"glider " .. g
+			)
+		end
+		c.eventId = "ev02_tower_breaker"
+		assert(Visibility.Resolve(c).raceCenterPad, "smash")
+		c.phase = "BRAKE_COAST"
+		local coast = Visibility.Resolve(c)
+		assert(
+			coast.suppressMobileTouchGui and not coast.raceInputPads and coast.raceTopBar,
+			"coast"
+		)
+		c.phase = "JUDGING"
+		c.activeDrawer = "SHOP"
+		local result = Visibility.Resolve(c)
+		assert(
+			result.verdictModal
+				and result.shopDrawer
+				and not result.lobbyQueuePartyPanel
+				and not result.suppressMobileTouchGui,
+			"verdict"
+		)
+		c.modeId = "KNOCKOUT_TOURNAMENT"
+		c.isInHeat = false
+		c.isEliminatedInKnockout = true
+		assert(Visibility.Resolve(c).verdictReadOnlySpectator, "final verdict")
+		c.phase = "ACTIVE"
+		c.isTournamentActive = true
+		local spectator = Visibility.Resolve(c)
+		assert(
+			spectator.spectatorCheerPanel
+				and not spectator.raceInputPads
+				and not spectator.suppressMobileTouchGui,
+			"spectator"
+		)
+		c.hasActiveLanes = false
+		assert(Visibility.Resolve(c).lobbyChromeDock, "empty roster")
+		return "Lobby, bystander, sprint, glide, smash, coast, verdict, spectator"
+	end,
+})
+table.insert(tests, {
+	name = "Test_38_RotationAndThemes",
+	fn = function()
+		local slots = Rotation.Build({ "glide", "off", "run", "run" }, { "run", "glide" })
+		assert(
+			table.concat(slots, ",") == "glide,run,run" and Rotation.ForRound(slots, 4) == "glide",
+			"filtered playlist"
+		)
+		assert(Rotation.ForRound(Rotation.Build({}, { "run" }), 1) == "run", "fallback")
+		assert(not pcall(Rotation.Build, {}, {}), "empty registry")
+		assert(not pcall(Rotation.ForRound, slots, 0), "round zero")
+		local themes = ActiveProfile.worldThemes
+		assert(themes.presets[themes.active], "active theme")
+		for _, palette in themes.presets do
+			for _, color in { palette.deck, palette.trim, palette.track } do
+				assert(color:match("^#%x%x%x%x%x%x$"), "theme color")
+			end
+		end
+		return "Repeat, filter, wrap, fallback, invalid inputs, palettes"
+	end,
+})
+
+table.insert(tests, {
+	name = "Test_39_SprintNoStart",
+	fn = function()
+		local cfg = buildEv00SprintConfig(false)
+		local input = buildEv00RendaConfig()
+		local runner = SprintKinematics.NewRunnerState()
+		local taps = RendaPhysics.NewState(cfg.launchBurstNorm)
+		RendaPhysics.ApplyInputPulse(taps, GameTypes.ACTION_CENTER, input, 1)
+		RendaPhysics.ApplyInputPulse(taps, GameTypes.ACTION_LEFT, input, 0)
+		assert(not taps.hasInput, "non-running or zero-impulse pulse counted")
+		for _ = 1, 1500 do
+			local ev = SprintKinematics.StepRunner(runner, 1, 1, 1, 1 / 60, cfg, taps.hasInput)
+			assert(not ev.triggeredOverdrive and not ev.crossedFinish, "idle milestone")
+		end
+		assert(
+			runner.posNorm == 0 and runner.elapsedSec > 24.99 and not runner.inOverdrive,
+			"idle clock or position"
+		)
+		local late = SprintKinematics.NewRunnerState()
+		SprintKinematics.StepRunner(late, 1, 1, 0, 0.25, cfg, false)
+		RendaPhysics.ApplyInputPulse(taps, GameTypes.ACTION_LEFT, input, 1)
+		SprintKinematics.StepRunner(late, 1, 1, 0, 0.05, cfg, taps.hasInput)
+		assert(
+			taps.hasInput and late.posNorm > 0 and late.elapsedSec >= 0.29,
+			"late start must retain elapsed time"
+		)
+		local entries: { VerdictEngine.SymmetricLaneInput } = {
+			{ laneIndex = 1, userId = 12, scoreValue = 1, rankedValid = true, didNotStart = true },
+			{ laneIndex = 2, userId = 14, scoreValue = 14, rankedValid = true },
+		}
+		local rule: VerdictEngine.EventVerdictRule = {
+			scoreDirection = "lower_is_better",
+			defaultWorldRecord = 9,
+			qualifyingMediumByLevel = { 15 },
+		}
+		local verdicts, wr =
+			VerdictEngine.EvaluateSymmetricBatch(entries, rule, "MEDIUM", 1, 9, "RANKED_TIMETRIAL")
+		assert(
+			verdicts[1].userId == 14
+				and verdicts[2].didNotStart
+				and not verdicts[2].rankedValid
+				and verdicts[2].verdict == "DISQUALIFIED"
+				and wr == 9,
+			"idle lane ranked"
+		)
+		local contestant: TournamentBracket.Contestant =
+			{ id = "u:12", userId = 12, displayName = "Test", archetypeId = "test", isBot = false }
+		local b = TournamentBracket.New({ contestant }, { 2 })
+		local out = TournamentBracket.ResolveRound(
+			b,
+			{ { contestantId = "u:12", laneIndex = 1, scoreValue = 25, didNotStart = true } },
+			0,
+			"lower_is_better"
+		)
+		assert(
+			out.champion == nil and #out.advancing == 0 and b.eliminatedUserIds[12],
+			"idle champion"
+		)
+		return "No start: clock only, no OD, rank or tournament win; late start valid"
+	end,
+})
+
+table.insert(tests, {
+	name = "Test_40_KnockoutJoinAndSpectatorHydration",
+	fn = function()
+		local c: Visibility.UIContext = {
+			phase = "ACTIVE",
+			modeId = "KNOCKOUT_TOURNAMENT",
+			isInHeat = false,
+			isEliminatedInKnockout = false,
+			isTournamentActive = true,
+			hasActiveLanes = true,
+			isQueued = false,
+			activeDrawer = "NONE",
+			eventId = "slice_01_turbo_sprint",
+			gliderPhase = nil,
+		}
+		for _, phase in { "COUNTDOWN", "GO_LAUNCH", "ACTIVE", "BRAKE_COAST", "JUDGING", "RESET" } do
+			c.phase = phase
+			for mask = 0, 7 do
+				c.isEliminatedInKnockout = bit32.btest(mask, 1)
+				c.hasActiveLanes = bit32.btest(mask, 2)
+				c.isTournamentActive = bit32.btest(mask, 4)
+				local v = Visibility.Resolve(c)
+				local watching = mask == 7 and phase ~= "JUDGING" and phase ~= "RESET"
+				-- A completed final can arrive before its read-only verdict.
+				local verdict = (mask == 3 or mask == 7) and phase == "JUDGING"
+				local label = phase .. " snapshot " .. tostring(mask)
+				assert(
+					not v.raceInputPads and not v.raceCenterPad and not v.suppressMobileTouchGui,
+					label
+				)
+				assert(
+					v.raceCameraActive == watching and v.spectatorCameraActive == watching,
+					label
+				)
+				assert(v.spectatorCheerPanel == watching and v.hideRaceCoreGui == watching, label)
+				assert(v.verdictModal == verdict and v.verdictReadOnlySpectator == verdict, label)
+				assert(v.lobbyQueuePartyPanel == (not watching and not verdict), label)
+			end
+		end
+		return "48 knockout snapshot combinations"
+	end,
+})
+
 -- Execute all test suites in deterministic order
 local passed = 0
 local failed = 0

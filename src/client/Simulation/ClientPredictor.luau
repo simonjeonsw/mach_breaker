@@ -178,8 +178,15 @@ function ClientPredictor.Step(
 	local effectiveLeader = if type(leaderPosNorm) == "number"
 		then math.max(leaderPosNorm, self._runner.posNorm)
 		else self._runner.posNorm
-	local stepEvents =
-		SprintKinematics.StepRunner(self._runner, v0, v1, effectiveLeader, dt, self._sprintCfg)
+	local stepEvents = SprintKinematics.StepRunner(
+		self._runner,
+		v0,
+		v1,
+		effectiveLeader,
+		dt,
+		self._sprintCfg,
+		self._renda.hasInput
+	)
 	if stepEvents.triggeredOverdrive then
 		ArchetypePassives.OnOverdriveTriggered(self._passiveRuntime)
 	end
@@ -210,6 +217,9 @@ function ClientPredictor.ReconcileSnapshot(
 		self._runner.posNorm += posError * 0.25
 	end
 
+	if not self._renda.hasInput or laneSnap.posNorm == 0 then
+		return
+	end
 	local speedError = laneSnap.speedNorm - self._renda.speedNorm
 	if math.abs(speedError) >= 0.15 then
 		self._renda.speedNorm += speedError * 0.35
@@ -217,7 +227,11 @@ function ClientPredictor.ReconcileSnapshot(
 end
 
 function ClientPredictor.GetState(self: ClientPredictorInstance): (number, number, number, boolean)
-	return self._runner.posNorm, self._renda.speedNorm, self._combo.stacks, self._runner.inOverdrive
+	local speed = if self._activeEventId == "slice_01_turbo_sprint"
+			and not self._renda.hasInput
+		then 0
+		else self._renda.speedNorm
+	return self._runner.posNorm, speed, self._combo.stacks, self._runner.inOverdrive
 end
 
 return ClientPredictor

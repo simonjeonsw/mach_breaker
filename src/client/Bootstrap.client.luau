@@ -9,6 +9,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterGui = game:GetService("StarterGui")
 
+local UIStateResolver = require(ReplicatedStorage.Shared.MathCore.UIStateResolver)
 local ActiveProfile = require(ReplicatedStorage.Shared.Profiles.ActiveProfile)
 local GameTypes = require(ReplicatedStorage.Shared.Types.GameTypes)
 local NetworkSchema = require(ReplicatedStorage.Shared.Types.NetworkSchema)
@@ -90,12 +91,6 @@ local function setRaceCoreGuiHidden(hidden: boolean)
 	end)
 end
 
-local function setRaceHudVisible(visible: boolean)
-	hud:SetRaceHudVisible(visible)
-	devInspectorUI:SetRaceHudOverlap(visible)
-	toastUI:SetRaceHudVisible(visible)
-end
-
 local function applyCosmeticsToVfx(equippedAuraId: string, equippedFinishId: string)
 	for _, aura in ipairs(ActiveProfile.cosmeticAuras) do
 		if aura.id == equippedAuraId then
@@ -128,101 +123,65 @@ local function isLocalEliminated(tState: any): boolean
 		or tState.eliminatedUserIds[localPlayer.UserId] == true
 end
 
-local function isTournamentSpectatorPanelAllowed(tState: any): boolean
-	if type(tState) ~= "table" then
-		return false
-	end
-	if tState.active ~= true or tState.isComplete == true then
-		return false
-	end
-	if currentPhase == "LOBBY" or currentPhase == "JUDGING" or currentPhase == "RESET" then
-		return false
-	end
-	return true
+local gliderPhase = "RUNWAY"
+local queued = false
+local function visibility(): UIStateResolver.UIVisibilityMap
+	return UIStateResolver.Resolve({
+		phase = currentPhase,
+		modeId = lastStateModeId,
+		isInHeat = localInHeat,
+		isEliminatedInKnockout = isLocalEliminated(lastTournamentState),
+		isTournamentActive = lastTournamentState ~= nil
+			and lastTournamentState.active == true
+			and not lastTournamentState.isComplete,
+		hasActiveLanes = #lastActiveLanes > 0,
+		isQueued = queued,
+		activeDrawer = "NONE",
+		eventId = activeEventId,
+		gliderPhase = gliderPhase,
+	})
 end
 
-local function isKnockoutSpectatorInSession(): boolean
-	return lastStateModeId == "KNOCKOUT_TOURNAMENT"
-		and not localInHeat
-		and #lastActiveLanes > 0
-		and isLocalEliminated(lastTournamentState)
-end
-
--- TASK-041 [P0-1] & TASK-046 [P0-3]: Single deterministic spectator & Lobby reconciliation helper invoked from
--- BOTH StateSync and TournamentSync so packet arrival ordering never hijacks non-participating Lobby players,
--- while allowing eliminated Knockout spectators to view JUDGING round verdicts in read-only mode!
-local function reconcileSpectatorAndLobbyState(): boolean
-	local isSpectating = (
-		isKnockoutSpectatorInSession() and isTournamentSpectatorPanelAllowed(lastTournamentState)
-	)
-	local isSpectatorJudging = (currentPhase == "JUDGING" and isKnockoutSpectatorInSession())
-	cameraDirector:SetSpectatorMode(isSpectating, lastActiveLanes)
-	if isSpectating and lastTournamentState then
+-- Both packets can change spectator eligibility. Never reset a runner on a bracket update.
+local function reconcileSpectatorAndLobbyState()
+	if lastRoundNumber < 0 then
+		return
+	end
+	local v = visibility()
+	cameraDirector:SetSpectatorMode(v.spectatorCameraActive, lastActiveLanes)
+	cameraDirector:SetRaceCameraActive(v.raceCameraActive)
+	setRaceCoreGuiHidden(v.hideRaceCoreGui)
+	hud:ApplyVisibility(v)
+	devInspectorUI:SetRaceHudOverlap(v.devInspectorRaceOverlap)
+	toastUI:SetRaceHudVisible(v.raceTopBar)
+	shopUI:SetLobbyAllowed(v.lobbyChromeDock)
+	retentionUI:SetLobbyAllowed(v.lobbyChromeDock)
+	retentionUI:SetBarsHiddenForVerdict(v.verdictModal)
+	queuePartyUI:SetLobbyAllowed(v.lobbyQueuePartyPanel)
+	if not v.verdictModal then
+		verdictUI:Hide()
+	end
+	if v.spectatorCheerPanel then
 		retentionUI:UpdateSpectatorState(
 			true,
 			cameraDirector:GetSpectatorLane(),
 			lastTournamentState.activeContestants,
 			getLocalCheerPick(lastTournamentState)
 		)
-		if
-			currentPhase == "COUNTDOWN"
-			or currentPhase == "GO_LAUNCH"
-			or currentPhase == "ACTIVE"
-			or currentPhase == "BRAKE_COAST"
-		then
-			setRaceCoreGuiHidden(true)
-			verdictUI:Hide()
-			retentionUI:SetBarsHiddenForVerdict(false)
-			shopUI:SetLobbyAllowed(false)
-			retentionUI:SetLobbyAllowed(false)
-			queuePartyUI:SetLobbyAllowed(false)
-			inputAdapter:SetRaceActive(false)
-			predictor:SetActive(false)
-			cameraDirector:SetRaceCameraActive(true)
-			setRaceHudVisible(true)
-			hud:SetPhaseBanner(
-				if currentPhase == "COUNTDOWN"
-					then "SPECTATING KNOCKOUT..."
-					elseif currentPhase == "BRAKE_COAST" then "FINISH!"
-					else "SPECTATOR CAM",
-				false
-			)
-		end
-	elseif isSpectatorJudging then
-		retentionUI:UpdateSpectatorState(false, 1, nil, nil)
-		setRaceCoreGuiHidden(false)
-		retentionUI:SetBarsHiddenForVerdict(true)
-		shopUI:SetLobbyAllowed(false)
-		retentionUI:SetLobbyAllowed(false)
-		queuePartyUI:SetLobbyAllowed(false)
-		inputAdapter:SetRaceActive(false)
-		predictor:SetActive(false)
-		setRaceHudVisible(false)
-		hud:SetPhaseBanner("VERDICT", false)
 	else
 		retentionUI:UpdateSpectatorState(false, 1, nil, nil)
-		if not localInHeat then
-			setRaceCoreGuiHidden(false)
-			verdictUI:Hide()
-			retentionUI:SetBarsHiddenForVerdict(false)
-			shopUI:SetLobbyAllowed(true)
-			retentionUI:SetLobbyAllowed(true)
-			queuePartyUI:SetLobbyAllowed(true)
-			ghostRenderer:Clear()
-			inputAdapter:SetRaceActive(false)
-			predictor:SetActive(false)
-			cameraDirector:SetRaceCameraActive(false)
-			vfxManager:ResetHeat()
-			setRaceHudVisible(false)
-			hud:SetPhaseBanner(
-				if currentPhase == "LOBBY"
-					then "HELIOS LOBBY — BOARD A NORTH LAUNCH POD!"
-					else "HEAT IN PROGRESS — BROWSE OR BOARD A POD!",
-				false
-			)
-		end
 	end
-	return isSpectating
+	local accepting = localInHeat and (currentPhase == "GO_LAUNCH" or currentPhase == "ACTIVE")
+	if inputAdapter:IsRaceActive() ~= accepting then
+		inputAdapter:SetRaceActive(accepting)
+	end
+	inputAdapter:SetTouchControlsSuppressed(v.suppressMobileTouchGui)
+	if not accepting then
+		predictor:SetActive(false)
+	end
+	if v.spectatorCameraActive then
+		hud:SetPhaseBanner(if currentPhase == "BRAKE_COAST" then "FINISH!" else "SPECTATOR CAM")
+	end
 end
 
 -- 1. Init Phase
@@ -274,7 +233,7 @@ verdictUI:Init(function()
 end)
 
 -- Fix #4 (TASK-040): Mutual Drawer Exclusion (opening Shop closes Daily Quests and vice versa)
-shopUI:Init(function(action: string, category: string, itemId: string)
+shopUI:Init(hud:GetChromeDock(), function(action: string, category: string, itemId: string)
 	remotes.PurchaseRequest:FireServer({
 		action = action,
 		category = category,
@@ -284,7 +243,7 @@ end, function()
 	retentionUI:CloseDrawer()
 end)
 
-retentionUI:Init({
+retentionUI:Init(hud:GetChromeDock(), {
 	onSelectMode = function(modeId: string)
 		localPreferredModeId = modeId
 		hasManualModeSelection = true
@@ -302,7 +261,7 @@ retentionUI:Init({
 	end,
 	onCycleSpectator = function(delta: number)
 		local lane = cameraDirector:CycleSpectatorTarget(delta)
-		if isTournamentSpectatorPanelAllowed(lastTournamentState) and localPlayer then
+		if visibility().spectatorCheerPanel and localPlayer then
 			retentionUI:UpdateSpectatorState(
 				cameraDirector:IsSpectating(),
 				lane,
@@ -426,7 +385,8 @@ remotes.QueueSync.OnClientEvent:Connect(function(qPayload: any)
 				and type(qPayload.queuedByUser) == "table"
 			then qPayload.queuedByUser[uidStr]
 			else nil
-		retentionUI:SetQueueBoardedState(myQueuedMode ~= nil, myQueuedMode)
+		queued = myQueuedMode ~= nil
+		retentionUI:SetQueueBoardedState(queued, myQueuedMode)
 	end
 	if type(qPayload) == "table" and type(qPayload.counts) == "table" then
 		local totalQueued = 0
@@ -458,7 +418,7 @@ remotes.StateSync.OnClientEvent:Connect(function(state: any)
 	lastRoundNumber = nextRound
 	devInspectorUI:UpdatePhase(currentPhase)
 	if phaseChanged and not isGoToActiveContinuation then
-		phaseStartClock = os.clock()
+		phaseStartClock = os.clock() - (state.phaseElapsedSec or 0)
 	end
 
 	-- TASK-040B: StateSync updates activeModeId / activeEventId for the running heat ONLY,
@@ -498,46 +458,26 @@ remotes.StateSync.OnClientEvent:Connect(function(state: any)
 	lastActiveLanes = activeLanes
 	ghostRenderer:UpdateOccupiedLanes(localLaneIndex, lastActiveLanes)
 
-	local isSpectating = reconcileSpectatorAndLobbyState()
-	local isSpectatorJudging = (currentPhase == "JUDGING" and isKnockoutSpectatorInSession())
-
+	if phaseChanged and currentPhase == "COUNTDOWN" then
+		gliderPhase = "RUNWAY"
+		hud:SetGliderPhase(gliderPhase)
+	end
+	reconcileSpectatorAndLobbyState()
 	if not phaseChanged then
 		return
 	end
-
-	-- Part A (No Forced Hijacking): Players NOT in the active heat stay freely browsing HeliosLobbyHub!
-	local isParticipating = inRoster or isSpectating or isSpectatorJudging
-
-	if currentPhase == "LOBBY" or not isParticipating then
-		setRaceCoreGuiHidden(false)
-		verdictUI:Hide()
-		retentionUI:SetBarsHiddenForVerdict(false)
-		shopUI:SetLobbyAllowed(true)
-		retentionUI:SetLobbyAllowed(true)
-		queuePartyUI:SetLobbyAllowed(true)
+	local isSpectating = visibility().spectatorCameraActive
+	if
+		currentPhase == "LOBBY"
+		or currentPhase == "RESET"
+		or (not localInHeat and not isSpectating)
+	then
 		ghostRenderer:Clear()
-		inputAdapter:SetRaceActive(false)
-		predictor:SetActive(false)
-		cameraDirector:SetRaceCameraActive(false)
 		vfxManager:ResetHeat()
 		runnerAnimator:Reset()
-		setRaceHudVisible(false)
-		hud:SetPhaseBanner(
-			if currentPhase == "LOBBY"
-				then "HELIOS LOBBY — BOARD A NORTH LAUNCH POD!"
-				else "HEAT IN PROGRESS — BROWSE OR BOARD A POD!",
-			false
-		)
 		return
 	end
-
 	if currentPhase == "COUNTDOWN" then
-		setRaceCoreGuiHidden(true)
-		verdictUI:Hide()
-		retentionUI:SetBarsHiddenForVerdict(false)
-		shopUI:SetLobbyAllowed(false)
-		retentionUI:SetLobbyAllowed(false)
-		queuePartyUI:SetLobbyAllowed(false)
 		predictor:SetRunContext(activeModeId, equippedArchetypeId)
 		predictor:ResetForHeat(localLaneIndex)
 		interpolator:Reset()
@@ -547,15 +487,15 @@ remotes.StateSync.OnClientEvent:Connect(function(state: any)
 		lastLrMask = GameTypes.ACTION_NONE
 		clientAltStreak = 0
 		wasInOverdrive = false
-		inputAdapter:SetRaceActive(false)
-		inputAdapter:SetTouchControlsSuppressed(not isSpectating)
-		cameraDirector:SetRaceCameraActive(true)
-		setRaceHudVisible(true)
 		hud:SetPhaseBanner(
-			if isSpectating then "SPECTATING KNOCKOUT..." else "READY... SET...",
-			not isSpectating
+			if isSpectating
+				then "SPECTATING KNOCKOUT..."
+				elseif state.qualifyingTarget then string.format(
+					"TARGET  %.2fs",
+					state.qualifyingTarget
+				)
+				else "READY... SET..."
 		)
-
 		countdownToken += 1
 		local myToken = countdownToken
 		for step = 1, 3 do
@@ -566,65 +506,27 @@ remotes.StateSync.OnClientEvent:Connect(function(state: any)
 			end)
 		end
 	elseif currentPhase == "GO_LAUNCH" or currentPhase == "ACTIVE" then
-		setRaceCoreGuiHidden(true)
-		shopUI:SetLobbyAllowed(false)
-		retentionUI:SetLobbyAllowed(false)
-		queuePartyUI:SetLobbyAllowed(false)
-		local shouldRaceInputBeActive = not isSpectating
-		if not shouldRaceInputBeActive then
-			inputAdapter:SetRaceActive(false)
-		elseif not inputAdapter:IsRaceActive() then
-			inputAdapter:SetRaceActive(true)
-		end
 		predictor:SetActive(not isSpectating and activeEventId == "slice_01_turbo_sprint")
 		if currentPhase == "GO_LAUNCH" then
 			audioHaptics:PlayGoHorn()
 		end
-		setRaceHudVisible(true)
 		hud:SetPhaseBanner(
-			if isSpectating then "SPECTATOR CAM" else "GO!! MASH L <-> R!",
-			not isSpectating
+			if isSpectating
+				then "SPECTATOR CAM"
+				elseif state.qualifyingTarget then string.format(
+					"BEAT  %.2fs",
+					state.qualifyingTarget
+				)
+				else "GO!"
 		)
 	elseif currentPhase == "BRAKE_COAST" then
-		setRaceCoreGuiHidden(true)
-		shopUI:SetLobbyAllowed(false)
-		retentionUI:SetLobbyAllowed(false)
-		queuePartyUI:SetLobbyAllowed(false)
-		inputAdapter:SetRaceActive(false)
-		predictor:SetActive(false)
 		if not isSpectating then
 			vfxManager:TriggerFinishExplosion(localLaneIndex)
 			audioHaptics:PlayFinishChime()
 		end
-		setRaceHudVisible(true)
-		hud:SetPhaseBanner("FINISH!", false)
+		hud:SetPhaseBanner("FINISH!")
 	elseif currentPhase == "JUDGING" then
-		setRaceCoreGuiHidden(false)
-		-- Fix #4 (TASK-040): Hide LobbyModeBar / LobbyEventBar while VerdictCard is open during JUDGING!
-		retentionUI:SetBarsHiddenForVerdict(true)
-		local allowLobbyDrawers = not isSpectatorJudging
-		shopUI:SetLobbyAllowed(allowLobbyDrawers)
-		retentionUI:SetLobbyAllowed(allowLobbyDrawers)
-		queuePartyUI:SetLobbyAllowed(false)
-		retentionUI:UpdateSpectatorState(false, 1, nil, nil)
-		inputAdapter:SetRaceActive(false)
 		vfxManager:ResetHeat()
-		setRaceHudVisible(false)
-		hud:SetPhaseBanner("VERDICT", false)
-	elseif currentPhase == "RESET" then
-		setRaceCoreGuiHidden(false)
-		verdictUI:Hide()
-		retentionUI:SetBarsHiddenForVerdict(false)
-		shopUI:SetLobbyAllowed(true)
-		retentionUI:SetLobbyAllowed(true)
-		queuePartyUI:SetLobbyAllowed(true)
-		retentionUI:UpdateSpectatorState(false, 1, nil, nil)
-		ghostRenderer:Clear()
-		cameraDirector:SetRaceCameraActive(false)
-		vfxManager:ResetHeat()
-		runnerAnimator:Reset()
-		setRaceHudVisible(false)
-		hud:SetPhaseBanner("RETURNING TO HELIOS LOBBY...", false)
 	end
 end)
 
@@ -712,15 +614,15 @@ remotes.VerdictSync.OnClientEvent:Connect(function(payload: any)
 	if type(payload) ~= "table" or not localPlayer then
 		return
 	end
-	local isSpecVerdict = (
-		not localInHeat
-		and (payload.modeId == "KNOCKOUT_TOURNAMENT" or lastStateModeId == "KNOCKOUT_TOURNAMENT")
-		and isLocalEliminated(lastTournamentState)
-	)
-	if not localInHeat and not isSpecVerdict then
+	local v = visibility()
+	if
+		not v.verdictModal
+		or payload.roundNumber ~= lastRoundNumber
+		or payload.eventId ~= activeEventId
+	then
 		return
 	end
-	retentionUI:SetBarsHiddenForVerdict(true)
+	local isSpecVerdict = v.verdictReadOnlySpectator
 	verdictUI:ShowVerdicts(
 		localPlayer.UserId,
 		payload.verdicts or {},
@@ -728,7 +630,9 @@ remotes.VerdictSync.OnClientEvent:Connect(function(payload: any)
 		payload.personalBestByLane,
 		payload.scoreUnit,
 		payload.medalsAwardedByLane,
-		isSpecVerdict
+		isSpecVerdict,
+		payload.previousBest,
+		activeEventId
 	)
 end)
 
@@ -808,7 +712,12 @@ RunService.RenderStepped:Connect(function(dt: number)
 		ghostRenderer:Step(elapsed)
 
 		if activeEventId == "ev01_aero_glider" then
-			hud:SetGliderPhase(interpolator:GetLocalGliderPhase(followLane))
+			local nextPhase = interpolator:GetLocalGliderPhase(followLane)
+			if nextPhase ~= gliderPhase then
+				gliderPhase = nextPhase
+				hud:SetGliderPhase(gliderPhase)
+				hud:ApplyVisibility(visibility())
+			end
 		end
 
 		local secondaryNorm = if activeEventId == "ev01_aero_glider"

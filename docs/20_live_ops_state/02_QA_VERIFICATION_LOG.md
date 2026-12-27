@@ -799,3 +799,54 @@ rojo build EXIT=0
 [PLAYTEST-RETURN] ActiveArenaPresent=false HeliosLobbyHubPresent=true ReturnPos=(-0.0,3.8,-200.0) WalkSpeed=16 JumpPower=50 JumpHeight=7.2 AutoRequeued='QUEUED: RANKED_TIMETRIAL 1/8 (5s)'
 [LobbyQueueService] simonjeonsw left queue (browsing Lobby)
 ```
+
+
+## 2026-12-26 KST · Codex · Local review after TASK-046
+
+Status FAILED_GATE [G-UI-AUDIT]. Detailed paired geometry in 05_GAMEPLAY_REVIEW_KO.md. Historical observations from this review session, not a new release pass.
+
+- Original Lune run and isolated verification output excerpts (separate runs, in order below). Formatting failure exit 1, isolated formatted copy exit 0 using cached definitions. No format change applied to the project.
+
+    Lune Test Summary: 36 passed, 0 failed.
+    [FAIL] Gate aborted at '2/9 [G-STATIC] StyLua Formatting Check' (exit code 1)
+    [OK] ALL 9 VERIFICATION GATES PASSED (EXIT 0)
+
+- Studio MCP, existing local build.rbxl, Client, 1505 x 602. Count visible GuiButtons through enabled ancestors and compare pairs with intersection >= 2px on both axes. 16 buttons, 7 intersecting pairs. Selected raw observations:
+
+    PhaseLabel LOBBY
+    TelemetryPill LOBBY | Q:0
+    LeftThumbPad x ShopToggleButton 113.711121, 31.7722168
+    RightThumbPad x InviteFriendsButton 100.333374, 23.4111023
+    ContentId: rbxassetid://203785492 failed due to: Asset type does not match requested type
+    Game Stopped
+
+- Inventory only, no import. Registry statuses 9 3d_normalized, 4 approved_2d_lineup, 9 approved_2d. Test-Path on registered conceptSheetPath returned 0 existing paths. Local Blender CLI returned Blender 5.3.1.
+
+## 2026-12-26 · Sprint foundation · local build.rbxl
+
+Final verify_all exit 0 (local type definitions and Selene cache). Desktop Studio prior to touch adjustment, one human with bots, 1505×602. Clicked Quick Join and Retry, used A/D. Native lane 1. Selected raw lines from separate runs:
+
+    Lune Test Summary: 38 passed, 0 failed.
+    [OK] ALL 9 VERIFICATION GATES PASSED (EXIT 0)
+    [TurboSprint] Lane 1 (simonjeonsw) FINISH @ 13.78s
+    [MatchService] Round 2 RESET complete | ActiveArenaPresent=false | HeliosLobbyHubPresent=true
+    [TurboSprint] Lane 1 (simonjeonsw) FINISH @ 14.42s
+    Headline=DISQUALIFIED  14.42s/NearMissHint=00.22s to qualify. Alternate left and right without a pause. | overlaps=0
+
+Final iPhone 13 simulation (landscape). Visible button/text box intersections >=2px, including JumpButton, went from five to zero. Queued via normal client queue request. Lobby, boarding, countdown, active sprint, finish and verdict sampled. No live multi-client, full CoreGui, frame-zero or hardware certification. Temporary prop cloned anchored and noncolliding on test server. Returned to Edit, default device.
+
+    PhaseLabel=TARGET  15.80s/ComboLabel=Alternate LEFT and RIGHT to beat the train. | overlaps=0
+    PhaseLabel=FINISH! | overlaps=0
+    Headline=DISQUALIFIED  25.00s/NearMissHint=09.20s to qualify. Alternate left and right without a pause. | overlaps=0
+
+## Sprint no-start guard · local b5c83ea + working changes
+
+verify_all exit 0. Studio desktop, one player with bots. No input left wallet at 100. Retry with A/D reached 260. Selected excerpts:
+
+    Lune Test Summary: 39 passed, 0 failed.
+    [OK] ALL 9 VERIFICATION GATES PASSED (EXIT 0)
+    NO START
+    No race rewards this time
+    100 COINS  |  0 MEDALS
+    Headline=QUALIFIED!  13.11s/NearMissHint=ONLY 03.91s FROM WORLD RECORD (09.20s)! | overlaps=0
+    +160 Apex Coins Earned  |  NEW PERSONAL BEST!

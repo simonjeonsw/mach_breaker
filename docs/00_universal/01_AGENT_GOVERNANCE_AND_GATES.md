@@ -55,3 +55,13 @@ NEVER enable all MCP servers simultaneously. Follow `configs/stage-mcp-profiles.
 2. **Zero DRM / Anti-Cheat Bypass**: Never inspect, bypass, or disable DRM, copy protection, license checks, or online anti-cheat systems.
 3. **Zero Committed Secrets**: Open Cloud API keys, third-party AI keys, and webhooks live strictly in `.env` (gitignored) or CI/CD secrets.
 4. **Paid Resource Confirmation**: Never trigger paid API calls, cloud plan upgrades, paid uploads, or ad spend without explicit Human Director approval.
+
+## 6. Cross-agent continuity (effective 2026-12-26, owner request)
+
+Every agent using this checkout must read AGENTS.md, docs/20_live_ops_state/00_PROJECT_COMPASS_KO.md and the CURRENT section of docs/20_live_ops_state/01_HANDOFF_STATE.md at session start. Reconcile these with the actual branch, working tree, target place and latest owner instructions. Preserve others' work.
+
+Keep one active objective with explicit scope and acceptance criteria. Record important goal, design, plan and priority changes with date, reason and approval status in the compass as they occur. Record reproduction and verification evidence in the QA ledger. Keep proposals separate from decisions. Do not silently expand scope or mark untested work complete.
+
+Before switching tasks, handing off or stopping, including on failure, refresh CURRENT with date, baseline, work and files changed, verification scope, remaining issues, next concrete step, and local/commit/remote status. Retain earlier evidence as history. Keep owner-facing summaries in Korean. Do not rely on chat memory, log secrets or infer permission to publish or push.
+
+2026-12-26 owner clarification (supersedes earlier frequency instructions): batch meaningful changes, decisions and evidence into one compact checkpoint per milestone or requested handoff. No document churn for routine checks or individual edits. Keep the owner's long-term direction available across agents.

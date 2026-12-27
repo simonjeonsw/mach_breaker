@@ -5,6 +5,7 @@
 -- Boarded / Queued: Crisp Bottom-Center DOORS-Style Boarding Dock (LAUNCH NOW! + EXIT POD).
 
 local Players = game:GetService("Players")
+local touch = game:GetService("UserInputService").TouchEnabled
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SocialService = game:GetService("SocialService")
 
@@ -92,7 +93,7 @@ function QueueAndPartyUI.new(): QueueAndPartyUIInstance
 		_isQueued = false,
 		_canStartNow = true,
 		_inParty = false,
-		_lobbyAllowed = true,
+		_lobbyAllowed = false,
 	}, QueueAndPartyUI)
 end
 
@@ -194,10 +195,12 @@ function QueueAndPartyUI.Init(self: QueueAndPartyUIInstance, callbacks: QueueAnd
 	local panel = Instance.new("Frame")
 	panel.Name = "LobbyQueuePartyPanel"
 	panel.AnchorPoint = Vector2.new(1, 1)
-	panel.Position = UDim2.new(1, -14, 1, -16)
+	-- Keep Roblox touch controls available while walking around the lobby.
+	panel.Position = if touch then UDim2.new(1, -14, 0.48, 0) else UDim2.new(1, -14, 1, -16)
 	panel.Size = UDim2.fromOffset(266, 136)
 	panel.BackgroundColor3 = COLOR_DARK
 	panel.BackgroundTransparency = 0.14
+	panel.Visible = false
 	panel.Parent = gui
 	self._panel = panel
 

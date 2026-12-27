@@ -97,7 +97,8 @@ function SprintKinematics.StepRunner(
 	speedEndNorm: number,
 	leaderPosNorm: number,
 	dt: number,
-	config: SprintConfig
+	config: SprintConfig,
+	hasStarted: boolean?
 ): SprintStepEvents
 	local events: SprintStepEvents = {
 		triggeredOverdrive = false,
@@ -116,6 +117,13 @@ function SprintKinematics.StepRunner(
 
 	if runner.finished then
 		runner.animationPlaybackSpeed = 0.6
+		return events
+	end
+
+	-- The race clock runs while a player waits. Do not let the speed floor
+	-- carry an untouched lane into overdrive or across the line.
+	if hasStarted == false then
+		runner.animationPlaybackSpeed = 0
 		return events
 	end
 

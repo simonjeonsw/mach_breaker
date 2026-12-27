@@ -111,7 +111,7 @@ function ModeAndRetentionUI.new(): ModeAndRetentionUIInstance
 		_broadcastTitle = nil :: TextLabel?,
 		_broadcastSub = nil :: TextLabel?,
 		_broadcastToken = 0,
-		_lobbyAllowed = true,
+		_lobbyAllowed = false,
 		_isQueueBoarded = false,
 		_verdictOpen = false,
 		_dailyOpen = false,
@@ -243,6 +243,7 @@ end
 
 function ModeAndRetentionUI.Init(
 	self: ModeAndRetentionUIInstance,
+	dock: Frame,
 	callbacks: ModeAndRetentionCallbacks
 )
 	self._callbacks = callbacks
@@ -394,12 +395,13 @@ function ModeAndRetentionUI.Init(
 	-- 1C. Compact Lobby Wallet Pill (Bottom-Left cleanly above LOADOUT & SHOP button!)
 	local walletPill = Instance.new("Frame")
 	walletPill.Name = "LobbyWalletPill"
-	walletPill.AnchorPoint = Vector2.new(0, 1)
-	walletPill.Position = UDim2.new(0, 14, 1, -104)
+	walletPill.Visible = false
+	walletPill.LayoutOrder = 2
 	walletPill.Size = UDim2.fromOffset(162, 28)
 	walletPill.BackgroundColor3 = COLOR_DARK
 	walletPill.BackgroundTransparency = 0.14
-	walletPill.Parent = gui
+	walletPill.Parent = dock
+	self._janitor:Add(walletPill, "Destroy")
 	self._walletPill = walletPill
 
 	local wpCorner = Instance.new("UICorner")
@@ -427,8 +429,8 @@ function ModeAndRetentionUI.Init(
 	-- 2. Daily Quests & Streak Toggle Button (Bottom-Left Safe Area, 100% clear of top-left CoreGui/Chat!)
 	local dailyBtn = Instance.new("TextButton")
 	dailyBtn.Name = "DailyQuestsToggle"
-	dailyBtn.AnchorPoint = Vector2.new(0, 1)
-	dailyBtn.Position = UDim2.new(0, 14, 1, -18)
+	dailyBtn.Visible = false
+	dailyBtn.LayoutOrder = 4
 	dailyBtn.Size = UDim2.fromOffset(152, 34)
 	dailyBtn.BackgroundColor3 = COLOR_GOLD
 	dailyBtn.Font = Enum.Font.GothamBlack
@@ -436,7 +438,8 @@ function ModeAndRetentionUI.Init(
 	dailyBtn.TextColor3 = COLOR_DARK
 	dailyBtn.Text = "DAILY QUESTS"
 	dailyBtn.Selectable = true
-	dailyBtn.Parent = gui
+	dailyBtn.Parent = dock
+	self._janitor:Add(dailyBtn, "Destroy")
 	self._dailyToggleBtn = dailyBtn
 
 	local dbCorner = Instance.new("UICorner")

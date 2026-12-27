@@ -17,6 +17,7 @@ export type RendaConfig = {
 }
 
 export type RendaState = {
+	hasInput: boolean,
 	speedNorm: number, -- [0, 1] normally; uncapped when uncappedZeroDragMode == true
 	lastActionMask: number,
 	timeSinceLastPressSec: number,
@@ -38,6 +39,7 @@ local RendaPhysics = {}
 
 function RendaPhysics.NewState(initialSpeedNorm: number?): RendaState
 	return {
+		hasInput = false,
 		speedNorm = initialSpeedNorm or 0,
 		lastActionMask = GameTypes.ACTION_NONE,
 		timeSinceLastPressSec = 10.0,
@@ -161,6 +163,9 @@ function RendaPhysics.ApplyInputPulse(
 	end
 
 	local delta = baseImpulse * mult
+	if delta > 0 then
+		state.hasInput = true
+	end
 	local nextSpeed = state.speedNorm + delta
 	if not config.uncappedZeroDragMode then
 		nextSpeed = math.min(1.0, nextSpeed)

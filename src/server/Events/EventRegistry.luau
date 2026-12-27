@@ -35,7 +35,7 @@ function EventRegistry.GetEnabledEventIds(): { string }
 end
 
 function EventRegistry.IsSupported(eventId: string): boolean
-	return FACTORIES[eventId] ~= nil
+	return table.find(EventRegistry.GetEnabledEventIds(), eventId) ~= nil
 end
 
 function EventRegistry.CreateEvent(eventId: string): IEventModule.IEventModule

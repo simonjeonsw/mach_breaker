@@ -1,5 +1,9 @@
 # Universal Roblox Game Factory Template (Multi-Agent OS)
 
+**Mach_Breakers 작업 시작** · [공통 지침](AGENTS.md) · [게임 목표와 제작 순서](docs/20_live_ops_state/00_PROJECT_COMPASS_KO.md) · [최신 인수인계](docs/20_live_ops_state/01_HANDOFF_STATE.md) · [게임 평가서](docs/20_live_ops_state/05_GAMEPLAY_REVIEW_KO.md)
+
+All agents should follow AGENTS.md and the current handoff. The template overview below is background, not the active work queue.
+
 A reusable, completely parameterized master template for researching reference games (clean-room), designing systems, engineering Roblox Studio games via **Google Antigravity + Roblox Studio MCP + Rojo**, normalizing AI 3D assets via **Blender MCP**, directing animations via **Animation Event Markers**, and deploying via **Open Cloud CI/CD**.
 
 ## Role Division (Brain vs. Hands)

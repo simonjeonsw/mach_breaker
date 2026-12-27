@@ -9,6 +9,12 @@ local Janitor = require(ReplicatedStorage.Packages.Janitor)
 local ActiveProfile = require(ReplicatedStorage.Shared.Profiles.ActiveProfile)
 local GameTypes = require(ReplicatedStorage.Shared.Types.GameTypes)
 local Remotes = require(ReplicatedStorage.Shared.Network.Remotes)
+local EventRotation = require(ReplicatedStorage.Shared.MathCore.EventRotation)
+local EventRegistry = require(script.Parent.Parent.Events.EventRegistry)
+local playlist = EventRotation.Build(
+	ActiveProfile.tournamentConfig.eventRotation,
+	EventRegistry.GetEnabledEventIds()
+)
 local TournamentBracket = require(ReplicatedStorage.Shared.MathCore.TournamentBracket)
 local EconomyService = require(script.Parent.Parent.Economy.EconomyService)
 local DataService = require(script.Parent.Parent.Persistence.DataService)
@@ -102,11 +108,10 @@ function TournamentService.IsActive(self: TournamentServiceInstance): boolean
 end
 
 function TournamentService.GetActiveRoundEventId(self: TournamentServiceInstance): string
-	local rot = ActiveProfile.tournamentConfig.eventRotation
 	local roundIdx = if self._bracket and not self._bracket.isComplete
 		then self._bracket.roundIndex
 		else 1
-	return rot[((roundIdx - 1) % #rot) + 1] or "slice_01_turbo_sprint"
+	return EventRotation.ForRound(playlist, roundIdx)
 end
 
 function TournamentService.Reset(self: TournamentServiceInstance)
@@ -119,10 +124,16 @@ function TournamentService.Reset(self: TournamentServiceInstance)
 	end
 end
 
-function TournamentService._broadcastBracket(self: TournamentServiceInstance)
+local function syncBracket(self: TournamentServiceInstance, player: Player?)
 	local remotes = self._remotes
 	local bracket = self._bracket
-	if not remotes or not bracket then
+	if not remotes then
+		return
+	end
+	if not bracket then
+		if player then
+			remotes.TournamentSync:FireClient(player, { active = false })
+		end
 		return
 	end
 
@@ -147,7 +158,7 @@ function TournamentService._broadcastBracket(self: TournamentServiceInstance)
 		cheerPicksStr[tostring(uid)] = pickId
 	end
 
-	remotes.TournamentSync:FireAllClients({
+	local packet = {
 		active = not bracket.isComplete,
 		isComplete = bracket.isComplete,
 		roundIndex = bracket.roundIndex,
@@ -155,13 +166,22 @@ function TournamentService._broadcastBracket(self: TournamentServiceInstance)
 		targetCutoff = TournamentBracket.GetTargetCutoff(bracket),
 		isFinalRound = TournamentBracket.IsFinalRound(bracket),
 		eventId = self:GetActiveRoundEventId(),
-		eventRotation = ActiveProfile.tournamentConfig.eventRotation,
+		eventRotation = playlist,
 		activeContestants = finalists,
 		eliminatedUserIds = eliminatedStr,
 		cheerPicks = cheerPicksStr,
 		cheerBonusCoins = ActiveProfile.tournamentConfig.cheerPredictionBonusCoins,
 		championName = if bracket.champion then bracket.champion.displayName else nil,
-	})
+	}
+	if player then
+		remotes.TournamentSync:FireClient(player, packet)
+	else
+		remotes.TournamentSync:FireAllClients(packet)
+	end
+end
+
+function TournamentService._broadcastBracket(self: TournamentServiceInstance)
+	syncBracket(self, nil)
 end
 
 function TournamentService.PrepareRoundRoster(
@@ -281,6 +301,7 @@ function TournamentService.ResolveRoundVerdicts(
 		if cid then
 			table.insert(roundResults, {
 				contestantId = cid,
+				didNotStart = v.didNotStart,
 				laneIndex = v.laneIndex,
 				scoreValue = v.scoreValue,
 			})
@@ -359,6 +380,12 @@ function TournamentService.ResolveRoundVerdicts(
 end
 
 function TournamentService.Start(self: TournamentServiceInstance)
+	self._janitor:Add(Players.PlayerAdded:Connect(function(player: Player)
+		syncBracket(self, player)
+	end))
+	for _, player in Players:GetPlayers() do
+		syncBracket(self, player)
+	end
 	-- TASK-041 [P1-3]: Cleanly handle mid-tournament disconnects & abort bot-only brackets
 	self._janitor:Add(Players.PlayerRemoving:Connect(function(player: Player)
 		local bracket = self._bracket

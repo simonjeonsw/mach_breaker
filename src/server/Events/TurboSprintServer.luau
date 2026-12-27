@@ -18,6 +18,7 @@ local RhythmCombo = require(ReplicatedStorage.Shared.MathCore.RhythmCombo)
 local SprintKinematics = require(ReplicatedStorage.Shared.MathCore.SprintKinematics)
 local BotController = require(ReplicatedStorage.Shared.MathCore.BotController)
 local VerdictEngine = require(ReplicatedStorage.Shared.MathCore.VerdictEngine)
+local WorldTheme = require(script.Parent.Parent.Visuals.WorldTheme)
 local AssetTemplateResolver = require(script.Parent.Parent.Visuals.AssetTemplateResolver)
 local PlayerAvatarRigFactory = require(script.Parent.Parent.Visuals.PlayerAvatarRigFactory)
 
@@ -269,7 +270,7 @@ function TurboSprintServer._spawnGreyboxArena(self: TurboSprintServerInstance)
 	local chevronZ = 10.0
 	while chevronZ <= self._trackLengthStuds - 10.0 do
 		local isOd = (chevronZ >= overdriveZ)
-		local chevColor = if isOd then Color3.fromRGB(255, 208, 0) else Color3.fromRGB(0, 212, 255)
+		local chevColor = if isOd then Color3.fromRGB(255, 208, 0) else WorldTheme.Track
 		for _, side in ipairs({ -1, 1 }) do
 			local tag = if side < 0 then "L" else "R"
 			makePart(
@@ -324,7 +325,7 @@ function TurboSprintServer._spawnGreyboxArena(self: TurboSprintServerInstance)
 		lbl.TextScaled = true
 		lbl.TextColor3 = if zDist >= overdriveZ
 			then Color3.fromRGB(255, 208, 0)
-			else Color3.fromRGB(0, 212, 255)
+			else WorldTheme.Track
 		lbl.Text = string.format("%dm", distM)
 		lbl.Parent = bill
 	end
@@ -437,7 +438,7 @@ function TurboSprintServer._spawnGreyboxArena(self: TurboSprintServerInstance)
 		"MaglevCobaltGuideStrip",
 		Vector3.new(1.6, 0.3, totalDeckLen),
 		CFrame.new(MAGLEV_X_OFFSET, 0.15, totalDeckCenterZ),
-		Color3.fromRGB(0, 212, 255),
+		WorldTheme.Track,
 		Enum.Material.Neon,
 		arena,
 		0.25
@@ -678,7 +679,11 @@ function TurboSprintServer.Step(
 		if lane.runner.posNorm > leaderPos then
 			leaderPos = lane.runner.posNorm
 		end
-		if not lane.roster.isBot and lane.runner.posNorm >= humanLeaderPos then
+		if
+			not lane.roster.isBot
+			and lane.renda.hasInput
+			and lane.runner.posNorm >= humanLeaderPos
+		then
 			humanLeaderPos = lane.runner.posNorm
 			humanLeaderSpeed = lane.renda.speedNorm
 		end
@@ -728,8 +733,15 @@ function TurboSprintServer.Step(
 		local v0 = lane.renda.speedNorm
 		local v1 = RendaPhysics.Step(lane.renda, dt, lane.rendaCfg, relief)
 
-		local stepEvents =
-			SprintKinematics.StepRunner(lane.runner, v0, v1, leaderPos, dt, lane.sprintCfg)
+		local stepEvents = SprintKinematics.StepRunner(
+			lane.runner,
+			v0,
+			v1,
+			leaderPos,
+			dt,
+			lane.sprintCfg,
+			lane.roster.isBot or lane.renda.hasInput
+		)
 
 		if stepEvents.triggeredOverdrive then
 			ArchetypePassives.OnOverdriveTriggered(lane.passiveRuntime)
@@ -784,7 +796,9 @@ function TurboSprintServer.GetSnapshot(
 			lanesOut[i] = {
 				laneIndex = i,
 				posNorm = math.clamp(lane.runner.posNorm, 0, 1),
-				speedNorm = math.clamp(lane.renda.speedNorm, 0, 1),
+				speedNorm = if lane.roster.isBot or lane.renda.hasInput
+					then math.clamp(lane.renda.speedNorm, 0, 1)
+					else 0,
 				isOverdrive = lane.runner.inOverdrive,
 				isFinished = lane.runner.finished,
 			}
@@ -837,6 +851,7 @@ function TurboSprintServer.EvaluateVerdicts(
 				laneIndex = i,
 				userId = lane.roster.userId,
 				scoreValue = roundedTime,
+				didNotStart = not lane.roster.isBot and not lane.renda.hasInput,
 				rankedValid = lane.rankedValid,
 			})
 		end

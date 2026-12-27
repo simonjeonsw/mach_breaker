@@ -58,6 +58,7 @@ export type RaceSnapshot = {
 }
 
 export type LaneVerdict = {
+	didNotStart: boolean?,
 	laneIndex: number,
 	userId: number?,
 	scoreValue: number,

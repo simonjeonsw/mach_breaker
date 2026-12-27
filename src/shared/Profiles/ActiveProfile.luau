@@ -125,6 +125,11 @@ export type EventStageSpec = {
 	scoreUnit: string,
 }
 
+export type WorldThemeSpec = {
+	active: string,
+	presets: { [string]: { deck: string, trim: string, track: string } },
+}
+
 export type ActiveProfileType = {
 	aiBotController: {
 		botSkillTiers: { [string]: BotSkillTier },
@@ -250,6 +255,7 @@ export type ActiveProfileType = {
 		eventRotation: { string },
 		rounds: { number },
 	},
+	worldThemes: WorldThemeSpec,
 	uiTheme: UiThemeSpec,
 	visualsAndTraining: {
 		atmosphereDensity: number,
@@ -1115,6 +1121,26 @@ local ActiveProfile: ActiveProfileType = {
 		trainingSprintWalkSpeed = 28,
 		trainingWarmupRewardCoins = 5,
 		trainingWarmupRewardCooldownSec = 30,
+	},
+	worldThemes = {
+		active = "orbital",
+		presets = {
+			harvest = {
+				deck = "#382938",
+				track = "#FFAA65",
+				trim = "#FF8359",
+			},
+			orbital = {
+				deck = "#1E2638",
+				track = "#00D4FF",
+				trim = "#0066FF",
+			},
+			winter = {
+				deck = "#203955",
+				track = "#B5F4FF",
+				trim = "#70D8FF",
+			},
+		},
 	},
 }
 

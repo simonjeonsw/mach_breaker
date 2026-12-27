@@ -71,6 +71,7 @@ export type MatchServiceInstance = typeof(setmetatable(
 		_phase: GameTypes.MatchPhase,
 		_roundNumber: number,
 		_phaseElapsedSec: number,
+		_phaseDurationSec: number,
 		_raceElapsedSec: number,
 		_snapshotAccumSec: number,
 		_brakeFinalSnapshotResent: boolean,
@@ -149,6 +150,7 @@ function MatchService.new(): MatchServiceInstance
 		_phase = "LOBBY" :: GameTypes.MatchPhase,
 		_roundNumber = 0,
 		_phaseElapsedSec = 0,
+		_phaseDurationSec = ActiveProfile.session.lobbyWaitSec,
 		_raceElapsedSec = 0,
 		_snapshotAccumSec = 0,
 		_brakeFinalSnapshotResent = false,
@@ -269,11 +271,26 @@ function MatchService._refreshJumbotron(self: MatchServiceInstance)
 	self._environmentService:UpdateJumbotron(records, self._latestChampionText)
 end
 
-function MatchService._broadcastState(self: MatchServiceInstance, durationSec: number)
+local function sendState(self: MatchServiceInstance, player: Player?)
 	if not self._remotes then
 		return
 	end
-	self._remotes.StateSync:FireAllClients({
+	local target: number? = nil
+	if self._event.EventId == "slice_01_turbo_sprint" then
+		for _, ev in ActiveProfile.stagesOrEvents do
+			if ev.id == self._event.EventId then
+				target = VerdictEngine.GetQualifyingThreshold({
+					scoreDirection = self._event.ScoreDirection,
+					defaultWorldRecord = ev.defaultWorldRecord,
+					qualifyingByDifficulty = ev.qualifyingByDifficulty,
+					qualifyingMediumByLevel = ev.qualifyingMediumByLevel,
+				}, "MEDIUM", math.clamp(self._roundNumber, 1, 8))
+				break
+			end
+		end
+	end
+	local packet = {
+		qualifyingTarget = target,
 		phase = self._phase,
 		roundNumber = self._roundNumber,
 		modeId = self._activeMode,
@@ -285,9 +302,20 @@ function MatchService._broadcastState(self: MatchServiceInstance, durationSec: n
 		scoreDirection = self._event.ScoreDirection,
 		selectedEventId = self._selectedEventId,
 		serverTime = os.clock(),
-		phaseDurationSec = durationSec,
+		phaseDurationSec = self._phaseDurationSec,
+		phaseElapsedSec = self._phaseElapsedSec,
 		laneRoster = self._roster,
-	})
+	}
+	if player then
+		self._remotes.StateSync:FireClient(player, packet)
+	else
+		self._remotes.StateSync:FireAllClients(packet)
+	end
+end
+
+function MatchService._broadcastState(self: MatchServiceInstance, durationSec: number)
+	self._phaseDurationSec = durationSec
+	sendState(self, nil)
 end
 
 function MatchService._wireEventCallbacks(self: MatchServiceInstance)
@@ -710,6 +738,7 @@ function MatchService._transition(
 		end
 		self:_broadcastState(ActiveProfile.session.finishCoastHoldSec)
 	elseif nextPhase == "JUDGING" then
+		self:_broadcastState(ActiveProfile.session.resultScreenSec)
 		-- Fix #3 (TASK-040): Pass persistent session World Record so switching events NEVER resets WR!
 		local currentSessionWr = self._sessionWorldRecordByEvent[self._event.EventId]
 		local verdicts = self._event:EvaluateVerdicts(
@@ -720,6 +749,7 @@ function MatchService._transition(
 		local rewardMap: { [number]: number } = {}
 		local medalsMap: { [number]: number } = {}
 		local pbMap: { [number]: boolean } = {}
+		local previousByUser: { [number]: number } = {}
 		local rewards = ActiveProfile.economy.matchRewards
 		local unitSuffix = self._event.ScoreUnit
 		local totalParticipants = #verdicts
@@ -738,6 +768,10 @@ function MatchService._transition(
 						rank
 					)
 				)
+			end
+			if v.userId ~= nil and v.didNotStart then
+				rewardMap[v.laneIndex] = 0
+				continue
 			end
 			if v.userId ~= nil then
 				if self._funnelService then
@@ -832,6 +866,9 @@ function MatchService._transition(
 							v.verdict,
 							self._event.ScoreDirection
 						)
+						if pbOutcome.previousBestSec then
+							previousByUser[v.userId] = pbOutcome.previousBestSec
+						end
 						if pbOutcome.isPersonalBest then
 							isPersonalBest = true
 							pbMap[v.laneIndex] = true
@@ -885,19 +922,21 @@ function MatchService._transition(
 		self:_refreshJumbotron()
 
 		if self._remotes then
-			self._remotes.VerdictSync:FireAllClients({
-				roundNumber = self._roundNumber,
-				modeId = self._activeMode,
-				eventId = self._event.EventId,
-				eventDisplayName = self._event.DisplayName,
-				scoreUnit = unitSuffix,
-				verdicts = verdicts,
-				coinsAwardedByLane = rewardMap,
-				medalsAwardedByLane = medalsMap,
-				personalBestByLane = pbMap,
-			})
+			for _, player in Players:GetPlayers() do
+				self._remotes.VerdictSync:FireClient(player, {
+					previousBest = previousByUser[player.UserId],
+					roundNumber = self._roundNumber,
+					modeId = self._activeMode,
+					eventId = self._event.EventId,
+					eventDisplayName = self._event.DisplayName,
+					scoreUnit = unitSuffix,
+					verdicts = verdicts,
+					coinsAwardedByLane = rewardMap,
+					medalsAwardedByLane = medalsMap,
+					personalBestByLane = pbMap,
+				})
+			end
 		end
-		self:_broadcastState(ActiveProfile.session.resultScreenSec)
 	elseif nextPhase == "RESET" then
 		self._event:Cleanup()
 		self._roundJanitor:Cleanup()
@@ -1161,6 +1200,9 @@ end
 function MatchService.Start(self: MatchServiceInstance)
 	self:_refreshJumbotron()
 	self:_transition("LOBBY")
+	self._janitor:Add(Players.PlayerAdded:Connect(function(player: Player)
+		sendState(self, player)
+	end))
 
 	self._janitor:Add(RunService.Heartbeat:Connect(function(dt: number)
 		local safeDt = math.min(dt, 0.1)
