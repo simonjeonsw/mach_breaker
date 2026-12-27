@@ -13,6 +13,7 @@ export type UIContext = {
 	isTournamentActive: boolean,
 	hasActiveLanes: boolean,
 	modeId: string,
+	seriesFinal: boolean?,
 	isQueued: boolean,
 	activeDrawer: ActiveDrawerId,
 	eventId: string,
@@ -31,6 +32,7 @@ export type UIVisibilityMap = {
 	raceCadenceMeter: boolean,
 	raceProgressSecondaryMarker: boolean,
 	lobbyChromeDock: boolean, -- Single-owner Bottom-Left Lobby stack (Utility + Wallet + Shop + Daily)
+	friendlyJoin: boolean,
 	lobbyQueuePartyPanel: boolean, -- Bottom-Right Action Dock
 	podBoardingDock: boolean, -- Bottom-Center DOORS Boarding Dock
 	podEventSelectorBar: boolean, -- Bottom-Center Event Selector above Boarding Dock
@@ -66,9 +68,11 @@ function UIStateResolver.Resolve(ctx: UIContext): UIVisibilityMap
 		and isActiveRacePhase
 	local isParticipantJudging = ctx.isInHeat and phase == "JUDGING"
 	local isSpectatorJudging = isKnockoutSpectatorBase and phase == "JUDGING"
+	local between = ctx.modeId == "FRIENDLY_SERIES" and ctx.seriesFinal ~= true
 	local isVerdictState = isParticipantJudging or isSpectatorJudging
 	local isLobbyBrowsing = (
-		not isRacingParticipant
+		not (ctx.isInHeat and between and phase == "RESET")
+		and not isRacingParticipant
 		and not isActiveSpectator
 		and not isVerdictState
 	)
@@ -99,6 +103,7 @@ function UIStateResolver.Resolve(ctx: UIContext): UIVisibilityMap
 		raceCadenceMeter = isInputPhase and not isGliderAirborne,
 		raceProgressSecondaryMarker = raceOrSpectating and not isGliderAirborne,
 		lobbyChromeDock = canBrowse,
+		friendlyJoin = isLobbyBrowsing and not ctx.isQueued,
 		lobbyQueuePartyPanel = isLobbyBrowsing,
 		podBoardingDock = isLobbyBrowsing and ctx.isQueued,
 		podEventSelectorBar = isLobbyBrowsing and ctx.isQueued,
@@ -106,8 +111,8 @@ function UIStateResolver.Resolve(ctx: UIContext): UIVisibilityMap
 		dailyDrawer = canBrowse and ctx.activeDrawer == "DAILY",
 		verdictModal = isVerdictState,
 		verdictReadOnlySpectator = isSpectatorJudging,
-		verdictRetry = isParticipantJudging and ctx.modeId ~= "KNOCKOUT_TOURNAMENT",
-		verdictCupStatus = isVerdictState and ctx.modeId == "KNOCKOUT_TOURNAMENT",
+		verdictRetry = isParticipantJudging and not between and ctx.modeId ~= "KNOCKOUT_TOURNAMENT",
+		verdictCupStatus = isVerdictState and (between or ctx.modeId == "KNOCKOUT_TOURNAMENT"),
 		spectatorCheerPanel = isActiveSpectator,
 		devInspectorRaceOverlap = raceOrSpectating,
 	}

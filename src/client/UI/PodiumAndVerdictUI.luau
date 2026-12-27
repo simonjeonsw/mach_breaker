@@ -273,7 +273,7 @@ function PodiumAndVerdictUI.ShowVerdicts(
 	end
 	if self._cupStatus then
 		self._cupStatus.Visible = visibility.verdictCupStatus
-		if visibility.verdictCupStatus and cup then
+		if visibility.verdictCupStatus and cup and not cup.rows then
 			local eliminated = spectatorMode
 				or (cup.eliminatedUserIds and cup.eliminatedUserIds[tostring(localUserId)])
 			local nextEvent = if cup.eventId == "ev01_aero_glider"
@@ -310,11 +310,13 @@ function PodiumAndVerdictUI.ShowVerdicts(
 		if localVerdict.incompleteReason == "TIMEOUT" then
 			self._headline.Text = "TIME UP"
 			self._headline.TextColor3 = UITheme.Colors.AccentGold
-			self._nearMissLabel.Text = "Keep alternating LEFT and RIGHT to reach the finish."
+			self._nearMissLabel.Text = if eventId == "ev02_tower_breaker"
+				then "Alternate hits and smash when the meter fills."
+				else "Keep alternating LEFT and RIGHT to reach the finish."
 		elseif localVerdict.incompleteReason then
 			self._headline.Text = "NO START"
 			self._headline.TextColor3 = UITheme.Colors.AccentGold
-			self._nearMissLabel.Text = "After GO, alternate LEFT and RIGHT to start running."
+			self._nearMissLabel.Text = "After GO, alternate LEFT and RIGHT to build speed."
 		elseif localVerdict.verdict == "NEW_WORLD_RECORD" then
 			self._headline.Text =
 				string.format("NEW WORLD RECORD! %s", fmtScore(localVerdict.scoreValue))
@@ -415,6 +417,91 @@ function PodiumAndVerdictUI.ShowVerdicts(
 			else table.concat(parts, "  |  ")
 	end
 
+	if self._standingsLabel then
+		self._standingsLabel.TextSize = 16
+	end
+	if cup and cup.rows and self._headline and self._nearMissLabel and self._standingsLabel then
+		local final = cup.index == cup.total
+		local first = cup.rows[1]
+		local shared = first and cup.rows[2] and cup.rows[2].place == 1
+		local header = if final
+			then (if not first
+				then "NO FINISHERS"
+				elseif shared then "SHARED VICTORY"
+				else "FINAL STANDINGS")
+			else string.format("FRIENDLY CUP  %d/%d", cup.index, cup.total)
+		self._headline.Text = header
+		self._headline.TextColor3 = UITheme.Colors.AccentGold
+		local hint = "No finish  •  +0 pts"
+		local cells: { string } = {}
+		for i, row in ipairs(cup.rows) do
+			local me = row.id == tostring(localUserId)
+			local name = if me
+				then "YOU"
+				elseif row.id:sub(1, 2) == "AI" then "AI " .. row.name
+					:gsub("^ApexBot_", "")
+					:sub(1, 6)
+				else row.name:sub(1, 9)
+			cells[i] = string.format(
+				"#%d %-9s %4s +%s",
+				row.place,
+				name,
+				tostring(row.points),
+				tostring(row.gained)
+			)
+			if me then
+				local gap = first.points - row.points
+				local lead = if gap > 0
+					then tostring(gap) .. (if gap == 1 then " pt behind #1" else " pts behind #1")
+					elseif shared then (if cup.index == cup.total - 1
+						then "Tied! Win the final"
+						else "Tied for first")
+					elseif final then "You won the cup!"
+					else "In the lead"
+				local move = if row.climb > 0 then "  •  Up " .. row.climb else ""
+				hint = string.format("#%d overall%s  •  %s", row.place, move, lead)
+			end
+		end
+		local pairsOfRows = { "    TOTAL + ROUND         TOTAL + ROUND" }
+		for i = 1, math.min(4, #cells) do
+			table.insert(pairsOfRows, string.format("%-23s%s", cells[i], cells[i + 4] or ""))
+		end
+		if #cells <= 4 then
+			pairsOfRows = { "    OVERALL       TOTAL  +EVENT" }
+			for _, row in ipairs(cup.rows) do
+				local label = if row.id == tostring(localUserId) then "YOU" else row.name:sub(1, 12)
+				table.insert(
+					pairsOfRows,
+					string.format(
+						"#%d  %-12s  %5s   +%s",
+						row.place,
+						label,
+						tostring(row.points),
+						tostring(row.gained)
+					)
+				)
+			end
+		end
+		self._standingsLabel.TextSize = if #cells <= 3 then 20 elseif #cells <= 4 then 18 else 15
+		self._standingsLabel.Text = table.concat(pairsOfRows, "\n")
+		self._nearMissLabel.Text = hint
+			.. "\n"
+			.. (
+				if localVerdict and not localVerdict.incompleteReason
+					then "This event  •  #" .. myRank .. "  •  " .. fmtScore(
+						localVerdict.scoreValue
+					)
+					else "No finish this event"
+			)
+		if self._cupStatus then
+			self._cupStatus.Text = if cup.nextEvent == "ev01_aero_glider"
+				then "NEXT  •  GLIDER   /   Launch with CENTER"
+				else "FINAL  •  BREAKER   /   Smash at full power"
+		end
+		if final and self._retryBtn then
+			self._retryBtn.Text = "REMATCH CUP"
+		end
+	end
 	self._gui.Enabled = true
 	if UserInputService.GamepadEnabled and visibility.verdictRetry and self._retryBtn then
 		GuiService.SelectedObject = self._retryBtn

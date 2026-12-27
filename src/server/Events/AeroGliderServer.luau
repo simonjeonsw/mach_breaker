@@ -401,7 +401,12 @@ function AeroGliderServer.Step(
 						distM
 					)
 				)
-				if not lane.roster.isBot and lane.roster.userId and self._onHumanFinish then
+				if
+					lane.glider.renda.hasInput
+					and not lane.roster.isBot
+					and lane.roster.userId
+					and self._onHumanFinish
+				then
 					self._onHumanFinish(lane.roster.userId, distM)
 				end
 			end
@@ -524,6 +529,10 @@ function AeroGliderServer.EvaluateVerdicts(
 			table.insert(entries, {
 				laneIndex = i,
 				userId = lane.roster.userId,
+				incompleteReason = if not lane.glider.renda.hasInput
+					then "NO_START"
+					elseif lane.glider.finished then nil
+					else "TIMEOUT",
 				scoreValue = distM,
 				rankedValid = lane.rankedValid,
 			})

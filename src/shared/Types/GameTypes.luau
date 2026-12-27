@@ -1,7 +1,7 @@
 --!strict
 -- Pure shared game domain types for Hyper Stride: Apex Games (zero Roblox Instance deps)
 
-export type GameModeId = "CASUAL_HEAT" | "RANKED_TIMETRIAL" | "KNOCKOUT_TOURNAMENT"
+export type GameModeId = "FRIENDLY_SERIES" | "CASUAL_HEAT" | "RANKED_TIMETRIAL" | "KNOCKOUT_TOURNAMENT"
 
 export type MatchPhase =
 	"LOBBY"

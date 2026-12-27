@@ -11,6 +11,7 @@ local RunService = game:GetService("RunService")
 
 local Janitor = require(ReplicatedStorage.Packages.Janitor)
 local ActiveProfile = require(ReplicatedStorage.Shared.Profiles.ActiveProfile)
+local FriendlySeries = require(ReplicatedStorage.Shared.MathCore.FriendlySeries)
 local GameTypes = require(ReplicatedStorage.Shared.Types.GameTypes)
 local IEventModule = require(ReplicatedStorage.Shared.Events.IEventModule)
 local NetworkSchema = require(ReplicatedStorage.Shared.Types.NetworkSchema)
@@ -90,6 +91,7 @@ export type MatchServiceInstance = typeof(setmetatable(
 		_pendingRetryUsers: { [number]: { modeId: GameTypes.GameModeId, eventId: string } },
 		_playerPreferredMode: { [number]: GameTypes.GameModeId },
 		_playerPreferredEvent: { [number]: string },
+		_series: FriendlySeries.State?,
 		_roster: { GameTypes.LaneRosterEntry },
 		_sessionWorldRecordByEvent: { [string]: number },
 		_sessionWorldRecordHolderByEvent: { [string]: string },
@@ -169,6 +171,7 @@ function MatchService.new(): MatchServiceInstance
 		_pendingRetryUsers = {} :: { [number]: { modeId: GameTypes.GameModeId, eventId: string } },
 		_playerPreferredMode = {} :: { [number]: GameTypes.GameModeId },
 		_playerPreferredEvent = {} :: { [number]: string },
+		_series = nil :: FriendlySeries.State?,
 		_roster = {} :: { GameTypes.LaneRosterEntry },
 		_sessionWorldRecordByEvent = sessionWr,
 		_sessionWorldRecordHolderByEvent = sessionHolder,
@@ -314,6 +317,8 @@ local function sendState(self: MatchServiceInstance, player: Player?)
 		phaseDurationSec = self._phaseDurationSec,
 		phaseElapsedSec = self._phaseElapsedSec,
 		laneRoster = self._roster,
+		seriesIndex = if self._series then self._series.index else nil,
+		seriesTotal = #ActiveProfile.tournamentConfig.eventRotation,
 	}
 	if player then
 		self._remotes.StateSync:FireClient(player, packet)
@@ -443,6 +448,11 @@ function MatchService._buildRoster(
 	-- RANKED_TIMETRIAL: Pure solo/human Ghost Time Trial (zero AI bots interfering)
 	if self._activeMode == "RANKED_TIMETRIAL" then
 		print("[MatchService] Mode=RANKED_TIMETRIAL | LagAssist=OFF | Archetypes=1.00x | Ghosts=ON")
+		return roster
+	end
+
+	-- Human groups compete directly. Only a solo practice cup needs a full AI field.
+	if self._activeMode == "FRIENDLY_SERIES" and #roster >= 2 then
 		return roster
 	end
 
@@ -630,6 +640,7 @@ function MatchService._transition(
 			self._selectedEventId = self._queuedEventId
 			self._queuedEventId = nil
 		end
+		self._series = nil
 		self._roster = {}
 		self._activeHeatUserIds = {}
 		self:_broadcastState(ActiveProfile.session.lobbyWaitSec)
@@ -668,7 +679,7 @@ function MatchService._transition(
 		if self._lobbyQueueService then
 			self._lobbyQueueService:SetMatchBusy(true)
 		end
-		if self._queuedModeId then
+		if self._queuedModeId and self._activeMode ~= "FRIENDLY_SERIES" then
 			local prevMode = self._activeMode
 			self._activeMode = self._queuedModeId
 			self._queuedModeId = nil
@@ -686,9 +697,37 @@ function MatchService._transition(
 		end
 
 		self._roundNumber += 1
-		self._roster = self:_buildRoster(participantUserIds)
-		local targetEventId = if self._activeMode == "KNOCKOUT_TOURNAMENT"
-				and self._tournamentService
+		local series = self._series
+		if series then
+			local remaining: { GameTypes.LaneRosterEntry } = {}
+			self._activeHeatUserIds = {}
+			self._playerLanes = {}
+			for _, entry in self._roster do
+				local uid = entry.userId
+				if uid and series.withdrawn[tostring(uid)] then
+					continue
+				end
+				local copy = table.clone(entry)
+				copy.laneIndex = #remaining + 1
+				table.insert(remaining, copy)
+				if uid then
+					self._playerLanes[uid] = copy.laneIndex
+					table.insert(self._activeHeatUserIds, uid)
+					self._antiMacro:ResetPlayer(uid)
+				end
+			end
+			self._roster = remaining
+		else
+			self._roster = self:_buildRoster(participantUserIds)
+			if self._activeMode == "FRIENDLY_SERIES" then
+				series = FriendlySeries.New(self._roster)
+				self._series = series
+			end
+		end
+		local targetEventId = if series
+			then ActiveProfile.tournamentConfig.eventRotation[series.index]
+			elseif
+				self._activeMode == "KNOCKOUT_TOURNAMENT" and self._tournamentService
 			then self._tournamentService:GetActiveRoundEventId()
 			else self._selectedEventId
 		self:_switchActiveEvent(targetEventId)
@@ -771,6 +810,15 @@ function MatchService._transition(
 		local rewards = ActiveProfile.economy.matchRewards
 		local unitSuffix = self._event.ScoreUnit
 		local totalParticipants = #verdicts
+		local series = self._series
+		local standings = if series
+			then FriendlySeries.Finish(
+				series,
+				self._event.ScoreDirection == "higher_is_better",
+				verdicts,
+				ActiveProfile.tournamentConfig.eventRotation
+			)
+			else nil
 
 		for rank, v in ipairs(verdicts) do
 			if v.userId ~= nil or v.laneIndex == 1 then
@@ -787,7 +835,10 @@ function MatchService._transition(
 					)
 				)
 			end
-			if v.userId ~= nil and v.incompleteReason then
+			if
+				v.userId ~= nil
+				and (v.incompleteReason or (series and series.withdrawn[tostring(v.userId)]))
+			then
 				rewardMap[v.laneIndex] = 0
 				continue
 			end
@@ -942,6 +993,7 @@ function MatchService._transition(
 		if self._remotes then
 			for _, player in Players:GetPlayers() do
 				self._remotes.VerdictSync:FireClient(player, {
+					series = standings,
 					previousBest = previousByUser[player.UserId],
 					roundNumber = self._roundNumber,
 					modeId = self._activeMode,
@@ -1061,6 +1113,7 @@ function MatchService.Init(
 			-- transition early to RESET only once >= 2.0s readability window has elapsed AND all participants are ready.
 			if
 				payload.actionId == "RETRY_HEAT"
+				and (not self._series or #self._series.rounds == #ActiveProfile.tournamentConfig.eventRotation)
 				and self._activeMode ~= "KNOCKOUT_TOURNAMENT"
 				and self._phase == "JUDGING"
 				and self._playerLanes[player.UserId] ~= nil
@@ -1203,6 +1256,9 @@ function MatchService.Init(
 
 	self._janitor:Add(Players.PlayerRemoving:Connect(function(player: Player)
 		local uid = player.UserId
+		if self._series then
+			self._series.withdrawn[tostring(uid)] = true
+		end
 		self._sanity:ClearPlayer(uid)
 		self._antiMacro:ClearPlayer(uid)
 		self._playerLanes[uid] = nil
@@ -1345,6 +1401,27 @@ function MatchService.Start(self: MatchServiceInstance)
 			end
 		elseif self._phase == "RESET" then
 			if self._phaseElapsedSec >= 0.5 then
+				local series = self._series
+				if series then
+					local remaining = {}
+					for _, uid in self._activeHeatUserIds do
+						if
+							not series.withdrawn[tostring(uid)] and Players:GetPlayerByUserId(uid)
+						then
+							table.insert(remaining, uid)
+						end
+					end
+					if
+						#remaining > 0
+						and FriendlySeries.Advance(
+							series,
+							#ActiveProfile.tournamentConfig.eventRotation
+						)
+					then
+						self:_transition("COUNTDOWN", remaining)
+						return
+					end
+				end
 				self:_transition("LOBBY")
 			end
 		end

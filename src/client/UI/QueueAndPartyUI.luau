@@ -15,6 +15,7 @@ local ResponsiveUIScaler = require(script.Parent.ResponsiveUIScaler)
 local UITheme = require(script.Parent.UITheme)
 
 export type QueueAndPartyCallbacks = {
+	onFriendlyJoin: () -> (),
 	onQuickJoin: () -> (),
 	onStartNow: () -> (),
 	onLeaveQueue: () -> (),
@@ -33,6 +34,7 @@ local COLOR_SLATE_MUTED = Color3.fromRGB(88, 102, 126)
 local COLOR_WHITE = UITheme.Colors.TextPrimary
 
 local POD_DISPLAY_NAMES: { [string]: string } = {
+	FRIENDLY_SERIES = "FRIENDLY CUP",
 	CASUAL_HEAT = "CASUAL 8P SHUTTLE",
 	KNOCKOUT_TOURNAMENT = "KNOCKOUT CUP SHUTTLE",
 	RANKED_TIMETRIAL = "RANKED GHOST POD",
@@ -62,6 +64,7 @@ export type QueueAndPartyUIInstance = typeof(setmetatable(
 		_isQueued: boolean,
 		_canStartNow: boolean,
 		_inParty: boolean,
+		_friendly: TextButton?,
 		_lobbyAllowed: boolean,
 	},
 	QueueAndPartyUI
@@ -93,6 +96,7 @@ function QueueAndPartyUI.new(): QueueAndPartyUIInstance
 		_isQueued = false,
 		_canStartNow = true,
 		_inParty = false,
+		_friendly = nil :: TextButton?,
 		_lobbyAllowed = false,
 	}, QueueAndPartyUI)
 end
@@ -200,7 +204,7 @@ function QueueAndPartyUI.Init(self: QueueAndPartyUIInstance, callbacks: QueueAnd
 	panel.AnchorPoint = Vector2.new(1, 1)
 	-- Keep Roblox touch controls available while walking around the lobby.
 	panel.Position = if touch then UDim2.new(1, -14, 0.48, 0) else UDim2.new(1, -14, 1, -16)
-	panel.Size = UDim2.fromOffset(266, if touch then target + 108 else 136)
+	panel.Size = UDim2.fromOffset(266, if touch then 2 * target + 90 else 144)
 	panel.BackgroundColor3 = COLOR_DARK
 	panel.BackgroundTransparency = 0.14
 	panel.Visible = false
@@ -347,17 +351,23 @@ function QueueAndPartyUI.Init(self: QueueAndPartyUIInstance, callbacks: QueueAnd
 	invCorner.Parent = inviteBtn
 	self._inviteBtn = inviteBtn
 
-	local podHint = Instance.new("TextLabel")
-	podHint.Name = "PodHintLabel"
-	podHint.BackgroundTransparency = 1
-	podHint.AnchorPoint = Vector2.new(0.5, 1)
-	podHint.Position = UDim2.new(0.5, 0, 1, -6)
-	podHint.Size = UDim2.new(1, -16, 0, 18)
-	podHint.Font = Enum.Font.GothamBold
-	podHint.TextSize = 10
-	podHint.TextColor3 = Color3.fromRGB(148, 170, 200)
-	podHint.Text = "WALK INTO NORTH PODS TO BOARD"
-	podHint.Parent = panel
+	local friendly = Instance.new("TextButton")
+	friendly.Name = "FriendlyCup"
+	friendly.Visible = false
+	friendly.AnchorPoint = Vector2.new(0.5, 1)
+	friendly.Position = UDim2.new(0.5, 0, 1, -8)
+	friendly.Size = UDim2.fromOffset(246, if touch then target else 28)
+	friendly.BackgroundColor3 = COLOR_GOLD
+	friendly.TextColor3 = COLOR_DARK
+	friendly.Font = Enum.Font.GothamBlack
+	friendly.TextSize = 12
+	friendly.Text = "FRIENDLY CUP  •  3 EVENTS  •  NO CUTS"
+	friendly.Parent = panel
+	local fc = Instance.new("UICorner")
+	fc.CornerRadius = UDim.new(0, 7)
+	fc.Parent = friendly
+	self._friendly = friendly
+	self._janitor:Add(friendly.Activated:Connect(callbacks.onFriendlyJoin))
 
 	local function submitTypedRoomCode()
 		if not self._roomCodeInput then
@@ -422,7 +432,14 @@ function QueueAndPartyUI.Init(self: QueueAndPartyUIInstance, callbacks: QueueAnd
 	self._janitor:Add(ResponsiveUIScaler.Attach(gui))
 end
 
-function QueueAndPartyUI.SetLobbyAllowed(self: QueueAndPartyUIInstance, allowed: boolean)
+function QueueAndPartyUI.SetLobbyAllowed(
+	self: QueueAndPartyUIInstance,
+	allowed: boolean,
+	friendlyJoin: boolean
+)
+	if self._friendly then
+		self._friendly.Visible = friendlyJoin
+	end
 	self._lobbyAllowed = allowed
 	self:_syncVisibility()
 end

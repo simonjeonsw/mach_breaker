@@ -124,11 +124,13 @@ local function isLocalEliminated(tState: any): boolean
 end
 
 local gliderPhase = "RUNWAY"
+local seriesFinal = false
 local queued = false
 local function visibility(): UIStateResolver.UIVisibilityMap
 	return UIStateResolver.Resolve({
 		phase = currentPhase,
 		modeId = lastStateModeId,
+		seriesFinal = seriesFinal,
 		isInHeat = localInHeat,
 		isEliminatedInKnockout = isLocalEliminated(lastTournamentState),
 		isTournamentActive = lastTournamentState ~= nil
@@ -157,7 +159,7 @@ local function reconcileSpectatorAndLobbyState()
 	shopUI:SetLobbyAllowed(v.lobbyChromeDock)
 	retentionUI:SetLobbyAllowed(v.lobbyChromeDock)
 	retentionUI:SetBarsHiddenForVerdict(v.verdictModal)
-	queuePartyUI:SetLobbyAllowed(v.lobbyQueuePartyPanel)
+	queuePartyUI:SetLobbyAllowed(v.lobbyQueuePartyPanel, v.friendlyJoin)
 	if not v.verdictModal then
 		verdictUI:Hide()
 	end
@@ -278,6 +280,9 @@ retentionUI:Init(hud:GetChromeDock(), {
 })
 
 queuePartyUI:Init({
+	onFriendlyJoin = function()
+		remotes.QueueAction:FireServer({ action = "join", modeId = "FRIENDLY_SERIES" })
+	end,
 	onQuickJoin = function()
 		remotes.QueueAction:FireServer({
 			action = "join",
@@ -387,7 +392,12 @@ remotes.QueueSync.OnClientEvent:Connect(function(qPayload: any)
 				and type(qPayload.queuedByUser) == "table"
 			then qPayload.queuedByUser[uidStr]
 			else nil
+		local changed = queued ~= (myQueuedMode ~= nil)
 		queued = myQueuedMode ~= nil
+		if changed then
+			local v = visibility()
+			queuePartyUI:SetLobbyAllowed(v.lobbyQueuePartyPanel, v.friendlyJoin)
+		end
 		retentionUI:SetQueueBoardedState(queued, myQueuedMode)
 	end
 	if type(qPayload) == "table" and type(qPayload.counts) == "table" then
@@ -416,6 +426,7 @@ remotes.StateSync.OnClientEvent:Connect(function(state: any)
 		and nextRound == lastRoundNumber
 	)
 	local phaseChanged = (state.phase ~= prevPhase) or (nextRound ~= lastRoundNumber)
+	seriesFinal = state.seriesIndex ~= nil and state.seriesIndex == state.seriesTotal
 	currentPhase = state.phase
 	lastRoundNumber = nextRound
 	devInspectorUI:UpdatePhase(currentPhase)
@@ -492,6 +503,15 @@ remotes.StateSync.OnClientEvent:Connect(function(state: any)
 		hud:SetPhaseBanner(
 			if isSpectating
 				then "SPECTATING KNOCKOUT..."
+				elseif state.seriesIndex then string.format(
+					"CUP %d/%d  •  %s",
+					state.seriesIndex,
+					state.seriesTotal,
+					if state.seriesIndex == 1
+						then "SPRINT"
+						elseif state.seriesIndex == 2 then "GLIDER"
+						else "BREAKER"
+				)
 				elseif state.qualifyingTarget then string.format(
 					"TARGET  %.2fs",
 					state.qualifyingTarget
@@ -515,6 +535,15 @@ remotes.StateSync.OnClientEvent:Connect(function(state: any)
 		hud:SetPhaseBanner(
 			if isSpectating
 				then "SPECTATOR CAM"
+				elseif state.seriesIndex then string.format(
+					"CUP %d/%d  •  %s",
+					state.seriesIndex,
+					state.seriesTotal,
+					if state.seriesIndex == 1
+						then "SPRINT"
+						elseif state.seriesIndex == 2 then "GLIDER"
+						else "BREAKER"
+				)
 				elseif state.qualifyingTarget then string.format(
 					"BEAT  %.2fs",
 					state.qualifyingTarget
@@ -644,7 +673,7 @@ remotes.VerdictSync.OnClientEvent:Connect(function(payload: any)
 		payload.previousBest,
 		activeEventId,
 		v,
-		lastTournamentState
+		payload.series or lastTournamentState
 	)
 end)
 

@@ -138,13 +138,17 @@ function ModeAndRetentionUI._renderModeButtons(self: ModeAndRetentionUIInstance)
 			then COLOR_DARK
 			else Color3.fromRGB(235, 240, 250)
 	end
-	local isCup = (self._activeMode == "KNOCKOUT_TOURNAMENT")
+	local isCup = self._activeMode == "FRIENDLY_SERIES"
+		or (self._activeMode == "KNOCKOUT_TOURNAMENT")
 	for eventId, btn in pairs(self._eventButtons) do
 		btn.Visible = not isCup
 		btn.BackgroundColor3 = if eventId == self._selectedEventId then COLOR_COBALT else COLOR_CARD
 		btn.TextColor3 = Color3.fromRGB(255, 255, 255)
 	end
 	if self._cupLabel then
+		self._cupLabel.Text = if self._activeMode == "FRIENDLY_SERIES"
+			then "NO CUTS  •  SPRINT  /  GLIDER  /  BREAKER  •  TOTAL POINTS"
+			else "3-EVENT CUP: R1 SPRINT -> R2 GLIDER -> FINAL BREAKER"
 		self._cupLabel.Visible = isCup
 	end
 end
@@ -374,6 +378,7 @@ function ModeAndRetentionUI.Init(
 	end
 
 	local cupLabel = Instance.new("TextLabel")
+	cupLabel.LayoutOrder = 4
 	cupLabel.Name = "CupRotationBadge"
 	cupLabel.Size = UDim2.new(1, -12, 1, 0)
 	cupLabel.BackgroundTransparency = 1

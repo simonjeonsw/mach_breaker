@@ -438,6 +438,7 @@ function TowerBreakerServer.EvaluateVerdicts(
 			table.insert(entries, {
 				laneIndex = i,
 				userId = lane.roster.userId,
+				incompleteReason = if lane.breaker.finishTimeSec then nil else "TIMEOUT",
 				scoreValue = roundedTime,
 				rankedValid = lane.rankedValid,
 			})

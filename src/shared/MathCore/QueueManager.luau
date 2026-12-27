@@ -30,6 +30,7 @@ export type PartyActionResult = {
 
 local VALID_MODES: { [string]: boolean } = {
 	CASUAL_HEAT = true,
+	FRIENDLY_SERIES = true,
 	KNOCKOUT_TOURNAMENT = true,
 	RANKED_TIMETRIAL = true,
 }
@@ -45,6 +46,7 @@ function QueueManager.New(maxPlayersPerMatch: number?): QueueManagerState
 		maxPlayersPerMatch = maxPlayersPerMatch or GameTypes.MAX_LANES,
 		queues = {
 			CASUAL_HEAT = {},
+			FRIENDLY_SERIES = {},
 			KNOCKOUT_TOURNAMENT = {},
 			RANKED_TIMETRIAL = {},
 		},
@@ -109,14 +111,18 @@ end
 function QueueManager.JoinQueue(
 	state: QueueManagerState,
 	userId: number,
-	modeId: GameTypes.GameModeId
+	modeId: GameTypes.GameModeId,
+	individualRetry: boolean?
 ): (boolean, string)
 	if not QueueManager.IsValidMode(modeId) then
 		return false, "INVALID_MODE"
 	end
 
 	local groupIds: { number } = { userId }
-	local roomCode = state.playerRoomCode[userId]
+	-- Only the server retry path can opt in one voter without moving the whole party.
+	local roomCode = if individualRetry and modeId == "FRIENDLY_SERIES"
+		then nil
+		else state.playerRoomCode[userId]
 	if roomCode then
 		local room = state.rooms[roomCode]
 		if room then
@@ -291,6 +297,7 @@ end
 function QueueManager.GetQueueCounts(state: QueueManagerState): { [string]: number }
 	return {
 		CASUAL_HEAT = #(state.queues["CASUAL_HEAT"] or {}),
+		FRIENDLY_SERIES = #(state.queues["FRIENDLY_SERIES"] or {}),
 		KNOCKOUT_TOURNAMENT = #(state.queues["KNOCKOUT_TOURNAMENT"] or {}),
 		RANKED_TIMETRIAL = #(state.queues["RANKED_TIMETRIAL"] or {}),
 	}

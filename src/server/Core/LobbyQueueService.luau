@@ -164,7 +164,11 @@ function LobbyQueueService.EnqueuePlayerForRetry(
 	if type(eventId) == "string" and #eventId > 0 then
 		self._playerSelectedEvent[player.UserId] = eventId
 	end
-	local ok = self:_joinPlayerToMode(player, modeId)
+	local ok, reason = self:_joinPlayerToMode(player, modeId, true)
+	if not ok then
+		self:_notifyQueueRejection(player, reason, 2)
+		return
+	end
 	if ok then
 		self._joinedViaPod[player.UserId] = false
 	end
@@ -215,6 +219,10 @@ function LobbyQueueService._pickNextCountdownMode(
 	self: LobbyQueueServiceInstance
 ): GameTypes.GameModeId?
 	local counts = QueueManager.GetQueueCounts(self._state)
+	local friendly = counts.FRIENDLY_SERIES or 0
+	if self._countdownModeId == "FRIENDLY_SERIES" and friendly > 0 then
+		return "FRIENDLY_SERIES"
+	end
 	local cCasual = counts["CASUAL_HEAT"] or 0
 	local cCup = counts["KNOCKOUT_TOURNAMENT"] or 0
 	local cRanked = counts["RANKED_TIMETRIAL"] or 0
@@ -236,6 +244,10 @@ function LobbyQueueService._pickNextCountdownMode(
 	if cCup > bestCount then
 		bestCount = cCup
 		bestMode = "KNOCKOUT_TOURNAMENT"
+	end
+	if friendly > bestCount then
+		bestMode = "FRIENDLY_SERIES"
+		bestCount = friendly
 	end
 	if cRanked > bestCount then
 		bestMode = "RANKED_TIMETRIAL"
@@ -358,10 +370,11 @@ end
 function LobbyQueueService._joinPlayerToMode(
 	self: LobbyQueueServiceInstance,
 	player: Player,
-	modeId: GameTypes.GameModeId
+	modeId: GameTypes.GameModeId,
+	individualRetry: boolean?
 ): (boolean, string)
 	self._idleSinceByUser[player.UserId] = os.clock()
-	local ok, reason = QueueManager.JoinQueue(self._state, player.UserId, modeId)
+	local ok, reason = QueueManager.JoinQueue(self._state, player.UserId, modeId, individualRetry)
 	if not ok then
 		print(
 			string.format(
@@ -483,6 +496,9 @@ function LobbyQueueService._refreshPodZones(self: LobbyQueueServiceInstance)
 		return
 	end
 	for _, z in ipairs(self._envService:GetPodZones()) do
+		if z.modeId == "FRIENDLY_SERIES" then
+			continue
+		end
 		table.insert(self._podZones, {
 			modeId = z.modeId,
 			centerX = z.center.X,
@@ -514,7 +530,9 @@ function LobbyQueueService.Start(self: LobbyQueueServiceInstance)
 
 				if payload.action == "join" then
 					local targetMode: GameTypes.GameModeId? = nil
-					if payload.modeId == "CASUAL_HEAT" then
+					if payload.modeId == "FRIENDLY_SERIES" then
+						targetMode = "FRIENDLY_SERIES"
+					elseif payload.modeId == "CASUAL_HEAT" then
 						targetMode = "CASUAL_HEAT"
 					elseif payload.modeId == "KNOCKOUT_TOURNAMENT" then
 						targetMode = "KNOCKOUT_TOURNAMENT"

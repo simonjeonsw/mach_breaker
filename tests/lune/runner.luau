@@ -3297,6 +3297,14 @@ table.insert(tests, {
 				and not result.suppressMobileTouchGui,
 			"verdict"
 		)
+		c.modeId = "FRIENDLY_SERIES"
+		local mid = Visibility.Resolve(c)
+		assert(mid.verdictCupStatus and not mid.verdictRetry, "cup intermission")
+		c.seriesFinal = true
+		assert(
+			Visibility.Resolve(c).verdictRetry and not Visibility.Resolve(c).verdictCupStatus,
+			"cup rematch"
+		)
 		c.modeId = "KNOCKOUT_TOURNAMENT"
 		c.isInHeat = false
 		c.isEliminatedInKnockout = true
@@ -3666,10 +3674,69 @@ table.insert(tests, {
 	end,
 })
 table.insert(tests, {
-	name = "Test_47_FriendlySeriesExperiment",
+	name = "Test_47_FriendlySeries",
 	fn = function()
 		-- selene: allow(incorrect_standard_library_use)
-		local cup = require("./FriendlySeries")
+		local cup = require("../../src/shared/MathCore/FriendlySeries")
+		local q = QueueManager.New(8)
+		assert(QueueManager.JoinQueue(q, 1, "FRIENDLY_SERIES"))
+		assert(QueueManager.JoinQueue(q, 2, "CASUAL_HEAT"))
+		assert(
+			#QueueManager.DequeueMatchBatch(q, "FRIENDLY_SERIES", 8) == 1
+				and QueueManager.GetQueueCounts(q).CASUAL_HEAT == 1,
+			"queue isolation"
+		)
+		local party = QueueManager.New(8)
+		local room = QueueManager.CreateRoom(party, 10)
+		assert(QueueManager.JoinRoom(party, 11, room.roomCode :: string).success, "party setup")
+		assert(QueueManager.JoinQueue(party, 10, "FRIENDLY_SERIES"))
+		assert(
+			#QueueManager.DequeueMatchBatch(party, "FRIENDLY_SERIES", 8) == 2,
+			"party enters together"
+		)
+		assert(QueueManager.JoinQueue(party, 11, "FRIENDLY_SERIES", true))
+		assert(
+			not party.playerQueuedMode[10] and party.playerQueuedMode[11] == "FRIENDLY_SERIES",
+			"only the rematch voter enters"
+		)
+		local state = cup.New({
+			{ userId = 1, displayName = "A" },
+			{ userId = 2, displayName = "B" },
+			{ userId = 3, displayName = "C" },
+		})
+		local rotation = { "sprint", "glide", "tower" }
+		assert(not cup.Advance(state, 3), "premature advance")
+		local scores = {
+			{ laneIndex = 1, scoreValue = 11 },
+			{ laneIndex = 2, scoreValue = 12 },
+			{ laneIndex = 3, scoreValue = 13 },
+		}
+		assert(cup.Finish(state, false, scores, rotation).rows[1].id == "1", "sprint leader")
+		assert(not pcall(cup.Finish, state, false, scores, rotation), "duplicate round")
+		state.withdrawn["2"] = true
+		assert(cup.Advance(state, 3))
+		assert(
+			cup.Finish(
+				state,
+				true,
+				{ { laneIndex = 1, scoreValue = 91 }, { laneIndex = 2, scoreValue = 98 } },
+				rotation
+			).rows[2].id == "3",
+			"lane reassignment"
+		)
+		assert(cup.Advance(state, 3))
+		local finalScores: { any } = {
+			{ laneIndex = 1, scoreValue = 13, incompleteReason = "TIMEOUT" },
+			{ laneIndex = 2, scoreValue = 10 },
+		}
+		local result = cup.Finish(state, false, finalScores, rotation)
+		assert(
+			result.rows[1].id == "3"
+				and result.rows[1].climb == 1
+				and result.rows[2].gained == 0
+				and not cup.Advance(state, 3),
+			"final comeback"
+		)
 		local roster = { "A", "B", "C", "D" }
 		local sprint: cup.Round = {
 			higherWins = false,
@@ -3730,7 +3797,7 @@ table.insert(tests, {
 			}
 			assert(not pcall(cup.Score, roster, { bad }, {}), "invalid roster accepted")
 		end
-		return "6 permutations, tied podium, DNF, withdrawal, late and duplicate entries"
+		return "Queue isolation, rematch consent, comeback, DNF, ties, withdrawals, 6 orders"
 	end,
 })
 -- Execute all test suites in deterministic order
