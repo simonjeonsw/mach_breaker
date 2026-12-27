@@ -64,6 +64,7 @@
     "textPrimaryHex": "#F8FAFC"
   },
   "controlsAndFeel": {
+    "sprintCoastSec": 1.5,
     "inputBufferMs": 120,
     "coyoteTimeMs": 100,
     "playerHitboxGenerosityPct": 15,

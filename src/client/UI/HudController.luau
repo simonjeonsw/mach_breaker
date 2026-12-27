@@ -73,6 +73,7 @@ export type HudControllerInstance = typeof(setmetatable(
 		_ev02TotalSlabs: number,
 		_tapTimestamps: { number },
 		_displayHz: number,
+		_cadenceKey: number,
 		_mistimeFlashUntil: number,
 		_leftFlashUntil: number,
 		_rightFlashUntil: number,
@@ -178,6 +179,7 @@ function HudController.new(): HudControllerInstance
 		_ev02TotalSlabs = totalSlabs,
 		_tapTimestamps = {} :: { number },
 		_displayHz = 0,
+		_cadenceKey = -1,
 		_mistimeFlashUntil = 0,
 		_leftFlashUntil = 0,
 		_rightFlashUntil = 0,
@@ -662,6 +664,7 @@ function HudController.ResetCadence(self: HudControllerInstance)
 	-- Clear all previous heat values before showing this heat's instructions.
 	self:UpdateTelemetry(0, 0, 0, 0, 0, false)
 	if self._cadenceLabel then
+		self._cadenceKey = -1
 		self._cadenceLabel.Text = "WAIT FOR GO"
 		self._cadenceLabel.TextColor3 = COLOR_WHITE
 	end
@@ -869,19 +872,28 @@ function HudController.UpdateTelemetry(
 	if self._cadenceNeedle and self._cadenceLabel then
 		local frac = math.clamp(self._displayHz / MAX_CADENCE_HZ, 0, 1)
 		self._cadenceNeedle.Position = UDim2.fromScale(frac, 0.5)
-		if self._displayHz > ANTI_MACRO_CAP_HZ then
-			self._cadenceLabel.Text = string.format("%.1f Hz  OVERHEAT / CAP!", self._displayHz)
-			self._cadenceLabel.TextColor3 = COLOR_CRIMSON
-		elseif self._displayHz >= 10.0 then
-			self._cadenceLabel.Text = string.format("%.1f Hz  OPTIMAL!", self._displayHz)
-			self._cadenceLabel.TextColor3 = COLOR_GOLD
-		else
-			self._cadenceLabel.Text = string.format(
-				"CADENCE: %.1f Hz  (AIM 10-%.1f Hz)",
-				self._displayHz,
-				math.max(10.5, ANTI_MACRO_CAP_HZ - 0.5)
-			)
-			self._cadenceLabel.TextColor3 = COLOR_WHITE
+		-- Keep needle interpolation smooth, format only when text or band changes.
+		local band = if self._displayHz > ANTI_MACRO_CAP_HZ
+			then 2
+			elseif self._displayHz >= 10 then 1
+			else 0
+		local key = math.round(self._displayHz * 10) * 3 + band
+		if self._cadenceKey ~= key then
+			self._cadenceKey = key
+			if band == 2 then
+				self._cadenceLabel.Text = string.format("%.1f Hz  OVERHEAT / CAP!", self._displayHz)
+				self._cadenceLabel.TextColor3 = COLOR_CRIMSON
+			elseif band == 1 then
+				self._cadenceLabel.Text = string.format("%.1f Hz  OPTIMAL!", self._displayHz)
+				self._cadenceLabel.TextColor3 = COLOR_GOLD
+			else
+				self._cadenceLabel.Text = string.format(
+					"CADENCE: %.1f Hz  (AIM 10-%.1f Hz)",
+					self._displayHz,
+					math.max(10.5, ANTI_MACRO_CAP_HZ - 0.5)
+				)
+				self._cadenceLabel.TextColor3 = COLOR_WHITE
+			end
 		end
 	end
 
@@ -948,6 +960,9 @@ function HudController.UpdateTelemetry(
 			self._comboLabel.TextColor3 = if smashReady then COLOR_GREEN else COLOR_GOLD
 			self._comboLabel.Text =
 				string.format("SLABS LEFT: %d / %d%s", slabsLeft, totalSlabs, smashTxt)
+		elseif posNorm > 0 and posNorm < 1 and speedNorm == 0 then
+			self._comboLabel.TextColor3 = COLOR_GOLD
+			self._comboLabel.Text = "RESUME!  ALTERNATE LEFT / RIGHT"
 		elseif inOverdrive then
 			self._comboLabel.TextColor3 = COLOR_CRIMSON
 			self._comboLabel.Text =

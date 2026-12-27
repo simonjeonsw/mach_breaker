@@ -166,6 +166,7 @@ export type ActiveProfileType = {
 		coyoteTimeMs: number,
 		hitstopMs: number,
 		inputBufferMs: number,
+		sprintCoastSec: number,
 		minAlternatingSeparationMs: number,
 		mobileThumbLayoutVerified: boolean,
 		playerHitboxGenerosityPct: number,
@@ -556,6 +557,7 @@ local ActiveProfile: ActiveProfileType = {
 		simultaneousChordWindowMs = 15,
 		simultaneousPressPenaltyMult = 0.25,
 		singleButtonRepeatPenaltyMult = 0.125,
+		sprintCoastSec = 1.5,
 		strideCycleTriggerStuds = 1.07,
 	},
 	cosmeticAuras = {

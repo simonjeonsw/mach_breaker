@@ -272,6 +272,7 @@ export type ActiveProfileType = {
 		coyoteTimeMs: number,
 		hitstopMs: number,
 		inputBufferMs: number,
+		sprintCoastSec: number,
 		minAlternatingSeparationMs: number,
 		mobileThumbLayoutVerified: boolean,
 		playerHitboxGenerosityPct: number,

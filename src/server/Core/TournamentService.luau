@@ -301,7 +301,7 @@ function TournamentService.ResolveRoundVerdicts(
 		if cid then
 			table.insert(roundResults, {
 				contestantId = cid,
-				didNotStart = v.didNotStart,
+				incompleteReason = v.incompleteReason,
 				laneIndex = v.laneIndex,
 				scoreValue = v.scoreValue,
 			})

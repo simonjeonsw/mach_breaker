@@ -13,7 +13,7 @@ export type Contestant = {
 }
 
 export type RoundResultEntry = {
-	didNotStart: boolean?,
+	incompleteReason: ("NO_START" | "TIMEOUT")?,
 	contestantId: string,
 	laneIndex: number,
 	scoreValue: number, -- lower is better for sprint
@@ -114,8 +114,8 @@ function TournamentBracket.ResolveRound(
 	local isHigherBetter = (scoreDirection == "higher_is_better")
 	local sorted = table.clone(results)
 	table.sort(sorted, function(a, b)
-		if (a.didNotStart == true) ~= (b.didNotStart == true) then
-			return b.didNotStart == true
+		if (a.incompleteReason ~= nil) ~= (b.incompleteReason ~= nil) then
+			return b.incompleteReason ~= nil
 		end
 		if math.abs(a.scoreValue - b.scoreValue) > 1e-6 then
 			if isHigherBetter then
@@ -133,7 +133,7 @@ function TournamentBracket.ResolveRound(
 	for rank, res in ipairs(sorted) do
 		local contestant = byId[res.contestantId]
 		if contestant then
-			if rank <= cutoff and not res.didNotStart then
+			if rank <= cutoff and not res.incompleteReason then
 				table.insert(advancing, contestant)
 			else
 				table.insert(eliminated, contestant)

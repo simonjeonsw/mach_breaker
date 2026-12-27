@@ -681,7 +681,10 @@ function TurboSprintServer.Step(
 		end
 		if
 			not lane.roster.isBot
-			and lane.renda.hasInput
+			and RendaPhysics.CanAdvanceSprint(
+				lane.renda,
+				ActiveProfile.controlsAndFeel.sprintCoastSec
+			)
 			and lane.runner.posNorm >= humanLeaderPos
 		then
 			humanLeaderPos = lane.runner.posNorm
@@ -740,7 +743,11 @@ function TurboSprintServer.Step(
 			leaderPos,
 			dt,
 			lane.sprintCfg,
-			lane.roster.isBot or lane.renda.hasInput
+			lane.roster.isBot
+				or RendaPhysics.CanAdvanceSprint(
+					lane.renda,
+					ActiveProfile.controlsAndFeel.sprintCoastSec
+				)
 		)
 
 		if stepEvents.triggeredOverdrive then
@@ -796,7 +803,11 @@ function TurboSprintServer.GetSnapshot(
 			lanesOut[i] = {
 				laneIndex = i,
 				posNorm = math.clamp(lane.runner.posNorm, 0, 1),
-				speedNorm = if lane.roster.isBot or lane.renda.hasInput
+				speedNorm = if lane.roster.isBot
+						or RendaPhysics.CanAdvanceSprint(
+							lane.renda,
+							ActiveProfile.controlsAndFeel.sprintCoastSec
+						)
 					then math.clamp(lane.renda.speedNorm, 0, 1)
 					else 0,
 				isOverdrive = lane.runner.inOverdrive,
@@ -851,7 +862,10 @@ function TurboSprintServer.EvaluateVerdicts(
 				laneIndex = i,
 				userId = lane.roster.userId,
 				scoreValue = roundedTime,
-				didNotStart = not lane.roster.isBot and not lane.renda.hasInput,
+				incompleteReason = if lane.runner.finishTimeSec
+					then nil
+					elseif lane.roster.isBot or lane.renda.hasInput then "TIMEOUT"
+					else "NO_START",
 				rankedValid = lane.rankedValid,
 			})
 		end

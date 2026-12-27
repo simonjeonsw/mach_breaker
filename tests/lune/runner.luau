@@ -3363,7 +3363,13 @@ table.insert(tests, {
 			"late start must retain elapsed time"
 		)
 		local entries: { VerdictEngine.SymmetricLaneInput } = {
-			{ laneIndex = 1, userId = 12, scoreValue = 1, rankedValid = true, didNotStart = true },
+			{
+				laneIndex = 1,
+				userId = 12,
+				scoreValue = 1,
+				rankedValid = true,
+				incompleteReason = "NO_START",
+			},
 			{ laneIndex = 2, userId = 14, scoreValue = 14, rankedValid = true },
 		}
 		local rule: VerdictEngine.EventVerdictRule = {
@@ -3375,7 +3381,7 @@ table.insert(tests, {
 			VerdictEngine.EvaluateSymmetricBatch(entries, rule, "MEDIUM", 1, 9, "RANKED_TIMETRIAL")
 		assert(
 			verdicts[1].userId == 14
-				and verdicts[2].didNotStart
+				and verdicts[2].incompleteReason
 				and not verdicts[2].rankedValid
 				and verdicts[2].verdict == "DISQUALIFIED"
 				and wr == 9,
@@ -3384,12 +3390,14 @@ table.insert(tests, {
 		local contestant: TournamentBracket.Contestant =
 			{ id = "u:12", userId = 12, displayName = "Test", archetypeId = "test", isBot = false }
 		local b = TournamentBracket.New({ contestant }, { 2 })
-		local out = TournamentBracket.ResolveRound(
-			b,
-			{ { contestantId = "u:12", laneIndex = 1, scoreValue = 25, didNotStart = true } },
-			0,
-			"lower_is_better"
-		)
+		local out = TournamentBracket.ResolveRound(b, {
+			{
+				contestantId = "u:12",
+				laneIndex = 1,
+				scoreValue = 25,
+				incompleteReason = "NO_START",
+			},
+		}, 0, "lower_is_better")
 		assert(
 			out.champion == nil and #out.advancing == 0 and b.eliminatedUserIds[12],
 			"idle champion"
@@ -3441,6 +3449,64 @@ table.insert(tests, {
 	end,
 })
 
+table.insert(tests, {
+	name = "Test_41_SprintCoastAndTimeout",
+	fn = function()
+		local cfg = buildEv00SprintConfig(true)
+		local input = buildEv00RendaConfig()
+		local coast = ActiveProfile.controlsAndFeel.sprintCoastSec
+		for _, hz in { 30, 60, 144 } do
+			local runner = SprintKinematics.NewRunnerState()
+			local taps = RendaPhysics.NewState(cfg.launchBurstNorm)
+			RendaPhysics.ApplyInputPulse(taps, GameTypes.ACTION_LEFT, input, 1)
+			for tick = 1, 25 * hz do
+				if tick % hz == 0 then
+					RendaPhysics.ApplyInputPulse(taps, GameTypes.ACTION_RIGHT, input, 0)
+				end
+				local v0 = taps.speedNorm
+				local v1 = RendaPhysics.Step(taps, 1 / hz, input, 0)
+				SprintKinematics.StepRunner(
+					runner,
+					v0,
+					v1,
+					1,
+					1 / hz,
+					cfg,
+					RendaPhysics.CanAdvanceSprint(taps, coast)
+				)
+			end
+			assert(
+				runner.posNorm > 0
+					and not runner.inOverdrive
+					and not runner.finished
+					and runner.elapsedSec > 24.99,
+				"coast advanced too far or stopped the clock"
+			)
+			assert(not RendaPhysics.CanAdvanceSprint(taps, coast), "zero impulse prolonged coast")
+			RendaPhysics.ApplyInputPulse(taps, GameTypes.ACTION_LEFT, input, 1)
+			assert(RendaPhysics.CanAdvanceSprint(taps, coast), "failed to resume")
+		end
+		local b = TournamentBracket.New({
+			{
+				id = "u:1",
+				userId = 1,
+				displayName = "Test",
+				archetypeId = "test",
+				isBot = false,
+			},
+		}, { 2 })
+		local out = TournamentBracket.ResolveRound(b, {
+			{
+				contestantId = "u:1",
+				laneIndex = 1,
+				scoreValue = 25,
+				incompleteReason = "TIMEOUT",
+			},
+		}, 0, "lower_is_better")
+		assert(not out.champion and #out.advancing == 0, "timeout champion")
+		return "Single tap stalls at 30/60/144 Hz, resume and timeout elimination"
+	end,
+})
 -- Execute all test suites in deterministic order
 local passed = 0
 local failed = 0

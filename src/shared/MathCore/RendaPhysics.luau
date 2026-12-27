@@ -18,6 +18,7 @@ export type RendaConfig = {
 
 export type RendaState = {
 	hasInput: boolean,
+	idleSec: number,
 	speedNorm: number, -- [0, 1] normally; uncapped when uncappedZeroDragMode == true
 	lastActionMask: number,
 	timeSinceLastPressSec: number,
@@ -40,6 +41,7 @@ local RendaPhysics = {}
 function RendaPhysics.NewState(initialSpeedNorm: number?): RendaState
 	return {
 		hasInput = false,
+		idleSec = 0,
 		speedNorm = initialSpeedNorm or 0,
 		lastActionMask = GameTypes.ACTION_NONE,
 		timeSinceLastPressSec = 10.0,
@@ -98,6 +100,7 @@ function RendaPhysics.Step(
 		return state.speedNorm
 	end
 
+	state.idleSec += dt
 	state.timeSinceLastPressSec += dt
 
 	if not config.uncappedZeroDragMode then
@@ -116,6 +119,10 @@ function RendaPhysics.Step(
 	end
 
 	return state.speedNorm
+end
+
+function RendaPhysics.CanAdvanceSprint(state: RendaState, coastSec: number): boolean
+	return state.hasInput and state.idleSec <= coastSec
 end
 
 function RendaPhysics.ApplyInputPulse(
@@ -165,6 +172,7 @@ function RendaPhysics.ApplyInputPulse(
 	local delta = baseImpulse * mult
 	if delta > 0 then
 		state.hasInput = true
+		state.idleSec = 0
 	end
 	local nextSpeed = state.speedNorm + delta
 	if not config.uncappedZeroDragMode then

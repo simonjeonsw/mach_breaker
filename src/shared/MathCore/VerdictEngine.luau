@@ -22,7 +22,7 @@ export type VerdictOutput = {
 }
 
 export type SymmetricLaneInput = {
-	didNotStart: boolean?,
+	incompleteReason: ("NO_START" | "TIMEOUT")?,
 	laneIndex: number,
 	userId: number?,
 	scoreValue: number,
@@ -171,18 +171,18 @@ function VerdictEngine.EvaluateSymmetricBatch(
 			scoreValue = entry.scoreValue,
 			qualifyingThreshold = eval.qualifyingThreshold,
 			worldRecord = eval.worldRecord,
-			didNotStart = entry.didNotStart,
-			verdict = if entry.didNotStart then "DISQUALIFIED" else eval.verdict,
+			incompleteReason = entry.incompleteReason,
+			verdict = if entry.incompleteReason then "DISQUALIFIED" else eval.verdict,
 			nearMissDelta = eval.nearMissDelta,
-			rankedValid = not entry.didNotStart and entry.rankedValid,
+			rankedValid = not entry.incompleteReason and entry.rankedValid,
 			ghostBuffer = nil,
 		})
 	end
 
 	local isHigherBetter = (rule.scoreDirection == "higher_is_better")
 	table.sort(verdicts, function(a, b)
-		if (a.didNotStart == true) ~= (b.didNotStart == true) then
-			return b.didNotStart == true
+		if (a.incompleteReason ~= nil) ~= (b.incompleteReason ~= nil) then
+			return b.incompleteReason ~= nil
 		end
 		if math.abs(a.scoreValue - b.scoreValue) > 1e-6 then
 			if isHigherBetter then

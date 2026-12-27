@@ -769,7 +769,7 @@ function MatchService._transition(
 					)
 				)
 			end
-			if v.userId ~= nil and v.didNotStart then
+			if v.userId ~= nil and v.incompleteReason then
 				rewardMap[v.laneIndex] = 0
 				continue
 			end

@@ -328,7 +328,7 @@
       ]
     },
     "src/client/Simulation/ClientPredictor.luau": {
-      "lineCount": 238,
+      "lineCount": 244,
       "symbols": [
         {
           "line": 18,
@@ -371,7 +371,7 @@
           "symbol": "ClientPredictor.ReconcileSnapshot"
         },
         {
-          "line": 229,
+          "line": 232,
           "symbol": "ClientPredictor.GetState"
         }
       ]
@@ -491,78 +491,78 @@
       ]
     },
     "src/client/UI/HudController.luau": {
-      "lineCount": 971,
+      "lineCount": 986,
       "symbols": [
         {
           "line": 34,
           "symbol": "HudControllerInstance"
         },
         {
-          "line": 85,
+          "line": 86,
           "symbol": "readProfileEventParams"
         },
         {
-          "line": 137,
+          "line": 138,
           "symbol": "HudController.new"
         },
         {
-          "line": 189,
+          "line": 191,
           "symbol": "makeThumbPad"
         },
         {
-          "line": 224,
+          "line": 226,
           "symbol": "HudController.Init"
         },
         {
-          "line": 609,
+          "line": 611,
           "symbol": "bindThumbInput"
         },
         {
-          "line": 627,
+          "line": 629,
           "symbol": "HudController.SetAudioMuted"
         },
         {
-          "line": 643,
+          "line": 645,
           "symbol": "HudController.SetVfxQualityLabel"
         },
         {
-          "line": 649,
+          "line": 651,
           "symbol": "HudController.SetGliderPhase"
         },
         {
-          "line": 653,
+          "line": 655,
           "symbol": "HudController.ResetCadence"
         },
         {
-          "line": 678,
+          "line": 681,
           "symbol": "HudController.OnPadPulse"
         },
         {
-          "line": 714,
+          "line": 717,
           "symbol": "HudController._applyPadHighlights"
         },
         {
-          "line": 768,
+          "line": 771,
           "symbol": "HudController.SetEventId"
         },
         {
-          "line": 794,
+          "line": 797,
           "symbol": "HudController.GetChromeDock"
         },
         {
-          "line": 798,
+          "line": 801,
           "symbol": "HudController.ApplyVisibility"
         },
         {
-          "line": 841,
+          "line": 844,
           "symbol": "HudController.SetPhaseBanner"
         },
         {
-          "line": 847,
+          "line": 850,
           "symbol": "HudController.UpdateTelemetry"
         },
         {
-          "line": 966,
+          "line": 981,
           "symbol": "HudController.Destroy"
         }
       ]
@@ -645,7 +645,7 @@
       ]
     },
     "src/client/UI/PodiumAndVerdictUI.luau": {
-      "lineCount": 331,
+      "lineCount": 335,
       "symbols": [
         {
           "line": 18,
@@ -668,11 +668,11 @@
           "symbol": "PodiumAndVerdictUI.ShowVerdicts"
         },
         {
-          "line": 315,
+          "line": 319,
           "symbol": "PodiumAndVerdictUI.Hide"
         },
         {
-          "line": 326,
+          "line": 330,
           "symbol": "PodiumAndVerdictUI.Destroy"
         }
       ]
@@ -1766,7 +1766,7 @@
       ]
     },
     "src/server/Events/TurboSprintServer.luau": {
-      "lineCount": 892,
+      "lineCount": 906,
       "symbols": [
         {
           "line": 25,
@@ -1821,23 +1821,23 @@
           "symbol": "TurboSprintServer.Step"
         },
         {
-          "line": 788,
+          "line": 795,
           "symbol": "TurboSprintServer.GetSnapshot"
         },
         {
-          "line": 826,
+          "line": 837,
           "symbol": "TurboSprintServer.WriteSnapshot"
         },
         {
-          "line": 835,
+          "line": 846,
           "symbol": "TurboSprintServer.EvaluateVerdicts"
         },
         {
-          "line": 871,
+          "line": 885,
           "symbol": "TurboSprintServer.GetHumanProgressMap"
         },
         {
-          "line": 883,
+          "line": 897,
           "symbol": "TurboSprintServer.Cleanup"
         }
       ]
@@ -2568,7 +2568,7 @@
       ]
     },
     "src/shared/MathCore/RendaPhysics.luau": {
-      "lineCount": 187,
+      "lineCount": 195,
       "symbols": [
         {
           "line": 9,
@@ -2579,27 +2579,31 @@
           "symbol": "RendaState"
         },
         {
-          "line": 26,
+          "line": 27,
           "symbol": "PulseOutcome"
         },
         {
-          "line": 40,
+          "line": 41,
           "symbol": "RendaPhysics.NewState"
         },
         {
-          "line": 51,
+          "line": 53,
           "symbol": "RendaPhysics.IntegrateDecay"
         },
         {
-          "line": 85,
+          "line": 87,
           "symbol": "RendaPhysics.ApplyParabolicCurve"
         },
         {
-          "line": 91,
+          "line": 93,
           "symbol": "RendaPhysics.Step"
         },
         {
-          "line": 121,
+          "line": 124,
+          "symbol": "RendaPhysics.CanAdvanceSprint"
+        },
+        {
+          "line": 128,
           "symbol": "RendaPhysics.ApplyInputPulse"
         }
       ]
@@ -2967,7 +2971,7 @@
       ]
     },
     "src/shared/Profiles/ActiveProfile.luau": {
-      "lineCount": 1148,
+      "lineCount": 1150,
       "symbols": [
         {
           "line": 5,
@@ -3167,7 +3171,7 @@
       ]
     },
     "tests/lune/runner.luau": {
-      "lineCount": 3462,
+      "lineCount": 3528,
       "symbols": [
         {
           "line": 69,
@@ -3233,7 +3237,7 @@
       ]
     },
     "tools/compile_profile.luau": {
-      "lineCount": 410,
+      "lineCount": 411,
       "symbols": [
         {
           "line": 20,
@@ -3328,6 +3332,6 @@
       ]
     }
   },
-  "generatedAt": "2026-12-27T06:14:54.360012+00:00",
+  "generatedAt": "2026-12-27T06:18:14.944916300+00:00",
   "generator": "tools/source_map_gen.luau"
 }

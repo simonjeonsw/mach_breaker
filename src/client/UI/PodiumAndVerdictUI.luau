@@ -220,7 +220,7 @@ function PodiumAndVerdictUI.ShowVerdicts(
 					"#%d  Lane %d  %s  [%s]%s",
 					rank,
 					v.laneIndex,
-					if v.didNotStart then "--" else fmtScore(v.scoreValue),
+					if v.incompleteReason then "--" else fmtScore(v.scoreValue),
 					v.verdict,
 					tag
 				)
@@ -249,7 +249,11 @@ function PodiumAndVerdictUI.ShowVerdicts(
 			else "SPECTATOR VIEW — TOURNAMENT STANDINGS"
 		self._rewardLabel.Text = "SPECTATOR MODE — READ ONLY"
 	elseif localVerdict and self._headline and self._nearMissLabel and self._rewardLabel then
-		if localVerdict.didNotStart then
+		if localVerdict.incompleteReason == "TIMEOUT" then
+			self._headline.Text = "TIME UP"
+			self._headline.TextColor3 = UITheme.Colors.AccentGold
+			self._nearMissLabel.Text = "Keep alternating LEFT and RIGHT to reach the finish."
+		elseif localVerdict.incompleteReason then
 			self._headline.Text = "NO START"
 			self._headline.TextColor3 = UITheme.Colors.AccentGold
 			self._nearMissLabel.Text = "After GO, alternate LEFT and RIGHT to start running."
@@ -301,7 +305,7 @@ function PodiumAndVerdictUI.ShowVerdicts(
 		if isPb then
 			table.insert(parts, "NEW PERSONAL BEST!")
 		end
-		self._rewardLabel.Text = if localVerdict.didNotStart
+		self._rewardLabel.Text = if localVerdict.incompleteReason
 			then "No race rewards this time"
 			else table.concat(parts, "  |  ")
 	end

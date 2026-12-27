@@ -185,7 +185,7 @@ function ClientPredictor.Step(
 		effectiveLeader,
 		dt,
 		self._sprintCfg,
-		self._renda.hasInput
+		RendaPhysics.CanAdvanceSprint(self._renda, ActiveProfile.controlsAndFeel.sprintCoastSec)
 	)
 	if stepEvents.triggeredOverdrive then
 		ArchetypePassives.OnOverdriveTriggered(self._passiveRuntime)
@@ -217,7 +217,10 @@ function ClientPredictor.ReconcileSnapshot(
 		self._runner.posNorm += posError * 0.25
 	end
 
-	if not self._renda.hasInput or laneSnap.posNorm == 0 then
+	if
+		not RendaPhysics.CanAdvanceSprint(self._renda, ActiveProfile.controlsAndFeel.sprintCoastSec)
+		or laneSnap.posNorm == 0
+	then
 		return
 	end
 	local speedError = laneSnap.speedNorm - self._renda.speedNorm
@@ -228,7 +231,10 @@ end
 
 function ClientPredictor.GetState(self: ClientPredictorInstance): (number, number, number, boolean)
 	local speed = if self._activeEventId == "slice_01_turbo_sprint"
-			and not self._renda.hasInput
+			and not RendaPhysics.CanAdvanceSprint(
+				self._renda,
+				ActiveProfile.controlsAndFeel.sprintCoastSec
+			)
 		then 0
 		else self._renda.speedNorm
 	return self._runner.posNorm, speed, self._combo.stacks, self._runner.inOverdrive
