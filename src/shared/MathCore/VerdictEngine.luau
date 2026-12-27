@@ -207,4 +207,33 @@ function VerdictEngine.EvaluateSymmetricBatch(
 	return verdicts, nextWr
 end
 
+-- The nearest human finish can be separated by several bots. Earlier rank wins equal gaps.
+function VerdictEngine.ClosestPlayer(verdicts: { GameTypes.LaneVerdict }, myRank: number): number?
+	local me = verdicts[myRank]
+	if not me or me.incompleteReason or not me.userId then
+		return nil
+	end
+	local bestRank: number? = nil
+	local bestGap = math.huge
+	for rank, v in verdicts do
+		if v.userId and v.userId ~= me.userId and not v.incompleteReason then
+			local gap = math.round(math.abs(v.scoreValue - me.scoreValue) * 100)
+			if gap < bestGap then
+				bestGap = gap
+				bestRank = rank
+			end
+		end
+	end
+	return bestRank
+end
+
+-- Six lines fit the card. Keep the podium and the local three-runner contest together.
+function VerdictEngine.ShowStanding(rank: number, myRank: number, count: number): boolean
+	if rank < 1 or rank > count then
+		return false
+	end
+	local start = math.clamp(myRank - 1, 4, math.max(4, count - 2))
+	return rank <= 3 or (rank >= start and rank < start + 3)
+end
+
 return VerdictEngine

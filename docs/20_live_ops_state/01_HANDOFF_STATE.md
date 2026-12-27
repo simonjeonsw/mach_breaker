@@ -1,7 +1,14 @@
 # Live Project Handoff State — Hyper Stride: Apex Games
 **Document Tier**: Tier 3 (Updated Every Session by Agent, Audited by Brain)
 
-## CURRENT · 2026-12-27 KST · Phase 4B · 달리기 완주 판정과 작은 화면
+## CURRENT · 2026-12-27 KST · Phase 4B · 다인 대회·달리기 재대결
+
+- 목표는 여러 선수가 다종목 순위를 겨루고 주말에는 큰 경기에 참여하는 스포츠 파티. 기존 녹아웃 유지. [나침반](00_PROJECT_COMPASS_KO.md)에 무탈락 친선전과 주말 컵 제안 기록. 일정·합산 규칙·출시 미확정.
+- Rojo 7.8.1 hyper-stride 34872 연결 및 후속 편집 자동 반영 확인, Auto Reconnect 활성화. 기존 Studio 편집 창은 읽기 전용 ChatVersion이 LegacyChatService로 남음. 다음 세션은 새 dist/build.rbxl로 열어 TextChatService 확인. 로컬 Blender는 기존 19876 무응답 창 보존, 19877 빈 장면 사용. local_backups/blender-mcp/Connect.cmd와 .codex 설정은 로컬에만 있음.
+- a1e19ac 이후 45/45, 9단계 통과. [QA](02_QA_VERIFICATION_LOG.md) 마지막 항목에 2인 중도 접속, 3종목 관전, 달리기 재대결, 채팅 간격 실측. 최초 1×1 프레임·전 기기·모든 서랍 검증은 미완료.
+- 다음은 실제 친구 2~4명과 봇 난이도 및 재대결 의향 검증. 결승 응원 마감 체감, 좁은 화면의 기본 목록이 입구 간판을 가리는 시점, 실기기 양손 입력도 확인한다. 정식 모델과 출시 보류.
+
+## HISTORY · 2026-12-27 KST · Phase 4B · 달리기 완주 판정과 작은 화면
 
 - GitHub main에 이전 작업 2a63b90, 달리기 f293cd4 백업. 이번 UI 변경은 종목 정렬과 터치 주요 버튼 확대. 무입력과 시간 초과를 구분하고 두 경우 모두 경기 보상·기록·진출 제외. 유효 입력 후 관성 1.5초는 controlsAndFeel.sprintCoastSec에서 조정. [검사 근거](02_QA_VERIFICATION_LOG.md) 마지막 항목 참조.
 - Studio MCP 검증용 복사본에서 데스크톱 재도전 및 iPhone 7 가로 모의 로비 복귀 확인. 원래 build.rbxl 편집 창은 Rojo 연결 중에도 변경 누락. 재개 시 최신 빌드를 다시 열고 소스 확인. Blender MCP 19876 장면 조회 시간 초과.

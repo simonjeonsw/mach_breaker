@@ -10,6 +10,7 @@ local UserInputService = game:GetService("UserInputService")
 local Janitor = require(ReplicatedStorage.Packages.Janitor)
 local GameTypes = require(ReplicatedStorage.Shared.Types.GameTypes)
 local ResponsiveUIScaler = require(script.Parent.ResponsiveUIScaler)
+local VerdictEngine = require(ReplicatedStorage.Shared.MathCore.VerdictEngine)
 local UIStateResolver = require(ReplicatedStorage.Shared.MathCore.UIStateResolver)
 local UITheme = require(script.Parent.UITheme)
 
@@ -115,10 +116,10 @@ function PodiumAndVerdictUI.Init(self: PodiumAndVerdictUIInstance, onRetryHeat: 
 	local nearMiss = Instance.new("TextLabel")
 	nearMiss.Name = "NearMissHint"
 	nearMiss.Position = UDim2.new(0, 16, 0, 54)
-	nearMiss.Size = UDim2.new(1, -32, 0, 30)
+	nearMiss.Size = UDim2.new(1, -32, 0, 34)
 	nearMiss.BackgroundTransparency = 1
 	nearMiss.Font = Enum.Font.GothamBold
-	nearMiss.TextSize = 13
+	nearMiss.TextSize = 15
 	nearMiss.TextWrapped = true
 	nearMiss.TextColor3 = Color3.fromRGB(255, 208, 0)
 	nearMiss.Text = ""
@@ -131,7 +132,7 @@ function PodiumAndVerdictUI.Init(self: PodiumAndVerdictUIInstance, onRetryHeat: 
 	standings.Size = UDim2.new(1, -40, 0, 116)
 	standings.BackgroundTransparency = 1
 	standings.Font = Enum.Font.RobotoMono
-	standings.TextSize = 14
+	standings.TextSize = 16
 	standings.TextColor3 = Color3.fromRGB(230, 235, 245)
 	standings.TextYAlignment = Enum.TextYAlignment.Top
 	standings.TextXAlignment = Enum.TextXAlignment.Left
@@ -235,17 +236,29 @@ function PodiumAndVerdictUI.ShowVerdicts(
 			localVerdict = v
 			myRank = rank
 		end
-		if rank <= 5 or isMe then
-			local tag = if isMe then " <-- YOU" else ""
+	end
+	for rank, v in ipairs(verdicts) do
+		if VerdictEngine.ShowStanding(rank, myRank, #verdicts) then
+			local racer = if v.userId then Players:GetPlayerByUserId(v.userId) else nil
+			local name = if rank == myRank
+				then "YOU"
+				elseif racer then racer.Name:sub(1, 12)
+				elseif v.userId then "PLAYER"
+				else "AI"
+			local result = if v.incompleteReason
+				then (if v.incompleteReason == "TIMEOUT" then "TIME UP" else "NO START")
+				elseif v.verdict == "NEW_WORLD_RECORD" then "RECORD"
+				elseif v.verdict == "QUALIFIED" then "QUALIFIED"
+				else "OFF PACE"
 			table.insert(
 				lines,
 				string.format(
-					"#%d  Lane %d  %s  [%s]%s",
+					"#%d  L%d  %-12s  %s  %s",
 					rank,
 					v.laneIndex,
-					if v.incompleteReason then "--" else fmtScore(v.scoreValue),
-					v.verdict,
-					tag
+					name,
+					if v.incompleteReason then "  --  " else fmtScore(v.scoreValue),
+					result
 				)
 			)
 		end
@@ -310,7 +323,9 @@ function PodiumAndVerdictUI.ShowVerdicts(
 		elseif localVerdict.verdict == "QUALIFIED" then
 			self._headline.Text = string.format("QUALIFIED!  %s", fmtScore(localVerdict.scoreValue))
 			self._headline.TextColor3 = UITheme.Colors.PositiveGreen
-			if localVerdict.nearMissDelta ~= nil then
+			if eventId == "slice_01_turbo_sprint" then
+				self._nearMissLabel.Text = "Target cleared! Beat your time next run."
+			elseif localVerdict.nearMissDelta ~= nil then
 				self._nearMissLabel.Text = string.format(
 					"ONLY %s FROM WORLD RECORD (%s)!",
 					fmtScore(localVerdict.nearMissDelta),
@@ -325,7 +340,7 @@ function PodiumAndVerdictUI.ShowVerdicts(
 			local tip = if eventId == "ev01_aero_glider"
 				then "Launch in the sweet spot."
 				elseif eventId == "ev02_tower_breaker" then "Time your power smash."
-				else "Alternate left and right without a pause."
+				else "Keep your rhythm."
 			self._nearMissLabel.Text = string.format("%s to qualify. %s", fmtScore(delta), tip)
 		end
 
@@ -349,8 +364,39 @@ function PodiumAndVerdictUI.ShowVerdicts(
 					then "Tied time • lane tiebreak"
 					elseif ahead then string.format("%.2fs behind #%d", gap, myRank - 1)
 					else string.format("Won by %.2fs", gap)
-				self._nearMissLabel.Text =
-					string.format("#%d  •  %s  |  %s", myRank, hint, self._nearMissLabel.Text)
+				local detail = self._nearMissLabel.Text
+				local otherRank = VerdictEngine.ClosestPlayer(verdicts, myRank)
+				if otherRank then
+					local other = verdicts[otherRank]
+					local opponent = if other.userId
+						then Players:GetPlayerByUserId(other.userId)
+						else nil
+					local name = if opponent
+						then opponent.Name:sub(1, 12)
+						else "Lane " .. other.laneIndex
+					local margin = math.abs(localVerdict.scoreValue - other.scoreValue)
+					local comparison = if margin < 0.005
+						then "Tie with " .. name
+						else string.format(
+							"%.2fs %s %s",
+							margin,
+							if myRank < otherRank then "ahead of" else "behind",
+							name
+						)
+					if otherRank == myRank - 1 or (myRank == 1 and otherRank == 2) then
+						hint = comparison
+					elseif not previousBest and localVerdict.verdict == "QUALIFIED" then
+						detail = comparison
+					else
+						hint = string.format(
+							"%.2fs to #%d  |  %s",
+							gap,
+							if ahead then myRank - 1 else 2,
+							comparison
+						)
+					end
+				end
+				self._nearMissLabel.Text = string.format("#%d  •  %s\n%s", myRank, hint, detail)
 			end
 		end
 		local coins = coinsByLane[localVerdict.laneIndex] or 0

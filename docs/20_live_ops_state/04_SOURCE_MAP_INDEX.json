@@ -491,7 +491,7 @@
       ]
     },
     "src/client/UI/HudController.luau": {
-      "lineCount": 1005,
+      "lineCount": 1011,
       "symbols": [
         {
           "line": 34,
@@ -514,55 +514,59 @@
           "symbol": "HudController.Init"
         },
         {
-          "line": 627,
+          "line": 255,
+          "symbol": "resizeChat"
+        },
+        {
+          "line": 633,
           "symbol": "bindThumbInput"
         },
         {
-          "line": 645,
+          "line": 651,
           "symbol": "HudController.SetAudioMuted"
         },
         {
-          "line": 661,
+          "line": 667,
           "symbol": "HudController.SetVfxQualityLabel"
         },
         {
-          "line": 667,
+          "line": 673,
           "symbol": "HudController.SetGliderPhase"
         },
         {
-          "line": 671,
+          "line": 677,
           "symbol": "HudController.ResetCadence"
         },
         {
-          "line": 697,
+          "line": 703,
           "symbol": "HudController.OnPadPulse"
         },
         {
-          "line": 733,
+          "line": 739,
           "symbol": "HudController._applyPadHighlights"
         },
         {
-          "line": 787,
+          "line": 793,
           "symbol": "HudController.SetEventId"
         },
         {
-          "line": 813,
+          "line": 819,
           "symbol": "HudController.GetChromeDock"
         },
         {
-          "line": 817,
+          "line": 823,
           "symbol": "HudController.ApplyVisibility"
         },
         {
-          "line": 863,
+          "line": 869,
           "symbol": "HudController.SetPhaseBanner"
         },
         {
-          "line": 869,
+          "line": 875,
           "symbol": "HudController.UpdateTelemetry"
         },
         {
-          "line": 1000,
+          "line": 1006,
           "symbol": "HudController.Destroy"
         }
       ]
@@ -645,34 +649,34 @@
       ]
     },
     "src/client/UI/PodiumAndVerdictUI.luau": {
-      "lineCount": 394,
+      "lineCount": 440,
       "symbols": [
         {
-          "line": 19,
+          "line": 20,
           "symbol": "PodiumAndVerdictUIInstance"
         },
         {
-          "line": 35,
+          "line": 36,
           "symbol": "PodiumAndVerdictUI.new"
         },
         {
-          "line": 50,
+          "line": 51,
           "symbol": "PodiumAndVerdictUI._resetRetryButton"
         },
         {
-          "line": 62,
+          "line": 63,
           "symbol": "PodiumAndVerdictUI.Init"
         },
         {
-          "line": 201,
+          "line": 202,
           "symbol": "PodiumAndVerdictUI.ShowVerdicts"
         },
         {
-          "line": 378,
+          "line": 424,
           "symbol": "PodiumAndVerdictUI.Hide"
         },
         {
-          "line": 389,
+          "line": 435,
           "symbol": "PodiumAndVerdictUI.Destroy"
         }
       ]
@@ -1006,7 +1010,7 @@
       ]
     },
     "src/server/Core/EnvironmentService.luau": {
-      "lineCount": 1375,
+      "lineCount": 1377,
       "symbols": [
         {
           "line": 21,
@@ -1053,51 +1057,51 @@
           "symbol": "EnvironmentService._buildHeliosLobbyHub"
         },
         {
-          "line": 1161,
+          "line": 1163,
           "symbol": "EnvironmentService.GetGateTouchParts"
         },
         {
-          "line": 1167,
+          "line": 1169,
           "symbol": "EnvironmentService.GetPodZones"
         },
         {
-          "line": 1171,
+          "line": 1173,
           "symbol": "EnvironmentService.IsPlayerParked"
         },
         {
-          "line": 1178,
+          "line": 1180,
           "symbol": "EnvironmentService.GetLobbySpawnCFrame"
         },
         {
-          "line": 1182,
+          "line": 1184,
           "symbol": "EnvironmentService.GetRaceParkingCFrame"
         },
         {
-          "line": 1190,
+          "line": 1192,
           "symbol": "EnvironmentService.TeleportPlayerToLobby"
         },
         {
-          "line": 1209,
+          "line": 1211,
           "symbol": "EnvironmentService.TeleportPlayerToRaceDeck"
         },
         {
-          "line": 1233,
+          "line": 1235,
           "symbol": "EnvironmentService.UpdateGateDisplays"
         },
         {
-          "line": 1257,
+          "line": 1259,
           "symbol": "EnvironmentService.UpdateJumbotron"
         },
         {
-          "line": 1281,
+          "line": 1283,
           "symbol": "EnvironmentService._ensureCharacterInHub"
         },
         {
-          "line": 1301,
+          "line": 1303,
           "symbol": "EnvironmentService.Start"
         },
         {
-          "line": 1313,
+          "line": 1315,
           "symbol": "bindPlayer"
         }
       ]
@@ -2905,7 +2909,7 @@
       ]
     },
     "src/shared/MathCore/VerdictEngine.luau": {
-      "lineCount": 211,
+      "lineCount": 240,
       "symbols": [
         {
           "line": 9,
@@ -2950,6 +2954,14 @@
         {
           "line": 149,
           "symbol": "VerdictEngine.EvaluateSymmetricBatch"
+        },
+        {
+          "line": 211,
+          "symbol": "VerdictEngine.ClosestPlayer"
+        },
+        {
+          "line": 231,
+          "symbol": "VerdictEngine.ShowStanding"
         }
       ]
     },
@@ -2979,7 +2991,7 @@
       ]
     },
     "src/shared/Profiles/ActiveProfile.luau": {
-      "lineCount": 1158,
+      "lineCount": 1160,
       "symbols": [
         {
           "line": 5,
@@ -3022,19 +3034,19 @@
           "symbol": "ArenaLayoutSpec"
         },
         {
-          "line": 97,
+          "line": 98,
           "symbol": "UiThemeSpec"
         },
         {
-          "line": 117,
+          "line": 118,
           "symbol": "EventStageSpec"
         },
         {
-          "line": 132,
+          "line": 133,
           "symbol": "WorldThemeSpec"
         },
         {
-          "line": 137,
+          "line": 138,
           "symbol": "ActiveProfileType"
         }
       ]
@@ -3179,7 +3191,7 @@
       ]
     },
     "tests/lune/runner.luau": {
-      "lineCount": 3569,
+      "lineCount": 3622,
       "symbols": [
         {
           "line": 69,
@@ -3245,7 +3257,7 @@
       ]
     },
     "tools/compile_profile.luau": {
-      "lineCount": 415,
+      "lineCount": 416,
       "symbols": [
         {
           "line": 20,
@@ -3300,19 +3312,19 @@
           "symbol": "ArenaLayoutSpec"
         },
         {
-          "line": 203,
+          "line": 204,
           "symbol": "UiThemeSpec"
         },
         {
-          "line": 223,
+          "line": 224,
           "symbol": "EventStageSpec"
         },
         {
-          "line": 238,
+          "line": 239,
           "symbol": "WorldThemeSpec"
         },
         {
-          "line": 243,
+          "line": 244,
           "symbol": "ActiveProfileType"
         }
       ]
@@ -3340,6 +3352,6 @@
       ]
     }
   },
-  "generatedAt": "2026-12-27T06:51:31.009385200+00:00",
+  "generatedAt": "2026-12-27T06:59:34.056238900+00:00",
   "generator": "tools/source_map_gen.luau"
 }

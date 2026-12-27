@@ -240,19 +240,6 @@ function HudController.Init(
 		return
 	end
 
-	if touch then
-		local chat = game:GetService("TextChatService")
-			:FindFirstChildOfClass("ChatWindowConfiguration")
-		if chat then
-			local oldWidth, oldHeight = chat.WidthScale, chat.HeightScale
-			chat.WidthScale = ActiveProfile.uiTheme.touchChatWidthScale
-			chat.HeightScale = ActiveProfile.uiTheme.touchChatHeightScale
-			self._janitor:Add(function()
-				chat.WidthScale = oldWidth
-				chat.HeightScale = oldHeight
-			end)
-		end
-	end
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "HyperStrideHUD"
 	gui.ResetOnSpawn = false
@@ -262,6 +249,25 @@ function HudController.Init(
 	gui.Parent = playerGui
 	self._janitor:Add(gui, "Destroy")
 	self._gui = gui
+	local chat = game:GetService("TextChatService"):FindFirstChildOfClass("ChatWindowConfiguration")
+	if chat then
+		local oldWidth, oldHeight = chat.WidthScale, chat.HeightScale
+		local function resizeChat()
+			local compact = touch or gui.AbsoluteSize.X < ActiveProfile.uiTheme.referenceWidthPx
+			chat.WidthScale = if compact
+				then math.min(oldWidth, ActiveProfile.uiTheme.compactChatWidthScale)
+				else oldWidth
+			chat.HeightScale = if touch
+				then math.min(oldHeight, ActiveProfile.uiTheme.touchChatHeightScale)
+				else oldHeight
+		end
+		self._janitor:Add(gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(resizeChat))
+		self._janitor:Add(function()
+			chat.WidthScale = oldWidth
+			chat.HeightScale = oldHeight
+		end)
+		resizeChat()
+	end
 
 	-- Top Status Bar (hidden in Lobby; shown ONLY during active races & spectating!)
 	local topBar = Instance.new("Frame")

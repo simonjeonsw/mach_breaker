@@ -37,6 +37,7 @@
     "towerInitialHeightStuds": 36.0,
     "lobbyHubCenterZ": -220.0,
     "podExitOffsetZ": 36.0,
+    "podSignForwardStuds": 7.5,
     "lobbyWalkSpeed": 16.0,
     "warmupWalkSpeed": 34.0
   },
@@ -53,7 +54,7 @@
     "referenceHeightPx": 720,
     "minUiScale": 0.55,
     "touchTargetPx": 44,
-    "touchChatWidthScale": 0.68,
+    "compactChatWidthScale": 0.68,
     "touchChatHeightScale": 0.75,
     "touchDockBottomScale": 0.65,
     "maxUiScale": 1.0,

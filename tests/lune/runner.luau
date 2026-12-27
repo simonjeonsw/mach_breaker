@@ -3070,6 +3070,7 @@ table.insert(tests, {
 	name = "Test_35_Ev02_Flashpoint_Tradeoff_And_ArenaLayout_SSOT",
 	fn = function()
 		local layout = ActiveProfile.arenaLayout
+		assert(7 + layout.podSignForwardStuds - 11 >= 2, "pod header intersects canopy")
 		local theme = ActiveProfile.uiTheme
 
 		assert(layout.sprintLaneSpacingStuds == 6.5, "sprintLaneSpacingStuds must be 6.5")
@@ -3542,10 +3543,62 @@ table.insert(tests, {
 		assert(dockTop >= 12 + 79 * t.touchChatHeightScale + 45 + 4, "chat input overlaps menu")
 		assert(dockBottom + 4 < 223, "thumbstick overlaps menu")
 		assert(
-			8 + 266.4 * t.touchChatWidthScale + 4 < 333 - 238 * t.minUiScale,
+			8 + 266.4 * t.compactChatWidthScale + 4 < 333 - 238 * t.minUiScale,
 			"chat overlaps verdict"
 		)
 		return "Landscape 666x374 measured chat, verdict and stick bounds"
+	end,
+})
+table.insert(tests, {
+	name = "Test_44_ResultNeighbors",
+	fn = function()
+		for count = 1, 8 do
+			for me = 0, count do
+				local rows = 0
+				for rank = 1, count do
+					local shown = VerdictEngine.ShowStanding(rank, me, count)
+					if shown then
+						rows += 1
+					end
+					if rank <= 3 or math.abs(me - rank) <= 1 then
+						assert(shown, "missing podium or neighbor")
+					end
+				end
+				assert(rows == math.min(6, count), "standings overflow or blank row")
+			end
+		end
+		return "All lanes and spectator views keep podium and adjacent ranks"
+	end,
+})
+table.insert(tests, {
+	name = "Test_45_PlayerRival",
+	fn = function()
+		local rule: VerdictEngine.EventVerdictRule = {
+			scoreDirection = "lower_is_better",
+			defaultWorldRecord = 9,
+			qualifyingMediumByLevel = { 15 },
+		}
+		local rows = VerdictEngine.EvaluateSymmetricBatch({
+			{ laneIndex = 1, userId = 1, scoreValue = 11.6, rankedValid = true },
+			{ laneIndex = 2, scoreValue = 11.61, rankedValid = true },
+			{ laneIndex = 3, userId = 2, scoreValue = 12.23, rankedValid = true },
+			{ laneIndex = 4, userId = 3, scoreValue = 12.86, rankedValid = true },
+			{
+				laneIndex = 5,
+				userId = 4,
+				scoreValue = 25,
+				rankedValid = false,
+				incompleteReason = "TIMEOUT",
+			},
+		}, rule, "MEDIUM", 1, 9, "CASUAL_HEAT")
+		assert(VerdictEngine.ClosestPlayer(rows, 1) == 3, "bot obscured opponent")
+		assert(VerdictEngine.ClosestPlayer(rows, 3) == 1, "equal gaps must prefer higher rank")
+		assert(
+			VerdictEngine.ClosestPlayer(rows, 2) == nil
+				and VerdictEngine.ClosestPlayer(rows, 5) == nil,
+			"ineligible rivals"
+		)
+		return "Human rematch gaps, bot separation, ties and timeouts"
 	end,
 })
 -- Execute all test suites in deterministic order

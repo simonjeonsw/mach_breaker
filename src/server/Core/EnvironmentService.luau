@@ -63,7 +63,7 @@ local POD_SPECS: {
 			name = "Pod_CASUAL_HEAT",
 			xOffset = -34.0,
 			color = Color3.fromRGB(0, 102, 255),
-			title = "CASUAL 8P SHUTTLE",
+			title = "CASUAL  •  8P",
 			subtitle = "WALK IN TO BOARD",
 		},
 		{
@@ -71,15 +71,15 @@ local POD_SPECS: {
 			name = "Pod_KNOCKOUT_TOURNAMENT",
 			xOffset = 0.0,
 			color = Color3.fromRGB(255, 208, 0),
-			title = "KNOCKOUT CUP SHUTTLE",
-			subtitle = "WALK IN TO BOARD",
+			title = "KNOCKOUT CUP",
+			subtitle = "WALK IN  •  8 → 4 → 2",
 		},
 		{
 			modeId = "RANKED_TIMETRIAL",
 			name = "Pod_RANKED_TIMETRIAL",
 			xOffset = 34.0,
 			color = Color3.fromRGB(255, 46, 76),
-			title = "RANKED GHOST POD",
+			title = "RANKED GHOST",
 			subtitle = "SOLO / PB — 1.00x",
 		},
 	}
@@ -594,7 +594,9 @@ function EnvironmentService._buildHeliosLobbyHub(self: EnvironmentServiceInstanc
 		local bill = Instance.new("BillboardGui")
 		bill.Name = "PodBoardingBillboard"
 		bill.Size = UDim2.fromScale(17.5, 6.0)
-		bill.StudsOffset = Vector3.new(0, 4.2, -1.0)
+		-- Keep the sign on the entry side of the shared canopy regardless of camera yaw.
+		bill.StudsOffsetWorldSpace =
+			Vector3.new(0, 1.6, -ActiveProfile.arenaLayout.podSignForwardStuds)
 		bill.MaxDistance = 160
 		bill.AlwaysOnTop = false
 		bill.Parent = archBar

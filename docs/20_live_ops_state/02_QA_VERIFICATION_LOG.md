@@ -860,3 +860,16 @@ verify_all exit 0. Studio desktop, one player with bots. No input left wallet at
 
     Lune Test Summary: 41 passed, 0 failed.
     [OK] ALL 9 VERIFICATION GATES PASSED (EXIT 0)
+
+## 2026-12-27 KST · Local server, two Studio clients, cup and rematch
+
+- Studio plugin was discovering the project without syncing. Accepted the reviewed hyper-stride sync on build.rbxl and verified subsequent source edits reached server, client and shared modules. Enabled Auto Reconnect. Cold restart untested. Blender MCP 1.30.0 on 19877 returned Mach_Empty_Test with zero objects repeatedly, including via the updated local launcher. Original 19876 hung, cause unresolved. No production model work.
+- Local Server & Clients with temporary Studio-only observer. Player2 joined ACTIVE at 15.0913s. Player1 did not start and became a spectator for glider and breaker. 8→4→2 with bots. Player2 retained Custom camera, lobby controls and no race pads. Player1 had Scriptable camera, no race pads and chat/list disabled while spectating. JUDGING preceded verdicts and the champion was ApexBot_Ironclad. No mid-cup retry control. This run exposed legacy chat and Roblox CreatorType/PlayerList errors. Fresh TextChatService build in later duo runs displayed both names and no repeat of that error. Old open edit model still has the legacy service property.
+- iPhone 7 simulator 666×374 landscape. Reproduced opened chat over left menu. After correction, chat input bottom 116.25, menu top 126.2, gap to thumbstick 17.6 px. Mobile A/D automation 13.90s +160 mock coins. Desktop 1505×562 chat bottom 183 vs menu top 378, PlayerScrollList bottom 285 vs queue top 385. Desktop A/D 13.82s, rank 7 with ranks 6 and 8 visible. Final compact desktop two-player test 865×458 chat right edge to verdict left edge +37.83 px.
+- Two separate two-client sprint sessions with six bots. Temporary Studio-only InputAdapter drivers used the standard pulse path and both opted into retry once. First pair swapped rank 5 and 8 (12.23/11.60 then 11.55/12.18). Final pair showed matching ahead/behind margins of 0.34 then 0.63s, both TextFits true. Automated pulses used a separate adapter, so local cadence/prediction and human engagement are not assessed by that fixture. No observed sampled game-control collisions. Drivers removed, default simulator restored, local servers stopped.
+- Remaining checks include initial viewport, hardware, drawer states, world sign visibility behind an expanded player list and sustained frame times. Portal signs now sit 3.5 studs forward of the canopy edge. Studio plugin icon 175581907 load error observed. No full UI gate certification or publication.
+
+    0 errors
+    0 warnings
+    Lune Test Summary: 45 passed, 0 failed.
+    [OK] ALL 9 VERIFICATION GATES PASSED (EXIT 0)
