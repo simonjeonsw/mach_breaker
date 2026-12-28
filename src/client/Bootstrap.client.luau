@@ -214,7 +214,9 @@ end
 inputAdapter:Init(remotes.MashPulse, function(actionMask: number)
 	local isCleanAlt = false
 	local pitchStreak = 0
-	if activeEventId == "slice_01_turbo_sprint" then
+	if activeEventId == "ev07_reflex_sniper" or activeEventId == "ev08_hyper_hurdle" then
+		isCleanAlt = true
+	elseif activeEventId == "slice_01_turbo_sprint" then
 		isCleanAlt = predictor:OnLocalPulse(actionMask)
 		local _, _, comboStacks = predictor:GetState()
 		pitchStreak = comboStacks
@@ -820,6 +822,10 @@ RunService.RenderStepped:Connect(function(dt: number)
 			elseif activeEventId == "ev02_tower_breaker" then speedNorm
 			else interpolator:GetMaglevPosNorm()
 
+		if activeEventId == "ev07_reflex_sniper" or activeEventId == "ev08_hyper_hurdle" then
+			hud:UpdateTrial(followLane, elapsed, posNorm)
+			return
+		end
 		hud:UpdateTelemetry(
 			elapsed,
 			posNorm,

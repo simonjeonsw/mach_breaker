@@ -55,14 +55,24 @@ local function readEventGeometry(): (number, number, number)
 	return trackLen, runwayLen, canyonLen
 end
 
+local timing: { [string]: { [string]: any } } = {}
+for _, ev in ActiveProfile.stagesOrEvents do
+	if ev.id == "ev07_reflex_sniper" or ev.id == "ev08_hyper_hurdle" then
+		timing[ev.id] = ev.parameters
+	end
+end
 local function laneXForEvent(eventId: string, laneIndex: number): number
-	local spacing = if eventId == "ev02_tower_breaker"
-		then TOWER_LANE_SPACING_STUDS
+	local spacing = if timing[eventId]
+		then timing[eventId].laneSpacing
+		elseif eventId == "ev02_tower_breaker" then TOWER_LANE_SPACING_STUDS
 		else LANE_SPACING_STUDS
 	return (laneIndex - 4.5) * spacing
 end
 
 local function formatGhostScore(val: number, scoreUnit: string?): string
+	if scoreUnit == "pts" then
+		return string.format("%d PTS", val)
+	end
 	if scoreUnit == "m" then
 		return string.format("%.1fm", val)
 	end
@@ -201,7 +211,14 @@ function GhostRenderer._computePose(
 	local x = laneXForEvent(self._activeEventId, laneIdx)
 	local p = math.clamp(progress, 0, 1)
 
-	if self._activeEventId == "ev01_aero_glider" then
+	if self._activeEventId == "ev08_hyper_hurdle" then
+		local config = timing[self._activeEventId]
+		return CFrame.new(x, 3, p * (config.count + 1) * config.gateSpacing),
+			Vector3.new(2.4, 6, 1.8)
+	elseif self._activeEventId == "ev07_reflex_sniper" then
+		local h = math.max(0.2, 10 * p)
+		return CFrame.new(x, h / 2, 14), Vector3.new(2, h, 0.5)
+	elseif self._activeEventId == "ev01_aero_glider" then
 		local zPos: number
 		local yPos: number
 		if p <= 0.25 then

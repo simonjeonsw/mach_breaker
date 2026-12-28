@@ -30,9 +30,20 @@ function WorldTheme.FindProp(key: string): Model?
 	if
 		not model
 		or not model:IsA("Model")
+		or not model.Archivable
 		or not model:FindFirstChildWhichIsA("BasePart", true)
 	then
 		return nil
+	end
+	for _, child in model:GetDescendants() do
+		if
+			child:IsA("LuaSourceContainer")
+			or child:IsA("SpawnLocation")
+			or child:IsA("ProximityPrompt")
+			or child:IsA("ClickDetector")
+		then
+			return nil
+		end
 	end
 	return model
 end

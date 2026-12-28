@@ -173,7 +173,13 @@ function CameraDirector.Step(
 	-- Event-adaptive Neo-Arcade camera framing
 	local camOffset: Vector3
 	local lookAhead: Vector3
-	if self._eventId == "ev01_aero_glider" then
+	if self._eventId == "ev07_reflex_sniper" then
+		camOffset = Vector3.new(0, 4, -8)
+		lookAhead = runnerWorldPos + Vector3.new(0, 2, 15)
+	elseif self._eventId == "ev08_hyper_hurdle" then
+		camOffset = Vector3.new(2.8, 5, -12)
+		lookAhead = runnerWorldPos + Vector3.new(0, -1, 10)
+	elseif self._eventId == "ev01_aero_glider" then
 		camOffset = Vector3.new(14, 9, -22)
 		lookAhead = runnerWorldPos + Vector3.new(0, -1, 14)
 	elseif self._eventId == "ev02_tower_breaker" then

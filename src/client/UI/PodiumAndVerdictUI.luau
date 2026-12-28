@@ -223,6 +223,9 @@ function PodiumAndVerdictUI.ShowVerdicts(
 
 	local unit = scoreUnit or "sec"
 	local fmtScore = function(val: number): string
+		if unit == "pts" then
+			return string.format(tr("%d PTS"), val)
+		end
 		if unit == "m" then
 			return string.format("%.1fm", val)
 		end
@@ -307,7 +310,16 @@ function PodiumAndVerdictUI.ShowVerdicts(
 			else tr("SPECTATOR VIEW — TOURNAMENT STANDINGS")
 		self._rewardLabel.Text = tr("SPECTATOR MODE — READ ONLY")
 	elseif localVerdict and self._headline and self._nearMissLabel and self._rewardLabel then
-		if localVerdict.incompleteReason == "TIMEOUT" then
+		if
+			localVerdict.incompleteReason
+			and (eventId == "ev07_reflex_sniper" or eventId == "ev08_hyper_hurdle")
+		then
+			self._headline.Text = tr("NOT ENOUGH HITS")
+			self._headline.TextColor3 = UITheme.Colors.AccentGold
+			self._nearMissLabel.Text = if eventId == "ev07_reflex_sniper"
+				then tr("Hit both sides. Skip X")
+				else tr("Jump once per gold gate")
+		elseif localVerdict.incompleteReason == "TIMEOUT" then
 			self._headline.Text = tr("TIME UP")
 			self._headline.TextColor3 = UITheme.Colors.AccentGold
 			self._nearMissLabel.Text = if eventId == "ev02_tower_breaker"
@@ -326,7 +338,7 @@ function PodiumAndVerdictUI.ShowVerdicts(
 			self._headline.Text =
 				string.format(tr("QUALIFIED!  %s"), fmtScore(localVerdict.scoreValue))
 			self._headline.TextColor3 = UITheme.Colors.PositiveGreen
-			if eventId == "slice_01_turbo_sprint" then
+			if eventId == "slice_01_turbo_sprint" or not localVerdict.nearMissDelta then
 				self._nearMissLabel.Text = tr("Target cleared! Beat your time next run.")
 			elseif localVerdict.nearMissDelta ~= nil then
 				self._nearMissLabel.Text = string.format(
@@ -343,6 +355,8 @@ function PodiumAndVerdictUI.ShowVerdicts(
 			local tip = if eventId == "ev01_aero_glider"
 				then tr("Launch in the sweet spot.")
 				elseif eventId == "ev02_tower_breaker" then tr("Time your power smash.")
+				elseif eventId == "ev07_reflex_sniper" then tr("Match the side. Hold on X")
+				elseif eventId == "ev08_hyper_hurdle" then tr("Jump on gold")
 				else tr("Keep your rhythm.")
 			self._nearMissLabel.Text = string.format(tr("%s to qualify. %s"), fmtScore(delta), tip)
 		end

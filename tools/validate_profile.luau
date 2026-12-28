@@ -28,6 +28,30 @@ local function validate(data: any)
 		assert(fs.isFile(path), "Missing " .. path)
 		local source = fs.readFile(path)
 		assert(source:find('"' .. ev.id .. '"', 1, true), "Check event identifier in " .. path)
+		if source:find("require(script.Parent.TimingHeat)", 1, true) then
+			assert(
+				source:find('TimingHeat.new("' .. ev.id .. '")', 1, true),
+				"Invalid timing pack " .. ev.id
+			)
+			source = fs.readFile("src/server/Events/TimingHeat.luau")
+			local timing = require("../src/shared/MathCore/TimingTrial")
+			timing.Validate(ev.id, ev.parameters, ev.durationSec)
+			local p = ev.parameters
+			local best = if ev.scoreUnit == "pts"
+				then timing.MaxPoints(p)
+				else (p.count + 1) * p.interval
+			local higher = ev.scoreDirection == "higher_is_better"
+			assert(
+				if higher then best > ev.defaultWorldRecord else best < ev.defaultWorldRecord,
+				"Unreachable record"
+			)
+			for _, target in ev.qualifyingMediumByLevel do
+				assert(
+					if higher then target <= best else target >= best,
+					"Unreachable qualification"
+				)
+			end
+		end
 		for _, method in
 			{
 				"new",

@@ -13,6 +13,7 @@ local EntityVisualAdapter = require(ReplicatedStorage.Shared.Visuals.EntityVisua
 local TowerBreakerKinematics = require(ReplicatedStorage.Shared.MathCore.TowerBreakerKinematics)
 local BotController = require(ReplicatedStorage.Shared.MathCore.BotController)
 local VerdictEngine = require(ReplicatedStorage.Shared.MathCore.VerdictEngine)
+local theme = require(script.Parent.Parent.Visuals.WorldTheme)
 local PlayerAvatarRigFactory = require(script.Parent.Parent.Visuals.PlayerAvatarRigFactory)
 
 export type BreakerLaneState = {
@@ -147,7 +148,7 @@ function TowerBreakerServer._spawnGreyboxArena(self: TowerBreakerServerInstance)
 	platform.Anchored = true
 	platform.CanCollide = true
 	platform.Material = Enum.Material.SmoothPlastic
-	platform.Color = Color3.fromRGB(36, 44, 62)
+	platform.Color = theme.Deck
 	platform.Size = Vector3.new(76, 2, 40)
 	platform.CFrame = CFrame.new(0, -1, 8)
 	platform.Parent = arena

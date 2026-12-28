@@ -8,6 +8,57 @@ local start = os.clock()
 local bytes = fs.readFile("dist/build.rbxl")
 local place = roblox.deserializePlace(bytes)
 local loadMs = math.round(1000 * (os.clock() - start))
+local themes = profile.worldThemes
+local limits: { [string]: number } = { arena_range_backdrop = 160, arena_hurdles_backdrop = 160 }
+for _, slot in themes.lobbySlots do
+	limits[slot.key] = slot.maxParts
+end
+local checked = 0
+local season = place.ServerStorage.SeasonAssets
+for _, folder in season:GetChildren() do
+	assert(
+		folder:IsA("Folder") and themes.presets[folder.Name],
+		"Unknown season folder: " .. folder.Name
+	)
+	local keys = {}
+	for _, model in folder:GetChildren() do
+		local key = model.Name
+		assert(
+			not keys[key] and model:IsA("Model") and model.Archivable,
+			"Invalid seasonal model: " .. key
+		)
+		keys[key] = true
+		assert(
+			limits[key]
+				or require("../../src/shared/AssetRegistry").Models[key]
+					and (key:match("^prop_") or key:match("^arena_")),
+			"Unknown seasonal key: " .. key
+		)
+		local parts = 0
+		local visible = false
+		for _, child in model:GetDescendants() do
+			assert(
+				not (
+						child:IsA("LuaSourceContainer")
+						or child:IsA("SpawnLocation")
+						or child:IsA("ProximityPrompt")
+						or child:IsA("ClickDetector")
+					),
+				"Interactive content in " .. key
+			)
+			if child:IsA("BasePart") then
+				parts += 1
+				visible = visible or child.Transparency < 1
+			end
+		end
+		assert(
+			visible and parts <= (limits[key] or 256),
+			"Empty or over-budget season model: " .. key
+		)
+		checked += 1
+	end
+end
+print(string.format("THEME %s, %d optional models inspected", themes.active, checked))
 local count = 0
 for _, object in place:GetDescendants() do
 	if object:IsA("LuaSourceContainer") then

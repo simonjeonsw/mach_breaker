@@ -81,6 +81,8 @@ function UIStateResolver.Resolve(ctx: UIContext): UIVisibilityMap
 		ctx.eventId == "ev01_aero_glider"
 		and (ctx.gliderPhase == "GLIDING" or ctx.gliderPhase == "LANDED")
 	)
+	local hurdle = ctx.eventId == "ev08_hyper_hurdle"
+	local timing = hurdle or ctx.eventId == "ev07_reflex_sniper"
 	local isInputPhase = isRacingParticipant
 		and (phase == "COUNTDOWN" or phase == "GO_LAUNCH" or phase == "ACTIVE")
 
@@ -93,15 +95,16 @@ function UIStateResolver.Resolve(ctx: UIContext): UIVisibilityMap
 		raceCameraActive = raceOrSpectating,
 		spectatorCameraActive = isActiveSpectator,
 		raceTopBar = raceOrSpectating,
-		raceInputPads = isInputPhase and not isGliderAirborne,
+		raceInputPads = isInputPhase and not hurdle and not isGliderAirborne,
 		raceCenterPad = isInputPhase
 			and (
 				(ctx.eventId == "ev01_aero_glider" and not isGliderAirborne)
+				or hurdle
 				or ctx.eventId == "ev02_tower_breaker"
 			),
 		raceGaugesAndCombo = isInputPhase,
-		raceCadenceMeter = isInputPhase and not isGliderAirborne,
-		raceProgressSecondaryMarker = raceOrSpectating and not isGliderAirborne,
+		raceCadenceMeter = isInputPhase and not timing and not isGliderAirborne,
+		raceProgressSecondaryMarker = raceOrSpectating and not timing and not isGliderAirborne,
 		lobbyChromeDock = canBrowse,
 		friendlyJoin = isLobbyBrowsing and not ctx.isQueued,
 		lobbyQueuePartyPanel = isLobbyBrowsing,

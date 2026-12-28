@@ -52,6 +52,7 @@
     ],
     "presets": {
       "orbital": { "deck": "#1E2638", "trim": "#0066FF", "track": "#00D4FF" },
+      "festival": { "deck": "#261C41", "trim": "#EA48A5", "track": "#FEC75E" },
       "winter": { "deck": "#203955", "trim": "#70D8FF", "track": "#B5F4FF" },
       "harvest": { "deck": "#382938", "trim": "#FF8359", "track": "#FFAA65" }
     }
@@ -491,31 +492,81 @@
     {
       "id": "ev07_reflex_sniper",
       "romEventId": 7,
-      "displayName": "Reflex Gate Sniper",
-      "enabledInVerticalSlice": false,
+      "displayName": "Reflex Range",
+      "enabledInVerticalSlice": true,
       "daySlot": 3,
       "scoreUnit": "pts",
       "scoreDirection": "higher_is_better",
-      "durationSec": 35,
-      "defaultWorldRecord": 25000,
-      "qualifyingMediumByLevel": [10000, 12000, 14000, 16000, 18000, 18800, 19600, 20400],
+      "durationSec": 18,
+      "defaultWorldRecord": 14000,
+      "qualifyingMediumByLevel": [
+        5500,
+        6200,
+        6800,
+        7500,
+        9000,
+        9500,
+        10000,
+        10500
+      ],
       "parameters": {
-        "inputPattern": "target_accuracy_with_friendly_penalty"
+        "count": 12,
+        "interval": 1.28,
+        "window": 0.91,
+        "perfect": 0.43,
+        "minHits": 4,
+        "hitPoints": 1000,
+        "fastBonus": 300,
+        "chainBonus": 100,
+        "trapPenalty": 600,
+        "rearmSec": 0.32,
+        "finalBonus": 500,
+        "laneSpacing": 14
+      },
+      "pack": {
+        "module": "ReflexRangeServer",
+        "label": "REFLEX RANGE",
+        "short": "RANGE",
+        "hint": "Match the side. Hold on X"
       }
     },
     {
       "id": "ev08_hyper_hurdle",
       "romEventId": 8,
-      "displayName": "Hyper Vault",
-      "enabledInVerticalSlice": false,
+      "displayName": "Hyper Hurdles",
+      "enabledInVerticalSlice": true,
       "daySlot": 4,
       "scoreUnit": "sec",
       "scoreDirection": "lower_is_better",
-      "durationSec": 25,
-      "defaultWorldRecord": 13.0,
-      "qualifyingMediumByLevel": [19.0, 18.0, 17.5, 16.8, 15.5, 15.2, 14.9, 14.9],
+      "durationSec": 22,
+      "defaultWorldRecord": 14.6,
+      "qualifyingMediumByLevel": [
+        17.8,
+        17.5,
+        17.2,
+        16.9,
+        16.6,
+        16.3,
+        16.1,
+        15.9
+      ],
       "parameters": {
-        "inputPattern": "timing_jump_chain"
+        "count": 8,
+        "interval": 1.6,
+        "window": 0.34,
+        "perfect": 0.105,
+        "minHits": 3,
+        "missPenalty": 0.65,
+        "clearPenalty": 0.14,
+        "jumpLead": 0.43,
+        "gateSpacing": 26,
+        "laneSpacing": 10
+      },
+      "pack": {
+        "module": "HyperHurdlesServer",
+        "label": "HYPER HURDLES",
+        "short": "HURDLES",
+        "hint": "Jump on gold"
       }
     },
     {

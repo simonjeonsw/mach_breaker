@@ -60,7 +60,7 @@ janitor:Add(
 		end)
 )
 local length = require(shared.Shared.Events.EventCatalog).friendlyCount
-local function play(eventId: string)
+local function play(eventId: string, lane: number)
 	local index = if eventId == "slice_01_turbo_sprint"
 		then 1
 		elseif eventId == "ev01_aero_glider" then 2
@@ -73,6 +73,35 @@ local function play(eventId: string)
 		return
 	end
 	adapter:SetRaceActive(true)
+	if eventId == "ev07_reflex_sniper" or eventId == "ev08_hyper_hurdle" then
+		local last = 0
+		local thisRound = round
+		while round == thisRound and (phase == "GO_LAUNCH" or phase == "ACTIVE") do
+			local arena = workspace:FindFirstChild("ActiveArena")
+			local rig = arena and arena:FindFirstChild("LaneRunner_" .. lane)
+			local cue = rig and rig:GetAttribute("TrialCue")
+			local number = rig and rig:GetAttribute("TrialIndex")
+			if number and number ~= last and (cue == "LEFT" or cue == "RIGHT" or cue == "JUMP") then
+				last = number
+				task.wait(
+					if cue == "JUMP"
+						then (if fast then 0.19 else 0.06)
+						elseif fast then 0.22
+						else 0.50
+				)
+				if round == thisRound and (phase == "GO_LAUNCH" or phase == "ACTIVE") then
+					if cue == "JUMP" then
+						adapter:EmitPulse(center)
+					else
+						adapter:EmitDirectionalPulse(cue)
+					end
+				end
+			end
+			task.wait(0.025)
+		end
+		adapter:SetRaceActive(false)
+		return
+	end
 	for step = 1, 360 do
 		if phase ~= "GO_LAUNCH" and phase ~= "ACTIVE" then
 			break
@@ -115,11 +144,13 @@ janitor:Add(remote("StateSync").OnClientEvent:Connect(function(s: any)
 		return
 	end
 	local roster = {}
+	local localLane = 0
 	participant = false
 	for _, row in s.laneRoster do
 		table.insert(roster, row.displayName)
 		if row.userId == player.UserId then
 			participant = true
+			localLane = row.laneIndex
 		end
 	end
 	emit("state", {
@@ -142,7 +173,7 @@ janitor:Add(remote("StateSync").OnClientEvent:Connect(function(s: any)
 		end)
 	end
 	if phase == "GO_LAUNCH" and participant then
-		task.spawn(play, s.eventId)
+		task.spawn(play, s.eventId, localLane)
 	end
 	if phase == "ACTIVE" then
 		task.delay(0.8, function()

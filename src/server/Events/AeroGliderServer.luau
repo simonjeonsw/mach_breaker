@@ -13,6 +13,7 @@ local EntityVisualAdapter = require(ReplicatedStorage.Shared.Visuals.EntityVisua
 local AeroGliderKinematics = require(ReplicatedStorage.Shared.MathCore.AeroGliderKinematics)
 local BotController = require(ReplicatedStorage.Shared.MathCore.BotController)
 local VerdictEngine = require(ReplicatedStorage.Shared.MathCore.VerdictEngine)
+local theme = require(script.Parent.Parent.Visuals.WorldTheme)
 local PlayerAvatarRigFactory = require(script.Parent.Parent.Visuals.PlayerAvatarRigFactory)
 
 export type GliderLaneState = {
@@ -164,7 +165,7 @@ function AeroGliderServer._spawnGreyboxArena(self: AeroGliderServerInstance)
 	runway.Anchored = true
 	runway.CanCollide = true
 	runway.Material = Enum.Material.SmoothPlastic
-	runway.Color = Color3.fromRGB(48, 60, 82)
+	runway.Color = theme.Deck
 	runway.Size = Vector3.new(64, 4, self._runwayLengthStuds)
 	runway.CFrame = CFrame.new(0, 26, self._runwayLengthStuds * 0.5)
 	runway.Parent = arena
@@ -175,7 +176,7 @@ function AeroGliderServer._spawnGreyboxArena(self: AeroGliderServerInstance)
 	takeoff.Anchored = true
 	takeoff.CanCollide = false
 	takeoff.Material = Enum.Material.Neon
-	takeoff.Color = Color3.fromRGB(0, 212, 255)
+	takeoff.Color = theme.Track
 	takeoff.Size = Vector3.new(60, 0.5, 4)
 	takeoff.CFrame = CFrame.new(0, 28.3, self._runwayLengthStuds)
 	takeoff.Parent = arena

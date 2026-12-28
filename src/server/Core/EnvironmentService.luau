@@ -841,7 +841,7 @@ function EnvironmentService._buildHeliosLobbyHub(self: EnvironmentServiceInstanc
 			continue
 		end
 		idx += 1
-		if idx > 3 then
+		if idx > 5 then
 			break
 		end
 		local ev = {
@@ -852,15 +852,17 @@ function EnvironmentService._buildHeliosLobbyHub(self: EnvironmentServiceInstanc
 		}
 		local line = Instance.new("TextLabel")
 		line.Name = "Record_" .. ev.id
-		line.Size = UDim2.new(1, -40, 0.17, 0)
-		line.Position = UDim2.new(0, 20, 0.24 + (idx - 1) * 0.18, 0)
+		local rowHeight = 0.54 / math.min(5, #Catalog.enabled)
+		line.Size = UDim2.new(1, -40, rowHeight - 0.01, 0)
+		line.Position = UDim2.new(0, 20, 0.24 + (idx - 1) * rowHeight, 0)
 		line.BackgroundColor3 = Color3.fromRGB(24, 34, 52)
 		line.BackgroundTransparency = 0.2
 		line.Font = Enum.Font.RobotoMono
 		line.TextScaled = true
 		line.TextColor3 = Color3.fromRGB(235, 244, 255)
-		local scoreStr = if ev.unit == "m"
-			then string.format("%.1fm", ev.wr)
+		local scoreStr = if ev.unit == "pts"
+			then string.format("%d PTS", ev.wr)
+			elseif ev.unit == "m" then string.format("%.1fm", ev.wr)
 			else string.format("%.2fs", ev.wr)
 		line.Text = string.format("  #1 %-24s  |  %s  (ApexPace_WR)", ev.name, scoreStr)
 		line.Parent = jBg
@@ -1277,8 +1279,9 @@ function EnvironmentService.UpdateJumbotron(
 	for _, rec in ipairs(records) do
 		local lbl = self._jumbotronLines[rec.eventId]
 		if lbl then
-			local scoreStr = if rec.scoreUnit == "m"
-				then string.format("%.1fm", rec.scoreValue)
+			local scoreStr = if rec.scoreUnit == "pts"
+				then string.format("%d PTS", rec.scoreValue)
+				elseif rec.scoreUnit == "m" then string.format("%.1fm", rec.scoreValue)
 				else string.format("%.2fs", rec.scoreValue)
 			lbl.Text = string.format(
 				"  #1 %-24s  |  %s  (%s)",

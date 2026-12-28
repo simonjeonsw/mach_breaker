@@ -1,6 +1,13 @@
 {
-  "active": "classic",
+  "active": "pentathlon",
   "presets": {
+    "pentathlon": {
+      "selection": "FIXED",
+      "eventCount": 5,
+      "pool": ["slice_01_turbo_sprint", "ev08_hyper_hurdle", "ev01_aero_glider", "ev07_reflex_sniper", "ev02_tower_breaker"],
+      "exclude": [],
+      "avoidRecent": false
+    },
     "classic": {
       "selection": "FIXED",
       "eventCount": 3,

@@ -1,5 +1,6 @@
 --!strict
 local tr = require(script.Parent.Language)
+local timingHud = require(script.Parent.TimingHud)
 -- SafeArea HUD Controller (`CoreUISafeInsets`)
 -- Fix #3: TopBar constrained safely clear of top-left CoreGui/Chat region; zero hardcoded event constants.
 -- Deliverable 9: Unmistakable Visual Rhythm/Cadence Guide for BOTH PC keyboard & mobile touch:
@@ -701,8 +702,14 @@ function HudController.ResetCadence(self: HudControllerInstance)
 	end
 	if self._comboLabel then
 		self._comboLabel.TextColor3 = COLOR_GOLD
-		self._comboLabel.Text = if self._activeEventId == "ev01_aero_glider"
-			then tr("Build speed, then launch at the sweet spot.")
+		self._comboLabel.Text = if self._activeEventId == "ev08_hyper_hurdle"
+			then (if touch then tr("Jump on gold") else tr("Gold: SPACE to jump"))
+			elseif self._activeEventId == "ev07_reflex_sniper" then (if touch
+				then tr("Match the side. Hold on X")
+				else tr("A / D to shoot. Skip X"))
+			elseif self._activeEventId == "ev01_aero_glider" then tr(
+				"Build speed, then launch at the sweet spot."
+			)
 			elseif self._activeEventId == "ev02_tower_breaker" then tr(
 				"Build power, then smash!"
 			)
@@ -725,6 +732,9 @@ function HudController.OnPadPulse(
 		return
 	end
 
+	if self._activeEventId == "ev07_reflex_sniper" then
+		return
+	end
 	-- Record tap timestamp in rolling 1.0s cadence window
 	if isCleanAlt or self._activeEventId ~= "slice_01_turbo_sprint" then
 		table.insert(self._tapTimestamps, now)
@@ -812,7 +822,11 @@ function HudController.SetEventId(self: HudControllerInstance, eventId: string)
 	end
 	self._activeEventId = eventId
 	if self._centerPad then
-		if eventId == "ev01_aero_glider" then
+		self._centerPad.Position =
+			UDim2.new(1, -16, 1, if eventId == "ev08_hyper_hurdle" then -16 else -168)
+		if eventId == "ev08_hyper_hurdle" then
+			self._centerPad.Text = if touch then tr("JUMP") else tr("JUMP [SPACE]")
+		elseif eventId == "ev01_aero_glider" then
 			self._centerPad.Text = if touch then tr("LIFTOFF!") else tr("LIFTOFF!\n[SPACE]")
 		elseif eventId == "ev02_tower_breaker" then
 			self._centerPad.Text = if touch then tr("SMASH!") else tr("SMASH!\n[SPACE]")
@@ -830,6 +844,15 @@ function HudController.SetEventId(self: HudControllerInstance, eventId: string)
 			self._maglevTag.Text = tr("SMASH")
 		end
 	end
+end
+
+function HudController.UpdateTrial(
+	self: HudControllerInstance,
+	lane: number,
+	elapsed: number,
+	pos: number
+)
+	timingHud(self, lane, elapsed, pos)
 end
 
 function HudController.GetChromeDock(self: HudControllerInstance): Frame

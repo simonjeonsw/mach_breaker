@@ -1,7 +1,13 @@
 # Live Project Handoff State — Hyper Stride: Apex Games
 **Document Tier**: Tier 3 (Updated Every Session by Agent, Audited by Brain)
 
-## CURRENT · 2026-12-28 KST · 첫 경기와 교대 입력
+## CURRENT · 2026-12-28 KST · 5종목 친선전과 시즌 설정
+
+- 허들과 순발력 사격 팩을 추가했다. 무탈락 친선전 기본값은 pentathlon, 녹아웃은 기존 3라운드다. [종목과 테마 변경법](EVENT_PACKS_AND_THEMES_KO.md)과 [검사 기록](02_QA_VERIFICATION_LOG.md)을 참조한다.
+- 사용자 요청으로 코드 검증까지만 수행했다. 다음 실제 검증은 신규 두 종목의 조작·카메라·관전, 다인 5경기와 재대결, 모바일 UI, 시즌 모델 적용 후 충돌·시야 확인이다. 기존 CreatorType 간헐 오류, 동일 계정 재접속, 전경·배경 FPS 비교도 남아 있다.
+- 정식 모델은 제작하지 않았고 배포하지 않았다. 예전 2인·4인 Studio 결과는 당시 빌드에만 해당한다.
+
+## HISTORY · 2026-12-28 KST · 첫 경기와 교대 입력
 
 - 기본 일반 달리기를 선택한 신규 솔로 유저에게 첫 경기 버튼을 안내한다. 완주 뒤 일반 버튼으로 돌아온다. 한국어와 영어로 주요 경기 흐름을 제공하며 달리기 리듬은 유효 입력으로 계산한다. 서버 물리와 보상은 유지했다.
 - [QA 기록](02_QA_VERIFICATION_LOG.md) 참조. 다음은 백그라운드와 전경을 바꾼 다인 프레임 비교, 물리 기기 터치, 같은 계정 재접속, 미번역 상점 상세·서버 알림·월드 간판 검증이다. CreatorType은 이번에는 재현되지 않았다.

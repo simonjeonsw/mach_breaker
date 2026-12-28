@@ -3677,6 +3677,148 @@ table.insert(tests, {
 		return table.concat(report, " / ")
 	end,
 })
+-- selene: allow(incorrect_standard_library_use)
+local Trial = require("../../src/shared/MathCore/TimingTrial")
+local function timingSpec(id: string): Trial.Params
+	for _, ev in ActiveProfile.stagesOrEvents do
+		if ev.id == id then
+			return ev.parameters :: Trial.Params
+		end
+	end
+	error("Missing timing pack")
+end
+table.insert(tests, {
+	name = "TimingTrials_Hurdles",
+	fn = function()
+		local p = timingSpec("ev08_hyper_hurdle")
+		local function run(offset: number)
+			local s = Trial.New(p, {})
+			for i = 1, p.count do
+				local t = s.at - p.jumpLead + offset
+				local before = Trial.Progress(s, t)
+				assert(not Trial.Press(s, t, GameTypes.ACTION_LEFT), "direction cannot jump")
+				assert(Trial.Press(s, t, GameTypes.ACTION_CENTER), "first jump")
+				assert(not Trial.Press(s, t + 0.01, GameTypes.ACTION_CENTER), "one attempt")
+				local crossing = s.at
+				Trial.Step(s, crossing)
+				assert(
+					Trial.Progress(s, crossing) >= before and s.index == i + 1,
+					"continuous gate crossing"
+				)
+			end
+			Trial.Step(s, s.at + 0.01)
+			return s
+		end
+		local perfect = run(0)
+		local ok = run(p.window * 0.85)
+		local early = run(-p.window - 0.05)
+		local late = run(p.window + 0.01)
+		assert(
+			Trial.Complete(perfect) and Trial.Complete(ok) and perfect.score < ok.score,
+			"jump precision"
+		)
+		assert(
+			early.score > ok.score and late.score == early.score and not Trial.Complete(early),
+			"miss penalty"
+		)
+		local idle = Trial.New(p, {})
+		Trial.Step(idle, 100)
+		assert(idle.done and idle.hits == 0 and not Trial.Complete(idle), "no AFK hurdle payout")
+		return string.format(
+			"best %.2f, clears %.2f, DNF %.2f",
+			perfect.score,
+			ok.score,
+			early.score
+		)
+	end,
+})
+table.insert(tests, {
+	name = "TimingTrials_ReflexRange",
+	fn = function()
+		local p = timingSpec("ev07_reflex_sniper")
+		local seed = 870
+		local function draw(n: number): number
+			seed = seed * 48271 % 2147483647
+			return seed % n + 1
+		end
+		for _ = 1, 100 do
+			local deck = Trial.Deck(p.count, draw)
+			local s = Trial.New(p, deck)
+			local one = Trial.New(p, deck)
+			local traps = Trial.New(p, deck)
+			local shots = 0
+			assert(deck[1] ~= "HOLD" and deck[p.count] ~= "HOLD", "open and close on targets")
+			for i, cue in deck do
+				local t = i * p.interval + 0.25
+				local mask = if cue == "LEFT" then GameTypes.ACTION_LEFT else GameTypes.ACTION_RIGHT
+				for _, lane in { s, one, traps } do
+					Trial.Step(lane, t)
+				end
+				assert(Trial.Cue(s, t) == cue, "shared cue")
+				if cue ~= "HOLD" then
+					shots += 1
+					assert(
+						Trial.Press(s, t, mask) and not Trial.Press(s, t + 0.1, mask),
+						"single shot"
+					)
+				end
+				Trial.Press(one, t, GameTypes.ACTION_LEFT)
+				Trial.Press(traps, t, mask)
+			end
+			for _, lane in { s, one, traps } do
+				Trial.Step(lane, 100)
+			end
+			assert(
+				shots == p.count - 2 and Trial.Complete(s) and s.score == Trial.MaxPoints(p),
+				"perfect deck"
+			)
+			assert(not Trial.Complete(one) and traps.score < s.score, "one side & trap penalties")
+			assert(not Trial.Press(s, 100, GameTypes.ACTION_LEFT), "locked result")
+		end
+		local spam = Trial.New(p, Trial.Deck(p.count, draw))
+		for i = 1, 400 do
+			local t = i * 0.05
+			Trial.Step(spam, t)
+			Trial.Press(
+				spam,
+				t,
+				if i % 2 == 0 then GameTypes.ACTION_LEFT else GameTypes.ACTION_RIGHT
+			)
+		end
+		assert(not Trial.Complete(spam) and spam.hits == 0, "spray cannot score")
+		return "100 decks, traps, duplicates and spam"
+	end,
+})
+table.insert(tests, {
+	name = "TimingTrials_Controls",
+	fn = function()
+		local c: Visibility.UIContext = {
+			phase = "ACTIVE",
+			isInHeat = true,
+			isEliminatedInKnockout = false,
+			isTournamentActive = false,
+			hasActiveLanes = true,
+			modeId = "FRIENDLY_SERIES",
+			isQueued = false,
+			activeDrawer = "NONE",
+			eventId = "ev08_hyper_hurdle",
+			gliderPhase = nil,
+		}
+		local h = Visibility.Resolve(c)
+		assert(h.raceCenterPad and not h.raceInputPads and not h.raceCadenceMeter, "jump only")
+		c.eventId = "ev07_reflex_sniper"
+		local r = Visibility.Resolve(c)
+		assert(
+			not r.raceCenterPad and r.raceInputPads and not r.raceCadenceMeter,
+			"shoot left or right"
+		)
+		c.isInHeat = false
+		local other = Visibility.Resolve(c)
+		assert(not other.raceCenterPad and not other.raceInputPads, "no spectator control")
+		return "hurdles, range and bystander controls"
+	end,
+})
+
 table.insert(tests, {
 	name = "EventPlaylist_SelectionAndProgression",
 	fn = function()

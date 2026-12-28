@@ -23,6 +23,7 @@ local Instance = roblox.Instance
 local Vector3 = roblox.Vector3
 local CFrame = roblox.CFrame
 local Color3 = roblox.Color3
+local palette = ActiveProfile.worldThemes.presets[ActiveProfile.worldThemes.active]
 local Enum = roblox.Enum
 
 local function makePreviewPart(
@@ -75,7 +76,7 @@ local function bakeHeliosLobbyPreview(ws: any): any
 		"OrbitalPlazaDeck",
 		Vector3.new(plazaX, 4, plazaZ),
 		CFrame.new(0, -2, hubZ),
-		Color3.fromRGB(30, 38, 56),
+		Color3.fromHex(palette.deck),
 		Enum.Material.SmoothPlastic,
 		folder,
 		true
@@ -84,7 +85,7 @@ local function bakeHeliosLobbyPreview(ws: any): any
 		"PlazaCenterTrim",
 		Vector3.new(44, 0.12, 44),
 		CFrame.new(0, 0.06, hubZ),
-		Color3.fromRGB(0, 102, 255),
+		Color3.fromHex(palette.trim),
 		Enum.Material.Neon,
 		folder,
 		false,
@@ -479,7 +480,7 @@ local function bakeSprintTrackPreview(ws: any): any
 			"GuardrailNeonTrim_" .. tag,
 			Vector3.new(0.35, 0.35, totalDeckLen),
 			CFrame.new(railX + (if railX < 0 then 0.55 else -0.55), 2.35, totalDeckCenterZ),
-			Color3.fromRGB(0, 175, 255),
+			Color3.fromHex(palette.track),
 			Enum.Material.Neon,
 			folder,
 			false,
@@ -492,7 +493,7 @@ local function bakeSprintTrackPreview(ws: any): any
 	local archZ = 24.0
 	while archZ <= trackLen - 20.0 do
 		local isOd = (archZ >= trackLen * overdriveNorm)
-		local accent = if isOd then Color3.fromRGB(255, 208, 0) else Color3.fromRGB(0, 170, 255)
+		local accent = if isOd then Color3.fromRGB(255, 208, 0) else Color3.fromHex(palette.track)
 		makePreviewPart(
 			string.format("HyperloopArch_%02d_L", archIdx),
 			Vector3.new(1.8, 19.0, 2.2),

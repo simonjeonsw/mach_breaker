@@ -5,4 +5,6 @@ local factories: { [string]: () -> IEventModule.IEventModule } = {}
 factories["slice_01_turbo_sprint"] = require(script.Parent.TurboSprintServer).new :: any
 factories["ev01_aero_glider"] = require(script.Parent.AeroGliderServer).new :: any
 factories["ev02_tower_breaker"] = require(script.Parent.TowerBreakerServer).new :: any
+factories["ev07_reflex_sniper"] = require(script.Parent.ReflexRangeServer).new :: any
+factories["ev08_hyper_hurdle"] = require(script.Parent.HyperHurdlesServer).new :: any
 return factories

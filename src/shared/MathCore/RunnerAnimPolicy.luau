@@ -27,7 +27,11 @@ function RunnerAnimPolicy.Evaluate(
 	end
 
 	-- Stationary cumulative-mash power events never play a forward running cycle
-	if eventId == "ev02_tower_breaker" then
+	if
+		eventId == "ev02_tower_breaker"
+		or eventId == "ev07_reflex_sniper"
+		or (eventId == "ev08_hyper_hurdle" and speedNorm <= 0)
+	then
 		return { mode = "IDLE", playbackSpeed = 1.0 }
 	end
 

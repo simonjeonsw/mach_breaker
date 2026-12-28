@@ -80,3 +80,76 @@ print(
 		ties
 	)
 )
+
+-- Deterministic response delays include the combined display, decision and transport time.
+-- These are synthetic input schedules, never measured player/device latency.
+local Trial = require("../../src/shared/MathCore/TimingTrial")
+for _, ev in profile.stagesOrEvents do
+	if
+		not ev.enabledInVerticalSlice
+		or (ev.id ~= "ev07_reflex_sniper" and ev.id ~= "ev08_hyper_hurdle")
+	then
+		continue
+	end
+	local shooting = ev.id == "ev07_reflex_sniper"
+	local p = ev.parameters
+	local summary = {}
+	for _, lag in { 0.22, 0.38, 0.60 } do
+		local completes = 0
+		local qualifies = 0
+		local total = 0
+		for sample = 1, 120 do
+			local state = Trial.New(p, if shooting then Trial.Deck(p.count, draw) else {})
+			local pending = 0
+			local scheduled = 0
+			local mask = 0
+			local hz = if sample % 2 == 0 then 30 else 60
+			for step = 1, ev.durationSec * hz do
+				local t = step / hz
+				Trial.Step(state, t)
+				if state.done then
+					break
+				end
+				local cue = Trial.Cue(state, t)
+				if
+					scheduled ~= state.index and (cue == "LEFT" or cue == "RIGHT" or cue == "JUMP")
+				then
+					scheduled = state.index
+					pending = t + lag + (draw(161) - 81) / 1000
+					mask = if cue == "JUMP" then 0x20 elseif cue == "LEFT" then 0x40 else 0x10
+					if shooting and draw(10) == 1 then
+						mask = 0x50 - mask
+					end
+				end
+				if pending > 0 and t >= pending then
+					if scheduled == state.index then
+						Trial.Press(state, t, mask)
+					end
+					pending = 0
+				end
+			end
+			assert(state.done, "Trial exceeded time budget")
+			total += state.score
+			if Trial.Complete(state) then
+				completes += 1
+				local target = ev.qualifyingMediumByLevel[5]
+				if
+					(shooting and state.score >= target) or (not shooting and state.score <= target)
+				then
+					qualifies += 1
+				end
+			end
+		end
+		table.insert(
+			summary,
+			string.format(
+				"%dms finish=%d/120 qualify=%d mean=%.2f",
+				lag * 1000,
+				completes,
+				qualifies,
+				total / 120
+			)
+		)
+	end
+	print("SIM " .. ev.id .. " " .. table.concat(summary, " | "))
+end

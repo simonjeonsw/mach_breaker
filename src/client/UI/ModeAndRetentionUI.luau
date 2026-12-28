@@ -41,7 +41,12 @@ local MODE_SPECS = {
 
 local EVENT_SPECS: { { id: string, label: string } } = {}
 for _, id in Catalog.enabled do
-	table.insert(EVENT_SPECS, { id = id, label = tr(Catalog.packs[id].label) })
+	table.insert(EVENT_SPECS, {
+		id = id,
+		label = tr(
+			if #Catalog.enabled > 3 then Catalog.packs[id].short else Catalog.packs[id].label
+		),
+	})
 end
 
 local ModeAndRetentionUI = {}
@@ -146,8 +151,8 @@ function ModeAndRetentionUI._renderModeButtons(self: ModeAndRetentionUIInstance)
 		btn.BackgroundColor3 = if eventId == self._selectedEventId then COLOR_COBALT else COLOR_CARD
 		btn.TextColor3 = Color3.fromRGB(255, 255, 255)
 	end
-	if self._eventBar and #EVENT_SPECS > 3 then
-		self._eventBar.CanvasSize = UDim2.fromOffset(if isCup then 0 else #EVENT_SPECS * 130 - 6, 0)
+	if self._eventBar and #EVENT_SPECS > 5 then
+		self._eventBar.CanvasSize = UDim2.fromOffset(if isCup then 0 else #EVENT_SPECS * 79 - 6, 0)
 		self._eventBar.ScrollingEnabled = not isCup
 		if isCup then
 			self._eventBar.CanvasPosition = Vector2.zero
@@ -339,9 +344,8 @@ function ModeAndRetentionUI.Init(
 	-- 1B. Compact Event Selector Bar (shown ONLY at bottom-center above Boarding Dock when boarded/queued!)
 	local eventBar = Instance.new("ScrollingFrame")
 	eventBar.ScrollingDirection = Enum.ScrollingDirection.X
-	eventBar.CanvasSize =
-		UDim2.fromOffset(if #EVENT_SPECS > 3 then #EVENT_SPECS * 130 - 6 else 0, 0)
-	eventBar.ScrollBarThickness = if #EVENT_SPECS > 3 then 3 else 0
+	eventBar.CanvasSize = UDim2.fromOffset(if #EVENT_SPECS > 5 then #EVENT_SPECS * 79 - 6 else 0, 0)
+	eventBar.ScrollBarThickness = if #EVENT_SPECS > 5 then 3 else 0
 	eventBar.BorderSizePixel = 0
 	local touch = UserInputService.TouchEnabled
 	local target = UITheme.TouchTarget
@@ -367,7 +371,7 @@ function ModeAndRetentionUI.Init(
 	local ebLayout = Instance.new("UIListLayout")
 	ebLayout.SortOrder = Enum.SortOrder.LayoutOrder
 	ebLayout.FillDirection = Enum.FillDirection.Horizontal
-	ebLayout.HorizontalAlignment = if #EVENT_SPECS > 3
+	ebLayout.HorizontalAlignment = if #EVENT_SPECS > 5
 		then Enum.HorizontalAlignment.Left
 		else Enum.HorizontalAlignment.Center
 	ebLayout.VerticalAlignment = Enum.VerticalAlignment.Center
@@ -378,9 +382,10 @@ function ModeAndRetentionUI.Init(
 		local eBtn = Instance.new("TextButton")
 		eBtn.Name = "Event_" .. evSpec.id
 		eBtn.Visible = false
-		eBtn.Size = UDim2.fromOffset(124, if touch then target else 24)
+		eBtn.Size =
+			UDim2.fromOffset(if #EVENT_SPECS > 3 then 73 else 124, if touch then target else 24)
 		eBtn.Font = Enum.Font.GothamBold
-		eBtn.TextSize = if touch then 16 else 10
+		eBtn.TextSize = if touch and #EVENT_SPECS <= 3 then 16 elseif touch then 12 else 10
 		eBtn.TextWrapped = touch
 		eBtn.Text = evSpec.label
 		eBtn.Selectable = true
