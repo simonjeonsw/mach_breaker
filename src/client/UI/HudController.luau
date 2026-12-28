@@ -1,4 +1,5 @@
 --!strict
+local tr = require(script.Parent.Language)
 -- SafeArea HUD Controller (`CoreUISafeInsets`)
 -- Fix #3: TopBar constrained safely clear of top-left CoreGui/Chat region; zero hardcoded event constants.
 -- Deliverable 9: Unmistakable Visual Rhythm/Cadence Guide for BOTH PC keyboard & mobile touch:
@@ -357,7 +358,7 @@ function HudController.Init(
 	muteBtn.Font = Enum.Font.GothamBlack
 	muteBtn.TextSize = 11
 	muteBtn.TextColor3 = COLOR_DARK_BG
-	muteBtn.Text = "SFX: ON"
+	muteBtn.Text = tr("SFX: ON")
 	muteBtn.Selectable = true
 	muteBtn.Parent = utilityStrip
 	local muteCorner = Instance.new("UICorner")
@@ -450,7 +451,7 @@ function HudController.Init(
 	maglevTag.Font = Enum.Font.GothamBold
 	maglevTag.TextSize = 9
 	maglevTag.TextColor3 = Color3.fromRGB(0, 212, 255)
-	maglevTag.Text = "MAGLEV"
+	maglevTag.Text = tr("MAGLEV")
 	maglevTag.Parent = maglevDot
 	self._maglevTag = maglevTag
 
@@ -476,7 +477,7 @@ function HudController.Init(
 	youTag.Font = Enum.Font.GothamBlack
 	youTag.TextSize = 9
 	youTag.TextColor3 = COLOR_GOLD
-	youTag.Text = "YOU"
+	youTag.Text = tr("YOU")
 	youTag.ZIndex = 3
 	youTag.Parent = playerDot
 	self._playerTag = youTag
@@ -597,14 +598,14 @@ function HudController.Init(
 	-- Mobile 136x136pt Left & Right Thumb Pads (also echo PC keyboard A/D, J/L, Arrows!)
 	local leftPad, leftStroke = makeThumbPad(
 		"LeftThumbPad",
-		if touch then "LEFT" else "LEFT\n[A]",
+		if touch then tr("LEFT") else tr("LEFT\n[A]"),
 		Vector2.new(0, 1),
 		UDim2.new(0, 16, 1, -16),
 		gui
 	)
 	local rightPad, rightStroke = makeThumbPad(
 		"RightThumbPad",
-		if touch then "RIGHT" else "RIGHT\n[D]",
+		if touch then tr("RIGHT") else tr("RIGHT\n[D]"),
 		Vector2.new(1, 1),
 		UDim2.new(1, -16, 1, -16),
 		gui
@@ -644,6 +645,14 @@ function HudController.Init(
 	bindThumbInput(leftPad, GameTypes.ACTION_LEFT)
 	bindThumbInput(rightPad, GameTypes.ACTION_RIGHT)
 	bindThumbInput(centerPad, GameTypes.ACTION_CENTER)
+	-- Studio exercises the same callback, prediction and sequence counter as touch.
+	if game:GetService("RunService"):IsStudio() then
+		local probe = Instance.new("BindableEvent")
+		probe.Name = "StudioThumbQA"
+		self._janitor:Add(probe, "Destroy")
+		self._janitor:Add(probe.Event:Connect(onThumbPulse))
+		probe.Parent = gui
+	end
 
 	self._janitor:Add(ResponsiveUIScaler.Attach(gui))
 end
@@ -653,11 +662,11 @@ function HudController.SetAudioMuted(self: HudControllerInstance, muted: boolean
 	local btn = self._audioMuteButton
 	if btn then
 		if muted then
-			btn.Text = "SFX: OFF"
+			btn.Text = tr("SFX: OFF")
 			btn.BackgroundColor3 = COLOR_CRIMSON
 			btn.TextColor3 = COLOR_WHITE
 		else
-			btn.Text = "SFX: ON"
+			btn.Text = tr("SFX: ON")
 			btn.BackgroundColor3 = COLOR_GREEN
 			btn.TextColor3 = COLOR_DARK_BG
 		end
@@ -687,15 +696,18 @@ function HudController.ResetCadence(self: HudControllerInstance)
 	self:UpdateTelemetry(0, 0, 0, 0, 0, false)
 	if self._cadenceLabel then
 		self._cadenceKey = -1
-		self._cadenceLabel.Text = "WAIT FOR GO"
+		self._cadenceLabel.Text = tr("WAIT FOR GO")
 		self._cadenceLabel.TextColor3 = COLOR_WHITE
 	end
 	if self._comboLabel then
 		self._comboLabel.TextColor3 = COLOR_GOLD
 		self._comboLabel.Text = if self._activeEventId == "ev01_aero_glider"
-			then "Build speed, then launch at the sweet spot."
-			elseif self._activeEventId == "ev02_tower_breaker" then "Build power, then smash!"
-			else "Alternate LEFT and RIGHT to beat the train."
+			then tr("Build speed, then launch at the sweet spot.")
+			elseif self._activeEventId == "ev02_tower_breaker" then tr(
+				"Build power, then smash!"
+			)
+			elseif touch then tr("After GO: tap L and R in turn")
+			else tr("After GO: alternate A and D")
 	end
 end
 
@@ -714,7 +726,9 @@ function HudController.OnPadPulse(
 	end
 
 	-- Record tap timestamp in rolling 1.0s cadence window
-	table.insert(self._tapTimestamps, now)
+	if isCleanAlt or self._activeEventId ~= "slice_01_turbo_sprint" then
+		table.insert(self._tapTimestamps, now)
+	end
 	while #self._tapTimestamps > 0 and (now - self._tapTimestamps[1]) > 1.0 do
 		table.remove(self._tapTimestamps, 1)
 	end
@@ -729,8 +743,10 @@ function HudController.OnPadPulse(
 		self._mistimeFlashUntil = now + 0.22
 	end
 
-	if not isCleanAlt then
-		self._mistimeFlashUntil = now + 0.20
+	if isCleanAlt then
+		self._mistimeFlashUntil = 0
+	else
+		self._mistimeFlashUntil = now + 0.32
 	end
 
 	self:_applyPadHighlights(now)
@@ -797,9 +813,9 @@ function HudController.SetEventId(self: HudControllerInstance, eventId: string)
 	self._activeEventId = eventId
 	if self._centerPad then
 		if eventId == "ev01_aero_glider" then
-			self._centerPad.Text = if touch then "LIFTOFF!" else "LIFTOFF!\n[SPACE]"
+			self._centerPad.Text = if touch then tr("LIFTOFF!") else tr("LIFTOFF!\n[SPACE]")
 		elseif eventId == "ev02_tower_breaker" then
-			self._centerPad.Text = if touch then "SMASH!" else "SMASH!\n[SPACE]"
+			self._centerPad.Text = if touch then tr("SMASH!") else tr("SMASH!\n[SPACE]")
 		end
 	end
 	if self._overdriveTick then
@@ -807,11 +823,11 @@ function HudController.SetEventId(self: HudControllerInstance, eventId: string)
 	end
 	if self._maglevTag then
 		if eventId == "slice_01_turbo_sprint" then
-			self._maglevTag.Text = "MAGLEV"
+			self._maglevTag.Text = tr("MAGLEV")
 		elseif eventId == "ev01_aero_glider" then
-			self._maglevTag.Text = "ANGLE"
+			self._maglevTag.Text = tr("ANGLE")
 		else
-			self._maglevTag.Text = "SMASH"
+			self._maglevTag.Text = tr("SMASH")
 		end
 	end
 end
@@ -835,7 +851,7 @@ function HudController.ApplyVisibility(
 		self._topBar.Visible = v.raceTopBar
 	end
 	if self._playerTag then
-		self._playerTag.Text = if v.spectatorCameraActive then "CAM" else "YOU"
+		self._playerTag.Text = if v.spectatorCameraActive then "CAM" else tr("YOU")
 	end
 	if self._leftPad then
 		self._leftPad.Visible = v.raceInputPads
@@ -902,18 +918,22 @@ function HudController.UpdateTelemetry(
 			then 2
 			elseif self._displayHz >= 10 then 1
 			else 0
+		if now < self._mistimeFlashUntil and self._activeEventId == "slice_01_turbo_sprint" then
+			band = 0
+		end
 		local key = math.round(self._displayHz * 10) * 3 + band
 		if self._cadenceKey ~= key then
 			self._cadenceKey = key
 			if band == 2 then
-				self._cadenceLabel.Text = string.format("%.1f Hz  OVERHEAT / CAP!", self._displayHz)
+				self._cadenceLabel.Text =
+					string.format(tr("%.1f Hz  OVERHEAT / CAP!"), self._displayHz)
 				self._cadenceLabel.TextColor3 = COLOR_CRIMSON
 			elseif band == 1 then
-				self._cadenceLabel.Text = string.format("%.1f Hz  OPTIMAL!", self._displayHz)
+				self._cadenceLabel.Text = string.format(tr("%.1f Hz  OPTIMAL!"), self._displayHz)
 				self._cadenceLabel.TextColor3 = COLOR_GOLD
 			else
 				self._cadenceLabel.Text = string.format(
-					"CADENCE: %.1f Hz  (AIM 10-%.1f Hz)",
+					tr("CADENCE: %.1f Hz  (AIM 10-%.1f Hz)"),
 					self._displayHz,
 					math.max(10.5, ANTI_MACRO_CAP_HZ - 0.5)
 				)
@@ -947,7 +967,7 @@ function HudController.UpdateTelemetry(
 			if isGliderAirborne then
 				local glideFrac = math.clamp((posNorm - 0.25) / 0.75, 0, 1)
 				local distM = glideFrac * self._ev01CanyonMaxMeters
-				local tag = if self._gliderPhase == "LANDED" then "TOUCHDOWN" else "GLIDING"
+				local tag = if self._gliderPhase == "LANDED" then tr("TOUCHDOWN") else tr("GLIDING")
 				self._comboLabel.TextColor3 = if distM >= self._ev01WorldRecordMeters
 					then COLOR_GOLD
 					else COLOR_GREEN
@@ -958,7 +978,7 @@ function HudController.UpdateTelemetry(
 				if elapsedSec < unlockSec then
 					self._comboLabel.TextColor3 = COLOR_GOLD
 					self._comboLabel.Text = string.format(
-						"BUILD SPEED! LIFTOFF UNLOCKS IN %.1fs",
+						tr("BUILD SPEED! LIFTOFF UNLOCKS IN %.1fs"),
 						math.max(0.1, unlockSec - elapsedSec)
 					)
 				else
@@ -966,11 +986,13 @@ function HudController.UpdateTelemetry(
 					local angleDeg = self._ev01AngleMin + math.clamp(maglevNorm, 0, 1) * angleSpan
 					local sweet = if math.abs(angleDeg - self._ev01AngleOptimal)
 							<= self._ev01AngleTol
-						then " [SWEET SPOT!]"
+						then tr(" [SWEET SPOT!]")
 						else ""
 					self._comboLabel.TextColor3 = if sweet ~= "" then COLOR_GREEN else COLOR_GOLD
 					self._comboLabel.Text = string.format(
-						"LAUNCH ANGLE: %d°%s — [SPACE] TO GLIDE!",
+						if touch
+							then tr("ANGLE %d°%s — TAP LIFTOFF")
+							else tr("LAUNCH ANGLE: %d°%s — [SPACE] TO GLIDE!"),
 						math.floor(angleDeg + 0.5),
 						sweet
 					)
@@ -981,24 +1003,33 @@ function HudController.UpdateTelemetry(
 			local slabsLeft =
 				math.max(0, math.floor((1 - math.clamp(posNorm, 0, 1)) * totalSlabs + 0.5))
 			local smashReady = (inOverdrive or speedNorm >= 0.99)
-			local smashTxt = if smashReady then " | POWER SMASH READY [SPACE]!" else ""
+			local smashTxt = if smashReady
+				then (if touch then tr(" | TAP SMASH!") else tr(" | POWER SMASH READY [SPACE]!"))
+				else ""
 			self._comboLabel.TextColor3 = if smashReady then COLOR_GREEN else COLOR_GOLD
 			self._comboLabel.Text =
-				string.format("SLABS LEFT: %d / %d%s", slabsLeft, totalSlabs, smashTxt)
+				string.format(tr("SLABS LEFT: %d / %d%s"), slabsLeft, totalSlabs, smashTxt)
+		elseif now < self._mistimeFlashUntil and posNorm < 1 then
+			self._comboLabel.TextColor3 = COLOR_GOLD
+			self._comboLabel.Text = if self._expectedNextMask == GameTypes.ACTION_LEFT
+				then (if touch then tr("Next: LEFT") else tr("Next: A"))
+				else (if touch then tr("Next: RIGHT") else tr("Next: D"))
 		elseif posNorm > 0 and posNorm < 1 and speedNorm == 0 then
 			self._comboLabel.TextColor3 = COLOR_GOLD
-			self._comboLabel.Text = "RESUME!  ALTERNATE LEFT / RIGHT"
+			self._comboLabel.Text = tr("RESUME!  ALTERNATE LEFT / RIGHT")
 		elseif inOverdrive then
 			self._comboLabel.TextColor3 = COLOR_CRIMSON
 			self._comboLabel.Text =
-				string.format("OVERDRIVE!!  ALTERNATE STREAK x%d", math.floor(comboStacks))
+				string.format(tr("OVERDRIVE!!  ALTERNATE STREAK x%d"), math.floor(comboStacks))
 		elseif comboStacks >= 2 then
 			self._comboLabel.TextColor3 = COLOR_GOLD
 			self._comboLabel.Text =
-				string.format("ALTERNATE STREAK x%d (KEEP <0.35s)", math.floor(comboStacks))
+				string.format(tr("ALTERNATE STREAK x%d (KEEP <0.35s)"), math.floor(comboStacks))
 		else
 			self._comboLabel.TextColor3 = COLOR_GOLD
-			self._comboLabel.Text = "LEFT / RIGHT   |   FOLLOW GOLD PAD!"
+			self._comboLabel.Text = if touch
+				then tr("Alternate L and R")
+				else tr("Alternate A and D")
 		end
 	end
 end

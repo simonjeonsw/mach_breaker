@@ -2,11 +2,15 @@
 import argparse
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
 import time
 import uuid
+
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(errors="backslashreplace")
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "local_backups" / "qa"
@@ -14,7 +18,29 @@ SRC = ROOT / "tools" / "qa"
 LOGS = Path(os.getenv("LOCALAPPDATA", ".")) / "Roblox" / "logs"
 
 
+def check_locale():
+    dictionary = ROOT / "src/shared/MathCore/LocaleText.luau"
+    entries = re.findall(r'\["([^"]+)"\]\s*=\s*"([^"]+)"', dictionary.read_text(encoding="utf8"))
+    keys = {key for key, _ in entries}
+    if not entries or len(keys) != len(entries):
+        sys.exit("Empty or duplicate LocaleText keys")
+    formats = re.compile(r"%[-+0-9.]*[dfs%]")
+    for key, value in entries:
+        if formats.findall(key) != formats.findall(value):
+            sys.exit(f"LocaleText format mismatch: {key}")
+    for path in [*(ROOT / "src/client").rglob("*.luau"), dictionary.with_name("SprintStanding.luau")]:
+        source = path.read_text(encoding="utf8")
+        if re.search(r"(?:==|~=)\s*tr\(", source):
+            sys.exit(f"Translated state comparison in {path.name}")
+        for key in re.findall(r'\btr\(\s*"([^"]+)"', source):
+            if key not in keys:
+                sys.exit(f"Missing Korean key in {path.name}: {key}")
+    print(f"LocaleText: {len(entries)} keys checked")
+
+
 def run(name):
+    if name in ("quick", "verify"):
+        check_locale()
     target = {"quick": "tests/lune/runner", "verify": "tools/verify_all",
               "simulate": "tools/qa/simulate"}[name]
     log = OUT / (name + ".log")

@@ -12,24 +12,29 @@ function SprintStanding.new(): State
 	return { rank = 0, pending = 0, since = 0, flashUntil = 0, count = 0 }
 end
 
+local function identity(key: string): string
+	return key
+end
 function SprintStanding.update(
 	state: State,
 	active: { number },
 	positions: { number },
 	lane: number,
 	meters: number,
-	now: number
+	now: number,
+	translate: ((string) -> string)?
 ): string?
+	local tr = translate or identity
 	local me = positions[lane]
 	if #active < 2 and state.count >= 2 then
 		state.count = #active
-		return "SOLO RUN"
+		return tr("SOLO RUN")
 	end
 	if #active < 2 or not me or me <= 0 then
 		return nil
 	end
 	if me >= 1 then
-		return "FINISH"
+		return tr("FINISH")
 	end
 	local rank = 1
 	local ahead = math.huge
@@ -63,10 +68,10 @@ function SprintStanding.update(
 		state.rank = rank
 	end
 	local status = if now < state.flashUntil and state.rank == rank
-		then "OVERTAKE!"
-		elseif math.min(ahead, behind) < 0.05 then "SIDE BY SIDE"
-		elseif rank == 1 then string.format("LEAD %.1fm", behind)
-		else string.format("%.1fm TO #%d", ahead, rank - 1)
+		then tr("OVERTAKE!")
+		elseif math.min(ahead, behind) < 0.05 then tr("SIDE BY SIDE")
+		elseif rank == 1 then string.format(tr("LEAD %.1fm"), behind)
+		else string.format(tr("%.1fm TO #%d"), ahead, rank - 1)
 	return string.format("#%d/%d   %s", rank, #active, status)
 end
 return SprintStanding

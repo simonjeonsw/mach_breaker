@@ -7,7 +7,11 @@ local player = game:GetService("Players").LocalPlayer
 local gui = player.PlayerGui
 local storage = game:GetService("ReplicatedStorage")
 local janitor = require(storage.Packages.Janitor).new()
-local adapter = require(player.PlayerScripts.Client.Input.InputAdapter).new()
+local thumb = gui.HyperStrideHUD.StudioThumbQA :: BindableEvent
+local actions = require(storage.Shared.Types.GameTypes)
+-- Set this attribute on the Play client only for the glider variant.
+local glider = gui:GetAttribute("QA_Glider") == true
+local tr = require(player.PlayerScripts.Client.UI.Language)
 local function remote(name: string): RemoteEvent
 	return assert(storage:FindFirstChild("Rem_" .. name, true), name) :: RemoteEvent
 end
@@ -69,14 +73,17 @@ local function audit(key: string)
 			end
 		end
 	end
+	if key == "initial" or key == "LOBBY" then
+		local primary = gui:FindFirstChild("QueuePrimaryButton", true) :: TextButton
+		save(key .. "Button", primary.Text)
+	end
 	local label = gui:FindFirstChild("PhaseLabel", true)
 	save(
 		key,
 		{ tostring(size), #controls, table.concat(issues, ","), if label then label.Text else "" }
 	)
 end
-adapter:Init(remote("MashPulse"), function() end)
-janitor:Add(adapter, "Destroy")
+
 local phase = "LOBBY"
 local function measure()
 	local samples = {}
@@ -110,19 +117,48 @@ janitor:Add(remote("StateSync").OnClientEvent:Connect(function(state: any)
 		end
 	end)
 	if phase == "GO_LAUNCH" then
-		adapter:SetRaceActive(true)
+		local combo = gui:FindFirstChild("ComboLabel", true) :: TextLabel
+		local feedback = {}
+		task.wait(0.12)
 		for i = 1, 135 do
 			if phase ~= "GO_LAUNCH" and phase ~= "ACTIVE" then
 				break
 			end
-			adapter:EmitDirectionalPulse(if i % 2 == 1 then "LEFT" else "RIGHT")
+			-- Duplicate the first side once, then recover on the other side.
+			if glider and i == 30 then
+				thumb:Fire(actions.ACTION_CENTER)
+			elseif not glider or i < 30 then
+				thumb:Fire(
+					if i == 1 or i % 2 == 0 then actions.ACTION_LEFT else actions.ACTION_RIGHT
+				)
+			end
 			task.wait(0.102)
+			if glider and i > 30 and combo.Text:find(tr("GLIDING"), 1, true) then
+				save("flight", combo.Text)
+				audit("flightUI")
+				break
+			end
+			if i <= 6 then
+				table.insert(feedback, combo.Text)
+				if i == 6 then
+					save("feedback", feedback)
+					if not glider then
+						save(
+							"recovery",
+							feedback[2] == tr("Next: RIGHT")
+								and feedback[3] ~= feedback[2]
+								and feedback[6]:find("x4", 1, true) ~= nil
+						)
+					end
+				end
+			end
 		end
 	elseif phase == "ACTIVE" then
 		task.spawn(measure)
-	elseif phase == "BRAKE_COAST" then
-		adapter:SetRaceActive(false)
 	elseif phase == "LOBBY" then
+		if glider and not output:GetAttribute("flight") then
+			save("flight", "FAIL: no flight HUD")
+		end
 		janitor:Cleanup()
 	end
 end))
@@ -130,7 +166,7 @@ audit("initial")
 remote("QueueAction"):FireServer({
 	action = "join",
 	modeId = "CASUAL_HEAT",
-	eventId = "slice_01_turbo_sprint",
+	eventId = if glider then "ev01_aero_glider" else "slice_01_turbo_sprint",
 })
 task.delay(1, function()
 	audit("queue")

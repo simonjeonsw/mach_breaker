@@ -197,6 +197,20 @@ janitor:Add(remote("QueueSync").OnClientEvent:Connect(function(q: any)
 		end
 	end
 end))
+local function creatorSnapshot(stage: string)
+	local ok, value = pcall(function()
+		return game.CreatorType.Name
+	end)
+	emit("creator", {
+		stage = stage,
+		valid = ok,
+		value = tostring(value),
+		creatorId = game.CreatorId,
+		placeId = game.PlaceId,
+	})
+end
+creatorSnapshot("start")
+task.delay(5, creatorSnapshot, "settled")
 emit("start", { id = tostring(player.UserId) })
 repeat
 	task.wait(0.2)

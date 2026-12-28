@@ -1,4 +1,5 @@
 --!strict
+local tr = require(script.Parent.Language)
 -- Lobby Mode Switcher, Daily 3-Quest / 7-Day Streak Drawer, Spectator Cheer-Pick & Server Broadcast Banner
 -- Uses CoreUISafeInsets and auto-hides non-essential drawers during active racing.
 
@@ -32,15 +33,15 @@ local COLOR_MUTED = UITheme.Colors.MutedSlate
 local COLOR_WHITE = UITheme.Colors.TextPrimary
 
 local MODE_SPECS = {
-	{ id = "CASUAL_HEAT", label = "CASUAL 8P" },
-	{ id = "KNOCKOUT_TOURNAMENT", label = "KNOCKOUT CUP" },
-	{ id = "RANKED_TIMETRIAL", label = "RANKED GHOST" },
+	{ id = "CASUAL_HEAT", label = tr("CASUAL 8P") },
+	{ id = "KNOCKOUT_TOURNAMENT", label = tr("KNOCKOUT CUP") },
+	{ id = "RANKED_TIMETRIAL", label = tr("RANKED GHOST") },
 }
 
 local EVENT_SPECS = {
-	{ id = "slice_01_turbo_sprint", label = "TURBO SPRINT" },
-	{ id = "ev01_aero_glider", label = "AERO GLIDER" },
-	{ id = "ev02_tower_breaker", label = "TOWER BREAKER" },
+	{ id = "slice_01_turbo_sprint", label = tr("TURBO SPRINT") },
+	{ id = "ev01_aero_glider", label = tr("AERO GLIDER") },
+	{ id = "ev02_tower_breaker", label = tr("TOWER BREAKER") },
 }
 
 local ModeAndRetentionUI = {}
@@ -147,8 +148,8 @@ function ModeAndRetentionUI._renderModeButtons(self: ModeAndRetentionUIInstance)
 	end
 	if self._cupLabel then
 		self._cupLabel.Text = if self._activeMode == "FRIENDLY_SERIES"
-			then "NO CUTS  •  SPRINT  /  GLIDER  /  BREAKER  •  TOTAL POINTS"
-			else "3-EVENT CUP: R1 SPRINT -> R2 GLIDER -> FINAL BREAKER"
+			then tr("NO CUTS  •  SPRINT  /  GLIDER  /  BREAKER  •  TOTAL POINTS")
+			else tr("3-EVENT CUP: R1 SPRINT -> R2 GLIDER -> FINAL BREAKER")
 		self._cupLabel.Visible = isCup
 	end
 end
@@ -159,7 +160,7 @@ function ModeAndRetentionUI._renderDailyDrawer(self: ModeAndRetentionUIInstance)
 		local rewards = ActiveProfile.dailyRetentionConfig.streakRewardsCoins
 		local dayIdx = math.clamp(self._dailyStreak, 1, #rewards)
 		self._streakLabel.Text = string.format(
-			"7-DAY STREAK: DAY %d / %d  (Today: +%d Apex Coins)",
+			tr("7-DAY STREAK: DAY %d / %d  (Today: +%d Apex Coins)"),
 			dayIdx,
 			#rewards,
 			rewards[dayIdx] or 100
@@ -197,7 +198,7 @@ function ModeAndRetentionUI._renderDailyDrawer(self: ModeAndRetentionUIInstance)
 		title.TextSize = 13
 		title.TextXAlignment = Enum.TextXAlignment.Left
 		title.TextColor3 = Color3.fromRGB(255, 255, 255)
-		title.Text = spec.displayName
+		title.Text = tr(spec.displayName)
 		title.Parent = card
 
 		local prog = Instance.new("TextLabel")
@@ -209,7 +210,7 @@ function ModeAndRetentionUI._renderDailyDrawer(self: ModeAndRetentionUIInstance)
 		prog.TextXAlignment = Enum.TextXAlignment.Left
 		prog.TextColor3 = COLOR_GOLD
 		prog.Text = string.format(
-			"Progress: %d / %d  |  +%d Apex Coins",
+			tr("Progress: %d / %d  |  +%d Apex Coins"),
 			math.min(qState.progress, spec.target),
 			spec.target,
 			spec.rewardCoins
@@ -230,11 +231,11 @@ function ModeAndRetentionUI._renderDailyDrawer(self: ModeAndRetentionUIInstance)
 		bCorner.Parent = btn
 
 		if qState.claimed then
-			btn.Text = "CLAIMED"
+			btn.Text = tr("CLAIMED")
 			btn.BackgroundColor3 = COLOR_MUTED
 			btn.TextColor3 = COLOR_DARK
 		elseif qState.progress >= spec.target then
-			btn.Text = string.format("CLAIM +%d", spec.rewardCoins)
+			btn.Text = string.format(tr("CLAIM +%d"), spec.rewardCoins)
 			btn.BackgroundColor3 = COLOR_GREEN
 			btn.TextColor3 = COLOR_DARK
 			btn.Activated:Connect(function()
@@ -243,7 +244,7 @@ function ModeAndRetentionUI._renderDailyDrawer(self: ModeAndRetentionUIInstance)
 				end
 			end)
 		else
-			btn.Text = "IN PROGRESS"
+			btn.Text = tr("IN PROGRESS")
 			btn.BackgroundColor3 = COLOR_DARK
 			btn.TextColor3 = COLOR_MUTED
 		end
@@ -385,7 +386,7 @@ function ModeAndRetentionUI.Init(
 	cupLabel.Font = Enum.Font.GothamBlack
 	cupLabel.TextSize = 11
 	cupLabel.TextColor3 = COLOR_GOLD
-	cupLabel.Text = "3-EVENT CUP: R1 SPRINT -> R2 GLIDER -> FINAL BREAKER"
+	cupLabel.Text = tr("3-EVENT CUP: R1 SPRINT -> R2 GLIDER -> FINAL BREAKER")
 	cupLabel.Visible = false
 	cupLabel.Parent = eventBar
 	self._cupLabel = cupLabel
@@ -439,7 +440,7 @@ function ModeAndRetentionUI.Init(
 	walletText.TextSize = 11
 	walletText.TextColor3 = COLOR_GOLD
 	walletText.TextXAlignment = Enum.TextXAlignment.Left
-	walletText.Text = "0 COINS  |  0 MEDALS"
+	walletText.Text = tr("0 COINS  |  0 MEDALS")
 	walletText.Parent = walletPill
 	self._walletText = walletText
 
@@ -453,7 +454,7 @@ function ModeAndRetentionUI.Init(
 	dailyBtn.Font = Enum.Font.GothamBlack
 	dailyBtn.TextSize = 12
 	dailyBtn.TextColor3 = COLOR_DARK
-	dailyBtn.Text = "DAILY QUESTS"
+	dailyBtn.Text = tr("DAILY QUESTS")
 	dailyBtn.Selectable = true
 	dailyBtn.Parent = dock
 	self._janitor:Add(dailyBtn, "Destroy")
@@ -511,7 +512,7 @@ function ModeAndRetentionUI.Init(
 	streakLbl.TextSize = 14
 	streakLbl.TextXAlignment = Enum.TextXAlignment.Left
 	streakLbl.TextColor3 = COLOR_GOLD
-	streakLbl.Text = "7-DAY STREAK: DAY 1 / 7"
+	streakLbl.Text = tr("7-DAY STREAK: DAY 1 / 7")
 	streakLbl.Parent = drawer
 	self._streakLabel = streakLbl
 
@@ -608,7 +609,7 @@ function ModeAndRetentionUI.Init(
 	prevBtn.Font = Enum.Font.GothamBlack
 	prevBtn.TextSize = if touch then 16 else 11
 	prevBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-	prevBtn.Text = "< PREV"
+	prevBtn.Text = tr("< PREV")
 	prevBtn.Selectable = true
 	prevBtn.Parent = specPanel
 
@@ -620,7 +621,7 @@ function ModeAndRetentionUI.Init(
 	nextBtn.Font = Enum.Font.GothamBlack
 	nextBtn.TextSize = if touch then 16 else 11
 	nextBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-	nextBtn.Text = "NEXT >"
+	nextBtn.Text = tr("NEXT >")
 	nextBtn.Selectable = true
 	nextBtn.Parent = specPanel
 
@@ -643,7 +644,7 @@ function ModeAndRetentionUI.Init(
 	cheerHeader.TextSize = 11
 	cheerHeader.TextColor3 = COLOR_GREEN
 	cheerHeader.Text = string.format(
-		"FREE CHEER PICK: Choose a Finalist for +%d Bonus Coins (Zero Risk!)",
+		tr("FREE CHEER PICK: Choose a Finalist for +%d Bonus Coins (Zero Risk!)"),
 		ActiveProfile.tournamentConfig.cheerPredictionBonusCoins
 	)
 	cheerHeader.Parent = specPanel
@@ -854,7 +855,7 @@ function ModeAndRetentionUI.SetQueuedSelection(
 		end
 	end
 	if #labels > 0 then
-		badge.Text = "NEXT HEAT: " .. table.concat(labels, " / ")
+		badge.Text = tr("NEXT HEAT: ") .. table.concat(labels, " / ")
 		badge.Visible = true
 	else
 		badge.Visible = false
@@ -872,7 +873,8 @@ function ModeAndRetentionUI.UpdateProfile(self: ModeAndRetentionUIInstance, payl
 		self._medals = payload.medals
 	end
 	if self._walletText then
-		self._walletText.Text = string.format("%d COINS  |  %d MEDALS", self._coins, self._medals)
+		self._walletText.Text =
+			string.format(tr("%d COINS  |  %d MEDALS"), self._coins, self._medals)
 	end
 	if type(payload.dailyStreak) == "number" then
 		self._dailyStreak = payload.dailyStreak
@@ -903,7 +905,7 @@ function ModeAndRetentionUI.UpdateSpectatorState(
 		self._spectatorPanel.Visible = isSpectating
 	end
 	if self._spectatorTargetLabel then
-		self._spectatorTargetLabel.Text = string.format("SPECTATING LANE %d", watchingLane)
+		self._spectatorTargetLabel.Text = string.format(tr("SPECTATING LANE %d"), watchingLane)
 	end
 
 	local list = self._cheerList
@@ -925,11 +927,11 @@ function ModeAndRetentionUI.UpdateSpectatorState(
 	if self._cheerHeader then
 		self._cheerHeader.Text = if open
 			then string.format(
-				"PICK THE CUP WINNER BEFORE GO  •  +%d COINS",
+				tr("PICK THE CUP WINNER BEFORE GO  •  +%d COINS"),
 				ActiveProfile.tournamentConfig.cheerPredictionBonusCoins
 			)
-			elseif pickedId then "YOUR PICK IS LOCKED"
-			else "PICKS CLOSED  •  SWITCH LANES TO FOLLOW THE RACE"
+			elseif pickedId then tr("YOUR PICK IS LOCKED")
+			else tr("PICKS CLOSED  •  SWITCH LANES TO FOLLOW THE RACE")
 	end
 	for _, c in ipairs(list:GetChildren()) do
 		if c:IsA("TextButton") then

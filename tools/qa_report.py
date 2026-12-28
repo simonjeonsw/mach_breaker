@@ -63,6 +63,15 @@ def report(folder, logs, wait, replay):
                      or "runtime [Roblox][Script Context.StarterScript]" in reason]
     if not any(e["kind"] == "ready" and e["members"] == players for e in events):
         errors.append("server readiness missing")
+    creators = [e for e in events if e["kind"] == "creator"]
+    if creators:  # Older archives predate this probe.
+        for slot in range(1, players + 1):
+            snapshots = [e for e in creators if e["slot"] == slot]
+            if not {"start", "settled"}.issubset(e["stage"] for e in snapshots):
+                errors.append(f"P{slot} incomplete CreatorType samples")
+            for e in snapshots:
+                if not e["valid"] or e["value"] not in ("User", "Group"):
+                    errors.append(f"P{slot} invalid CreatorType at {e['stage']}")
     races = [e for e in audits if e["phase"] == "ACTIVE"]
     returns = [e for e in events if e["kind"] == "return"]
     for entry in returns:
@@ -77,7 +86,7 @@ def report(folder, logs, wait, replay):
                for row in e["rows"] if row["place"] == 1 and e["index"] == 3]
     other_errors = [error for error in errors if error not in core_failures]
     summary = dict(run=token, players=players, events=len(events), audits=len(audits),
-                   coreScriptErrors=len(core_failures), otherErrors=len(other_errors),
+                   creatorSamples=len(creators), coreScriptErrors=len(core_failures), otherErrors=len(other_errors),
                    results=sum(e["kind"] == "result" for e in events),
                    lateJoins=len(returns), sameAccount=sum(e["sameAccount"] for e in returns),
                    winners=leaders, minActiveSampleFPS=min((e["fps"] for e in races), default=None),

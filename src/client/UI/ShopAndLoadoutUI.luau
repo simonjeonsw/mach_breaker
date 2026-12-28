@@ -1,4 +1,5 @@
 --!strict
+local tr = require(script.Parent.Language)
 -- Lobby-Only Shop & Loadout Drawer UI (`CoreUISafeInsets`)
 -- Auto-hides during COUNTDOWN / GO_LAUNCH / ACTIVE / BRAKE_COAST so race HUD stays 100% uncluttered.
 -- Respects PolicyGuardService flags (hides any paid random item when ArePaidRandomItemsRestricted == true).
@@ -312,10 +313,10 @@ function ShopAndLoadoutUI._renderItems(self: ShopAndLoadoutUIInstance)
 			btnCorner.Parent = btn
 
 			if isEquipped then
-				btn.Text = "EQUIPPED"
+				btn.Text = tr("EQUIPPED")
 				btn.BackgroundColor3 = COLOR_GREEN
 			elseif isOwned then
-				btn.Text = "EQUIP"
+				btn.Text = tr("EQUIP")
 				btn.BackgroundColor3 = COLOR_COBALT
 				btn.Activated:Connect(function()
 					if self._onPurchaseAction then
@@ -441,10 +442,10 @@ function ShopAndLoadoutUI._renderItems(self: ShopAndLoadoutUIInstance)
 			btnCorner.Parent = btn
 
 			if isEquipped then
-				btn.Text = "EQUIPPED"
+				btn.Text = tr("EQUIPPED")
 				btn.BackgroundColor3 = COLOR_GREEN
 			elseif isOwned then
-				btn.Text = "EQUIP"
+				btn.Text = tr("EQUIP")
 				btn.BackgroundColor3 = COLOR_COBALT
 				btn.Activated:Connect(function()
 					if self._onPurchaseAction then
@@ -562,7 +563,7 @@ function ShopAndLoadoutUI._renderItems(self: ShopAndLoadoutUIInstance)
 			btnCorner.Parent = btn
 
 			if isOwned then
-				btn.Text = "OWNED"
+				btn.Text = tr("OWNED")
 				btn.BackgroundColor3 = COLOR_GREEN
 				btn.TextColor3 = COLOR_DARK
 				btn.Active = false
@@ -704,7 +705,7 @@ function ShopAndLoadoutUI.Init(
 	toggleBtn.Font = Enum.Font.GothamBlack
 	toggleBtn.TextSize = 13
 	toggleBtn.TextColor3 = COLOR_WHITE
-	toggleBtn.Text = "LOADOUT & SHOP"
+	toggleBtn.Text = tr("LOADOUT & SHOP")
 	toggleBtn.Selectable = true
 	toggleBtn.ZIndex = 1
 	toggleBtn.Parent = dock
@@ -763,7 +764,7 @@ function ShopAndLoadoutUI.Init(
 	header.TextSize = 18
 	header.TextXAlignment = Enum.TextXAlignment.Left
 	header.TextColor3 = COLOR_WHITE
-	header.Text = "APEX LOADOUT & COSMETICS"
+	header.Text = tr("APEX LOADOUT & COSMETICS")
 	header.Parent = drawer
 
 	local closeBtn = Instance.new("TextButton")
@@ -807,7 +808,7 @@ function ShopAndLoadoutUI.Init(
 	tabArch.Font = Enum.Font.GothamBlack
 	tabArch.TextSize = 12
 	tabArch.TextColor3 = Color3.fromRGB(255, 255, 255)
-	tabArch.Text = "ARCHETYPES (7)"
+	tabArch.Text = tr("ARCHETYPES (7)")
 	tabArch.Selectable = true
 	tabArch.Parent = drawer
 	self._tabArchBtn = tabArch
@@ -824,7 +825,7 @@ function ShopAndLoadoutUI.Init(
 	tabCosm.Font = Enum.Font.GothamBlack
 	tabCosm.TextSize = 12
 	tabCosm.TextColor3 = Color3.fromRGB(255, 255, 255)
-	tabCosm.Text = "AURAS & FINISH"
+	tabCosm.Text = tr("AURAS & FINISH")
 	tabCosm.Selectable = true
 	tabCosm.Parent = drawer
 	self._tabCosmBtn = tabCosm
@@ -841,7 +842,7 @@ function ShopAndLoadoutUI.Init(
 	tabPasses.Font = Enum.Font.GothamBlack
 	tabPasses.TextSize = 12
 	tabPasses.TextColor3 = Color3.fromRGB(255, 255, 255)
-	tabPasses.Text = "PASSES & HYPE"
+	tabPasses.Text = tr("PASSES & HYPE")
 	tabPasses.Selectable = true
 	tabPasses.Parent = drawer
 	self._tabPassesBtn = tabPasses

@@ -3684,6 +3684,25 @@ table.insert(tests, {
 		local cup = require("../../src/shared/MathCore/FriendlySeries")
 		-- selene: allow(incorrect_standard_library_use)
 		local live = require("../../src/shared/MathCore/SprintStanding")
+		-- selene: allow(incorrect_standard_library_use)
+		local translator = require("../../src/shared/MathCore/LocaleText")
+		local ko = translator("ko-KR")
+		assert(
+			ko("FIRST RUN") == "첫 달리기"
+				and translator("KO_kr")("Next: A") == "다음은 왼쪽 A",
+			"Korean locale"
+		)
+		assert(
+			translator("en-us")("FIRST RUN") == "FIRST RUN"
+				and translator("fr")("GO!") == "GO!"
+				and ko("unknown") == "unknown",
+			"fallback"
+		)
+		assert(
+			live.update(live.new(), { 1, 2 }, { 0.25, 0.5 }, 1, 100, 1, ko)
+				== "#2/2   25.0m 앞에 1위",
+			"translated standings"
+		)
 		local st = live.new()
 		local lanes = { 1, 2 }
 		assert(live.update(st, lanes, { 0.2, 0.3 }, 1, 100, 0) == "#2/2   10.0m TO #1", "gap")

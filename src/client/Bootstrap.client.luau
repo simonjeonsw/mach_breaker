@@ -1,4 +1,5 @@
 --!strict
+local tr = require(script.Parent.UI.Language)
 -- Single Client Entry Point (Deterministic Init -> Start Lifecycle)
 -- Phase 3E: Opt-in Helios Lobby Hub Queue/Party UI, non-participant Lobby camera protection,
 -- mutual Shop/Daily drawer exclusion, DisplayOrder hierarchy, Shop ProximityPrompt trigger,
@@ -67,6 +68,16 @@ local localPreferredModeId = "CASUAL_HEAT"
 local localPreferredEventId = "slice_01_turbo_sprint"
 local hasInitialProfileModeSync = false
 local hasManualModeSelection = false
+local firstRun = false
+local completedHere = false
+local function refreshGuide()
+	queuePartyUI:SetFirstRun(
+		firstRun
+			and not completedHere
+			and localPreferredModeId == "CASUAL_HEAT"
+			and localPreferredEventId == "slice_01_turbo_sprint"
+	)
+end
 local equippedArchetypeId = "archetype_allrounder"
 local audioMuted = false
 local lastRoundNumber = -1
@@ -192,7 +203,9 @@ local function reconcileSpectatorAndLobbyState()
 		predictor:SetActive(false)
 	end
 	if v.spectatorCameraActive then
-		hud:SetPhaseBanner(if currentPhase == "BRAKE_COAST" then "FINISH!" else "SPECTATOR CAM")
+		hud:SetPhaseBanner(
+			if currentPhase == "BRAKE_COAST" then tr("FINISH!") else tr("SPECTATOR CAM")
+		)
 	end
 end
 
@@ -259,10 +272,12 @@ retentionUI:Init(hud:GetChromeDock(), {
 	onSelectMode = function(modeId: string)
 		localPreferredModeId = modeId
 		hasManualModeSelection = true
+		refreshGuide()
 		remotes.ModeSelect:FireServer({ modeId = modeId })
 	end,
 	onSelectEvent = function(eventId: string)
 		localPreferredEventId = eventId
+		refreshGuide()
 		remotes.EventSelect:FireServer({ eventId = eventId })
 	end,
 	onClaimQuest = function(questId: string)
@@ -516,21 +531,21 @@ remotes.StateSync.OnClientEvent:Connect(function(state: any)
 		wasInOverdrive = false
 		hud:SetPhaseBanner(
 			if isSpectating
-				then "SPECTATING KNOCKOUT..."
+				then tr("SPECTATING KNOCKOUT...")
 				elseif state.seriesIndex then string.format(
-					"CUP %d/%d  •  %s",
+					tr("CUP %d/%d  •  %s"),
 					state.seriesIndex,
 					state.seriesTotal,
 					if state.seriesIndex == 1
-						then "SPRINT"
-						elseif state.seriesIndex == 2 then "GLIDER"
-						else "BREAKER"
+						then tr("SPRINT")
+						elseif state.seriesIndex == 2 then tr("GLIDER")
+						else tr("BREAKER")
 				)
 				elseif state.qualifyingTarget then string.format(
-					"TARGET  %.2fs",
+					tr("TARGET  %.2fs"),
 					state.qualifyingTarget
 				)
-				else "READY... SET..."
+				else tr("READY... SET...")
 		)
 		countdownToken += 1
 		local myToken = countdownToken
@@ -548,21 +563,21 @@ remotes.StateSync.OnClientEvent:Connect(function(state: any)
 		end
 		hud:SetPhaseBanner(
 			if isSpectating
-				then "SPECTATOR CAM"
+				then tr("SPECTATOR CAM")
 				elseif state.seriesIndex then string.format(
-					"CUP %d/%d  •  %s",
+					tr("CUP %d/%d  •  %s"),
 					state.seriesIndex,
 					state.seriesTotal,
 					if state.seriesIndex == 1
-						then "SPRINT"
-						elseif state.seriesIndex == 2 then "GLIDER"
-						else "BREAKER"
+						then tr("SPRINT")
+						elseif state.seriesIndex == 2 then tr("GLIDER")
+						else tr("BREAKER")
 				)
 				elseif state.qualifyingTarget then string.format(
-					"BEAT  %.2fs",
+					tr("BEAT  %.2fs"),
 					state.qualifyingTarget
 				)
-				else "GO!"
+				else tr("GO!")
 		)
 	elseif currentPhase == "BRAKE_COAST" then
 		local timedOut = not isSpectating
@@ -572,7 +587,7 @@ remotes.StateSync.OnClientEvent:Connect(function(state: any)
 			vfxManager:TriggerFinishExplosion(localLaneIndex)
 			audioHaptics:PlayFinishChime()
 		end
-		hud:SetPhaseBanner(if timedOut then "TIME UP" else "FINISH!")
+		hud:SetPhaseBanner(if timedOut then tr("TIME UP") else tr("FINISH!"))
 	elseif currentPhase == "JUDGING" then
 		vfxManager:ResetHeat()
 	end
@@ -592,6 +607,8 @@ remotes.ProfileSync.OnClientEvent:Connect(function(profilePayload: any)
 		hasInitialProfileModeSync = true
 		localPreferredModeId = profilePayload.modePreference
 	end
+	firstRun = profilePayload.racesCompleted == 0
+	refreshGuide()
 	retentionUI:SetActiveMode(localPreferredModeId, localPreferredEventId)
 	if type(profilePayload.equippedArchetype) == "string" then
 		equippedArchetypeId = profilePayload.equippedArchetype
@@ -670,7 +687,8 @@ remotes.RaceSnapshot.OnClientEvent:Connect(function(rawBuf: any)
 				positions,
 				localLaneIndex,
 				sprintMeters,
-				os.clock()
+				os.clock(),
+				tr
 			)
 			if rankText then
 				hud:SetPhaseBanner(rankText)
@@ -692,6 +710,15 @@ remotes.VerdictSync.OnClientEvent:Connect(function(payload: any)
 		return
 	end
 	local isSpecVerdict = v.verdictReadOnlySpectator
+	if not isSpecVerdict then
+		for _, row in payload.verdicts or {} do
+			if row.userId == localPlayer.UserId and not row.incompleteReason then
+				completedHere = true
+				refreshGuide()
+				break
+			end
+		end
+	end
 	verdictUI:ShowVerdicts(
 		localPlayer.UserId,
 		payload.verdicts or {},

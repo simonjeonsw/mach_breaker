@@ -1,7 +1,12 @@
 # Live Project Handoff State — Hyper Stride: Apex Games
 **Document Tier**: Tier 3 (Updated Every Session by Agent, Audited by Brain)
 
-## CURRENT · 2026-12-28 KST · 달리기 순위와 접속 복구
+## CURRENT · 2026-12-28 KST · 첫 경기와 교대 입력
+
+- 기본 일반 달리기를 선택한 신규 솔로 유저에게 첫 경기 버튼을 안내한다. 완주 뒤 일반 버튼으로 돌아온다. 한국어와 영어로 주요 경기 흐름을 제공하며 달리기 리듬은 유효 입력으로 계산한다. 서버 물리와 보상은 유지했다.
+- [QA 기록](02_QA_VERIFICATION_LOG.md) 참조. 다음은 백그라운드와 전경을 바꾼 다인 프레임 비교, 물리 기기 터치, 같은 계정 재접속, 미번역 상점 상세·서버 알림·월드 간판 검증이다. CreatorType은 이번에는 재현되지 않았다.
+
+## HISTORY · 2026-12-28 KST · 달리기 순위와 접속 복구
 
 - 서버 스냅샷으로 등수, 직전 선수와의 거리, 선두 여유, 추월을 표시한다. 정지 애니메이션과 판정 중 서랍 노출을 수정했다. 접속 시 경기·대기열·대진·프로필을 다시 요청한다. 이탈한 계정은 현재 컵에서 제외하고 다음 컵에 참가시킨다.
 - 4인 서버에서 한 명 이탈 후 Studio가 새 ID를 발급했다. 실제 동일 계정 재접속과 모바일 실기기 검증은 남아 있다. 다인 실행에서 Roblox 기본 스크립트 CreatorType 오류가 재발했다. [QA 기록](02_QA_VERIFICATION_LOG.md)과 [개발 순서](00_PROJECT_COMPASS_KO.md)를 참조한다.

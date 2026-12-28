@@ -1,4 +1,5 @@
 --!strict
+local tr = require(script.Parent.Language)
 -- Podium, Verdict & Near-Miss Retention Modal (`CoreUISafeInsets`)
 -- Displays QUALIFIED / NEW WORLD RECORD / DISQUALIFIED, Near-Miss hint, Apex Coins, and 1-tap RETRY HEAT.
 
@@ -52,7 +53,7 @@ function PodiumAndVerdictUI._resetRetryButton(self: PodiumAndVerdictUIInstance)
 	self._retryClicked = false
 	local btn = self._retryBtn
 	if btn then
-		btn.Text = "RETRY HEAT"
+		btn.Text = tr("RETRY HEAT")
 		btn.BackgroundColor3 = UITheme.Colors.PrimaryCobalt
 		btn.TextColor3 = UITheme.Colors.TextPrimary
 		btn.Active = true
@@ -109,7 +110,7 @@ function PodiumAndVerdictUI.Init(self: PodiumAndVerdictUIInstance, onRetryHeat: 
 	headline.Font = Enum.Font.GothamBlack
 	headline.TextSize = 30
 	headline.TextColor3 = Color3.fromRGB(0, 230, 118)
-	headline.Text = "QUALIFIED!"
+	headline.Text = tr("QUALIFIED!")
 	headline.Parent = card
 	self._headline = headline
 
@@ -161,7 +162,7 @@ function PodiumAndVerdictUI.Init(self: PodiumAndVerdictUIInstance, onRetryHeat: 
 	retryBtn.Font = Enum.Font.GothamBlack
 	retryBtn.TextSize = 18
 	retryBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-	retryBtn.Text = "RETRY HEAT"
+	retryBtn.Text = tr("RETRY HEAT")
 	retryBtn.Selectable = true
 	retryBtn.Visible = false
 	retryBtn.Parent = card
@@ -189,7 +190,7 @@ function PodiumAndVerdictUI.Init(self: PodiumAndVerdictUIInstance, onRetryHeat: 
 			return
 		end
 		self._retryClicked = true
-		retryBtn.Text = "QUEUED FOR RETRY ✓"
+		retryBtn.Text = tr("QUEUED FOR RETRY ✓")
 		retryBtn.BackgroundColor3 = Color3.fromRGB(0, 230, 118)
 		retryBtn.TextColor3 = Color3.fromRGB(16, 22, 34)
 		retryBtn.Active = false
@@ -241,15 +242,15 @@ function PodiumAndVerdictUI.ShowVerdicts(
 		if VerdictEngine.ShowStanding(rank, myRank, #verdicts) then
 			local racer = if v.userId then Players:GetPlayerByUserId(v.userId) else nil
 			local name = if rank == myRank
-				then "YOU"
+				then tr("YOU")
 				elseif racer then racer.Name:sub(1, 12)
-				elseif v.userId then "PLAYER"
+				elseif v.userId then tr("PLAYER")
 				else "AI"
 			local result = if v.incompleteReason
-				then (if v.incompleteReason == "TIMEOUT" then "TIME UP" else "NO START")
-				elseif v.verdict == "NEW_WORLD_RECORD" then "RECORD"
-				elseif v.verdict == "QUALIFIED" then "QUALIFIED"
-				else "OFF PACE"
+				then (if v.incompleteReason == "TIMEOUT" then tr("TIME UP") else tr("NO START"))
+				elseif v.verdict == "NEW_WORLD_RECORD" then tr("RECORD")
+				elseif v.verdict == "QUALIFIED" then tr("QUALIFIED")
+				else tr("OFF PACE")
 			table.insert(
 				lines,
 				string.format(
@@ -277,16 +278,16 @@ function PodiumAndVerdictUI.ShowVerdicts(
 			local eliminated = spectatorMode
 				or (cup.eliminatedUserIds and cup.eliminatedUserIds[tostring(localUserId)])
 			local nextEvent = if cup.eventId == "ev01_aero_glider"
-				then "AERO GLIDER"
-				elseif cup.eventId == "ev02_tower_breaker" then "TOWER BREAKER"
-				else "TURBO SPRINT"
+				then tr("AERO GLIDER")
+				elseif cup.eventId == "ev02_tower_breaker" then tr("TOWER BREAKER")
+				else tr("TURBO SPRINT")
 			self._cupStatus.Text = if cup.isComplete
 				then (if cup.championName
-					then "CUP WINNER  •  " .. cup.championName
-					else "CUP COMPLETE")
+					then tr("CUP WINNER  •  ") .. cup.championName
+					else tr("CUP COMPLETE"))
 				else string.format(
 					"%s  •  ROUND %d/%d  •  %s",
-					if eliminated then "WATCH NEXT" else "ADVANCED",
+					if eliminated then tr("WATCH NEXT") else tr("ADVANCED"),
 					cup.roundIndex,
 					cup.totalRounds,
 					nextEvent
@@ -295,66 +296,67 @@ function PodiumAndVerdictUI.ShowVerdicts(
 	end
 
 	if spectatorMode and self._headline and self._nearMissLabel and self._rewardLabel then
-		self._headline.Text = "KNOCKOUT ROUND RESULTS"
+		self._headline.Text = tr("KNOCKOUT ROUND RESULTS")
 		self._headline.TextColor3 = UITheme.Colors.AccentGold
 		local topEntry = verdicts[1]
 		self._nearMissLabel.Text = if topEntry and not topEntry.incompleteReason
 			then string.format(
-				"ROUND LEADER: LANE %d (%s)",
+				tr("ROUND LEADER: LANE %d (%s)"),
 				topEntry.laneIndex,
 				fmtScore(topEntry.scoreValue)
 			)
-			else "SPECTATOR VIEW — TOURNAMENT STANDINGS"
-		self._rewardLabel.Text = "SPECTATOR MODE — READ ONLY"
+			else tr("SPECTATOR VIEW — TOURNAMENT STANDINGS")
+		self._rewardLabel.Text = tr("SPECTATOR MODE — READ ONLY")
 	elseif localVerdict and self._headline and self._nearMissLabel and self._rewardLabel then
 		if localVerdict.incompleteReason == "TIMEOUT" then
-			self._headline.Text = "TIME UP"
+			self._headline.Text = tr("TIME UP")
 			self._headline.TextColor3 = UITheme.Colors.AccentGold
 			self._nearMissLabel.Text = if eventId == "ev02_tower_breaker"
-				then "Alternate hits and smash when the meter fills."
-				else "Keep alternating LEFT and RIGHT to reach the finish."
+				then tr("Alternate hits and smash when the meter fills.")
+				else tr("Keep alternating LEFT and RIGHT to reach the finish.")
 		elseif localVerdict.incompleteReason then
-			self._headline.Text = "NO START"
+			self._headline.Text = tr("NO START")
 			self._headline.TextColor3 = UITheme.Colors.AccentGold
-			self._nearMissLabel.Text = "After GO, alternate LEFT and RIGHT to build speed."
+			self._nearMissLabel.Text = tr("After GO, alternate LEFT and RIGHT to build speed.")
 		elseif localVerdict.verdict == "NEW_WORLD_RECORD" then
 			self._headline.Text =
-				string.format("NEW WORLD RECORD! %s", fmtScore(localVerdict.scoreValue))
+				string.format(tr("NEW WORLD RECORD! %s"), fmtScore(localVerdict.scoreValue))
 			self._headline.TextColor3 = UITheme.Colors.AccentGold
-			self._nearMissLabel.Text = "UNBELIEVABLE PACE — RECORD SAVED!"
+			self._nearMissLabel.Text = tr("UNBELIEVABLE PACE — RECORD SAVED!")
 		elseif localVerdict.verdict == "QUALIFIED" then
-			self._headline.Text = string.format("QUALIFIED!  %s", fmtScore(localVerdict.scoreValue))
+			self._headline.Text =
+				string.format(tr("QUALIFIED!  %s"), fmtScore(localVerdict.scoreValue))
 			self._headline.TextColor3 = UITheme.Colors.PositiveGreen
 			if eventId == "slice_01_turbo_sprint" then
-				self._nearMissLabel.Text = "Target cleared! Beat your time next run."
+				self._nearMissLabel.Text = tr("Target cleared! Beat your time next run.")
 			elseif localVerdict.nearMissDelta ~= nil then
 				self._nearMissLabel.Text = string.format(
-					"ONLY %s FROM WORLD RECORD (%s)!",
+					tr("ONLY %s FROM WORLD RECORD (%s)!"),
 					fmtScore(localVerdict.nearMissDelta),
 					fmtScore(localVerdict.worldRecord)
 				)
 			end
 		else
 			self._headline.Text =
-				string.format("DISQUALIFIED  %s", fmtScore(localVerdict.scoreValue))
+				string.format(tr("DISQUALIFIED  %s"), fmtScore(localVerdict.scoreValue))
 			self._headline.TextColor3 = UITheme.Colors.AlertCrimson
 			local delta = localVerdict.nearMissDelta or 0
 			local tip = if eventId == "ev01_aero_glider"
-				then "Launch in the sweet spot."
-				elseif eventId == "ev02_tower_breaker" then "Time your power smash."
-				else "Keep your rhythm."
-			self._nearMissLabel.Text = string.format("%s to qualify. %s", fmtScore(delta), tip)
+				then tr("Launch in the sweet spot.")
+				elseif eventId == "ev02_tower_breaker" then tr("Time your power smash.")
+				else tr("Keep your rhythm.")
+			self._nearMissLabel.Text = string.format(tr("%s to qualify. %s"), fmtScore(delta), tip)
 		end
 
 		if previousBest and localVerdict.verdict == "QUALIFIED" then
 			local delta = math.abs(previousBest - localVerdict.scoreValue)
 			local improved = personalBestByLane and personalBestByLane[localVerdict.laneIndex]
 			local gap = if delta < (if unit == "m" then 0.05 else 0.005)
-				then "Photo finish!"
-				elseif improved then "Improved by " .. fmtScore(delta)
-				else fmtScore(delta) .. " from your best"
+				then tr("Photo finish!")
+				elseif improved then tr("Improved by ") .. fmtScore(delta)
+				else fmtScore(delta) .. tr(" from your best")
 			self._nearMissLabel.Text =
-				string.format("%s   |   Previous best %s", gap, fmtScore(previousBest))
+				string.format(tr("%s   |   Previous best %s"), gap, fmtScore(previousBest))
 		end
 		if eventId == "slice_01_turbo_sprint" and not localVerdict.incompleteReason then
 			local ahead = verdicts[myRank - 1]
@@ -363,9 +365,9 @@ function PodiumAndVerdictUI.ShowVerdicts(
 			if rival and not rival.incompleteReason then
 				local gap = math.abs(localVerdict.scoreValue - rival.scoreValue)
 				local hint = if gap < 0.005
-					then "Tied time • lane tiebreak"
-					elseif ahead then string.format("%.2fs behind #%d", gap, myRank - 1)
-					else string.format("Won by %.2fs", gap)
+					then tr("Tied time • lane tiebreak")
+					elseif ahead then string.format(tr("%.2fs behind #%d"), gap, myRank - 1)
+					else string.format(tr("Won by %.2fs"), gap)
 				local detail = self._nearMissLabel.Text
 				local otherRank = VerdictEngine.ClosestPlayer(verdicts, myRank)
 				if otherRank then
@@ -378,11 +380,11 @@ function PodiumAndVerdictUI.ShowVerdicts(
 						else "Lane " .. other.laneIndex
 					local margin = math.abs(localVerdict.scoreValue - other.scoreValue)
 					local comparison = if margin < 0.005
-						then "Tie with " .. name
+						then tr("Tie with ") .. name
 						else string.format(
-							"%.2fs %s %s",
+							tr("%.2fs %s %s"),
 							margin,
-							if myRank < otherRank then "ahead of" else "behind",
+							if myRank < otherRank then tr("ahead of") else tr("behind"),
 							name
 						)
 					if otherRank == myRank - 1 or (myRank == 1 and otherRank == 2) then
@@ -391,7 +393,7 @@ function PodiumAndVerdictUI.ShowVerdicts(
 						detail = comparison
 					else
 						hint = string.format(
-							"%.2fs to #%d  |  %s",
+							tr("%.2fs to #%d  |  %s"),
 							gap,
 							if ahead then myRank - 1 else 2,
 							comparison
@@ -405,15 +407,15 @@ function PodiumAndVerdictUI.ShowVerdicts(
 		local medals = if medalsByLane then (medalsByLane[localVerdict.laneIndex] or 0) else 0
 		local isPb = personalBestByLane ~= nil
 			and personalBestByLane[localVerdict.laneIndex] == true
-		local parts: { string } = { string.format("+%d Apex Coins Earned", coins) }
+		local parts: { string } = { string.format(tr("+%d Apex Coins Earned"), coins) }
 		if medals > 0 then
-			table.insert(parts, string.format("+%d Apex Medals!", medals))
+			table.insert(parts, string.format(tr("+%d Apex Medals!"), medals))
 		end
 		if isPb then
-			table.insert(parts, "NEW PERSONAL BEST!")
+			table.insert(parts, tr("NEW PERSONAL BEST!"))
 		end
 		self._rewardLabel.Text = if localVerdict.incompleteReason
-			then "No race rewards this time"
+			then tr("No race rewards this time")
 			else table.concat(parts, "  |  ")
 	end
 
@@ -426,18 +428,18 @@ function PodiumAndVerdictUI.ShowVerdicts(
 		local shared = first and cup.rows[2] and cup.rows[2].place == 1
 		local header = if final
 			then (if not first
-				then "NO FINISHERS"
-				elseif shared then "SHARED VICTORY"
-				else "FINAL STANDINGS")
-			else string.format("FRIENDLY CUP  %d/%d", cup.index, cup.total)
+				then tr("NO FINISHERS")
+				elseif shared then tr("SHARED VICTORY")
+				else tr("FINAL STANDINGS"))
+			else string.format(tr("FRIENDLY CUP  %d/%d"), cup.index, cup.total)
 		self._headline.Text = header
 		self._headline.TextColor3 = UITheme.Colors.AccentGold
-		local hint = "No finish  •  +0 pts"
+		local hint = tr("No finish  •  +0 pts")
 		local cells: { string } = {}
 		for i, row in ipairs(cup.rows) do
 			local me = row.id == tostring(localUserId)
 			local name = if me
-				then "YOU"
+				then tr("YOU")
 				elseif row.id:sub(1, 2) == "AI" then "AI " .. row.name
 					:gsub("^ApexBot_", "")
 					:sub(1, 6)
@@ -452,14 +454,16 @@ function PodiumAndVerdictUI.ShowVerdicts(
 			if me then
 				local gap = first.points - row.points
 				local lead = if gap > 0
-					then tostring(gap) .. (if gap == 1 then " pt behind #1" else " pts behind #1")
+					then tostring(gap) .. (if gap == 1
+						then tr(" pt behind #1")
+						else tr(" pts behind #1"))
 					elseif shared then (if cup.index == cup.total - 1
-						then "Tied! Win the final"
-						else "Tied for first")
-					elseif final then "You won the cup!"
-					else "In the lead"
-				local move = if row.climb > 0 then "  •  Up " .. row.climb else ""
-				hint = string.format("#%d overall%s  •  %s", row.place, move, lead)
+						then tr("Tied! Win the final")
+						else tr("Tied for first"))
+					elseif final then tr("You won the cup!")
+					else tr("In the lead")
+				local move = if row.climb > 0 then tr("  •  Up ") .. row.climb else ""
+				hint = string.format(tr("#%d overall%s  •  %s"), row.place, move, lead)
 			end
 		end
 		local pairsOfRows = { "    TOTAL + ROUND         TOTAL + ROUND" }
@@ -469,7 +473,9 @@ function PodiumAndVerdictUI.ShowVerdicts(
 		if #cells <= 4 then
 			pairsOfRows = { "    OVERALL       TOTAL  +EVENT" }
 			for _, row in ipairs(cup.rows) do
-				local label = if row.id == tostring(localUserId) then "YOU" else row.name:sub(1, 12)
+				local label = if row.id == tostring(localUserId)
+					then tr("YOU")
+					else row.name:sub(1, 12)
 				table.insert(
 					pairsOfRows,
 					string.format(
@@ -495,11 +501,11 @@ function PodiumAndVerdictUI.ShowVerdicts(
 			)
 		if self._cupStatus then
 			self._cupStatus.Text = if cup.nextEvent == "ev01_aero_glider"
-				then "NEXT  •  GLIDER   /   Launch with CENTER"
-				else "FINAL  •  BREAKER   /   Smash at full power"
+				then tr("NEXT  •  GLIDER   /   Launch with CENTER")
+				else tr("FINAL  •  BREAKER   /   Smash at full power")
 		end
 		if final and self._retryBtn then
-			self._retryBtn.Text = "REMATCH CUP"
+			self._retryBtn.Text = tr("REMATCH CUP")
 		end
 	end
 	self._gui.Enabled = true

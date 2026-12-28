@@ -1,38 +1,42 @@
 {
   "files": {
     "src/client/Bootstrap.client.luau": {
-      "lineCount": 816,
+      "lineCount": 843,
       "symbols": [
         {
-          "line": 93,
+          "line": 73,
+          "symbol": "refreshGuide"
+        },
+        {
+          "line": 104,
           "symbol": "setRaceCoreGuiHidden"
         },
         {
-          "line": 100,
+          "line": 111,
           "symbol": "applyCosmeticsToVfx"
         },
         {
-          "line": 115,
+          "line": 126,
           "symbol": "getLocalCheerPick"
         },
         {
-          "line": 123,
+          "line": 134,
           "symbol": "isLocalEliminated"
         },
         {
-          "line": 135,
+          "line": 146,
           "symbol": "visibility"
         },
         {
-          "line": 157,
+          "line": 168,
           "symbol": "reconcileSpectatorAndLobbyState"
         },
         {
-          "line": 332,
+          "line": 347,
           "symbol": "bindCharacterTrainingPads"
         },
         {
-          "line": 338,
+          "line": 353,
           "symbol": "onTouched"
         }
       ]
@@ -495,241 +499,249 @@
       ]
     },
     "src/client/UI/HudController.luau": {
-      "lineCount": 1011,
+      "lineCount": 1042,
       "symbols": [
         {
-          "line": 34,
+          "line": 35,
           "symbol": "HudControllerInstance"
         },
         {
-          "line": 87,
+          "line": 88,
           "symbol": "readProfileEventParams"
         },
         {
-          "line": 139,
+          "line": 140,
           "symbol": "HudController.new"
         },
         {
-          "line": 193,
+          "line": 194,
           "symbol": "makeThumbPad"
         },
         {
-          "line": 228,
+          "line": 229,
           "symbol": "HudController.Init"
         },
         {
-          "line": 255,
+          "line": 256,
           "symbol": "resizeChat"
         },
         {
-          "line": 633,
+          "line": 634,
           "symbol": "bindThumbInput"
         },
         {
-          "line": 651,
+          "line": 660,
           "symbol": "HudController.SetAudioMuted"
         },
         {
-          "line": 667,
+          "line": 676,
           "symbol": "HudController.SetVfxQualityLabel"
         },
         {
-          "line": 673,
+          "line": 682,
           "symbol": "HudController.SetGliderPhase"
         },
         {
-          "line": 677,
+          "line": 686,
           "symbol": "HudController.ResetCadence"
         },
         {
-          "line": 703,
+          "line": 715,
           "symbol": "HudController.OnPadPulse"
         },
         {
-          "line": 739,
+          "line": 755,
           "symbol": "HudController._applyPadHighlights"
         },
         {
-          "line": 793,
+          "line": 809,
           "symbol": "HudController.SetEventId"
         },
         {
-          "line": 819,
+          "line": 835,
           "symbol": "HudController.GetChromeDock"
         },
         {
-          "line": 823,
+          "line": 839,
           "symbol": "HudController.ApplyVisibility"
         },
         {
-          "line": 869,
+          "line": 885,
           "symbol": "HudController.SetPhaseBanner"
         },
         {
-          "line": 875,
+          "line": 891,
           "symbol": "HudController.UpdateTelemetry"
         },
         {
-          "line": 1006,
+          "line": 1037,
           "symbol": "HudController.Destroy"
         }
       ]
     },
+    "src/client/UI/Language.luau": {
+      "lineCount": 12,
+      "symbols": {}
+    },
     "src/client/UI/ModeAndRetentionUI.luau": {
-      "lineCount": 1006,
+      "lineCount": 1008,
       "symbols": [
         {
-          "line": 16,
+          "line": 17,
           "symbol": "ModeAndRetentionCallbacks"
         },
         {
-          "line": 49,
+          "line": 50,
           "symbol": "ModeAndRetentionUIInstance"
         },
         {
-          "line": 92,
+          "line": 93,
           "symbol": "ModeAndRetentionUI.new"
         },
         {
-          "line": 134,
+          "line": 135,
           "symbol": "ModeAndRetentionUI._renderModeButtons"
         },
         {
-          "line": 156,
+          "line": 157,
           "symbol": "ModeAndRetentionUI._renderDailyDrawer"
         },
         {
-          "line": 253,
+          "line": 254,
           "symbol": "ModeAndRetentionUI.Init"
         },
         {
-          "line": 721,
+          "line": 722,
           "symbol": "ModeAndRetentionUI.IsOpen"
         },
         {
-          "line": 725,
+          "line": 726,
           "symbol": "ModeAndRetentionUI.OpenDrawer"
         },
         {
-          "line": 750,
+          "line": 751,
           "symbol": "ModeAndRetentionUI.CloseDrawer"
         },
         {
-          "line": 764,
+          "line": 765,
           "symbol": "ModeAndRetentionUI._syncBarVisibility"
         },
         {
-          "line": 780,
+          "line": 781,
           "symbol": "ModeAndRetentionUI.SetQueueBoardedState"
         },
         {
-          "line": 793,
+          "line": 794,
           "symbol": "ModeAndRetentionUI.SetBarsHiddenForVerdict"
         },
         {
-          "line": 801,
+          "line": 802,
           "symbol": "ModeAndRetentionUI.SetLobbyAllowed"
         },
         {
-          "line": 818,
+          "line": 819,
           "symbol": "ModeAndRetentionUI.SetActiveMode"
         },
         {
-          "line": 830,
+          "line": 831,
           "symbol": "ModeAndRetentionUI.SetQueuedSelection"
         },
         {
-          "line": 864,
+          "line": 865,
           "symbol": "ModeAndRetentionUI.UpdateProfile"
         },
         {
-          "line": 894,
+          "line": 896,
           "symbol": "ModeAndRetentionUI.UpdateSpectatorState"
         },
         {
-          "line": 974,
+          "line": 976,
           "symbol": "ModeAndRetentionUI.ShowBroadcastBanner"
         },
         {
-          "line": 1000,
+          "line": 1002,
           "symbol": "ModeAndRetentionUI.Destroy"
         }
       ]
     },
     "src/client/UI/PodiumAndVerdictUI.luau": {
-      "lineCount": 527,
+      "lineCount": 533,
       "symbols": [
         {
-          "line": 20,
+          "line": 21,
           "symbol": "PodiumAndVerdictUIInstance"
         },
         {
-          "line": 36,
+          "line": 37,
           "symbol": "PodiumAndVerdictUI.new"
         },
         {
-          "line": 51,
+          "line": 52,
           "symbol": "PodiumAndVerdictUI._resetRetryButton"
         },
         {
-          "line": 63,
+          "line": 64,
           "symbol": "PodiumAndVerdictUI.Init"
         },
         {
-          "line": 202,
+          "line": 203,
           "symbol": "PodiumAndVerdictUI.ShowVerdicts"
         },
         {
-          "line": 511,
+          "line": 517,
           "symbol": "PodiumAndVerdictUI.Hide"
         },
         {
-          "line": 522,
+          "line": 528,
           "symbol": "PodiumAndVerdictUI.Destroy"
         }
       ]
     },
     "src/client/UI/QueueAndPartyUI.luau": {
-      "lineCount": 603,
+      "lineCount": 620,
       "symbols": [
         {
-          "line": 17,
+          "line": 18,
           "symbol": "QueueAndPartyCallbacks"
         },
         {
-          "line": 46,
+          "line": 47,
           "symbol": "QueueAndPartyUIInstance"
         },
         {
-          "line": 73,
+          "line": 75,
           "symbol": "trimString"
         },
         {
-          "line": 78,
+          "line": 80,
           "symbol": "QueueAndPartyUI.new"
         },
         {
-          "line": 104,
+          "line": 107,
           "symbol": "QueueAndPartyUI._syncVisibility"
         },
         {
-          "line": 113,
+          "line": 116,
           "symbol": "QueueAndPartyUI.Init"
         },
         {
-          "line": 372,
+          "line": 375,
           "symbol": "submitTypedRoomCode"
         },
         {
-          "line": 435,
+          "line": 438,
           "symbol": "QueueAndPartyUI.SetLobbyAllowed"
         },
         {
-          "line": 447,
+          "line": 450,
           "symbol": "QueueAndPartyUI.UpdateQueueState"
         },
         {
-          "line": 598,
+          "line": 604,
+          "symbol": "QueueAndPartyUI.SetFirstRun"
+        },
+        {
+          "line": 615,
           "symbol": "QueueAndPartyUI.Destroy"
         }
       ]
@@ -772,74 +784,74 @@
       ]
     },
     "src/client/UI/ShopAndLoadoutUI.luau": {
-      "lineCount": 1066,
+      "lineCount": 1067,
       "symbols": [
         {
-          "line": 18,
+          "line": 19,
           "symbol": "ProfileSyncState"
         },
         {
-          "line": 31,
+          "line": 32,
           "symbol": "PurchaseCallback"
         },
         {
-          "line": 45,
+          "line": 46,
           "symbol": "ShopAndLoadoutUIInstance"
         },
         {
-          "line": 73,
+          "line": 74,
           "symbol": "parseHex"
         },
         {
-          "line": 77,
+          "line": 78,
           "symbol": "ShopAndLoadoutUI.new"
         },
         {
-          "line": 115,
+          "line": 116,
           "symbol": "ShopAndLoadoutUI._showInlineStatus"
         },
         {
-          "line": 128,
+          "line": 129,
           "symbol": "ShopAndLoadoutUI._updatePolicyBadge"
         },
         {
-          "line": 149,
+          "line": 150,
           "symbol": "ShopAndLoadoutUI._renderItems"
         },
         {
-          "line": 373,
+          "line": 374,
           "symbol": "addCosmeticCard"
         },
         {
-          "line": 668,
+          "line": 669,
           "symbol": "ShopAndLoadoutUI.Init"
         },
         {
-          "line": 941,
+          "line": 942,
           "symbol": "ShopAndLoadoutUI.IsOpen"
         },
         {
-          "line": 945,
+          "line": 946,
           "symbol": "ShopAndLoadoutUI.OpenDrawer"
         },
         {
-          "line": 967,
+          "line": 968,
           "symbol": "ShopAndLoadoutUI.CloseDrawer"
         },
         {
-          "line": 981,
+          "line": 982,
           "symbol": "ShopAndLoadoutUI.SetLobbyAllowed"
         },
         {
-          "line": 997,
+          "line": 998,
           "symbol": "ShopAndLoadoutUI.UpdateProfile"
         },
         {
-          "line": 1050,
+          "line": 1051,
           "symbol": "ShopAndLoadoutUI.UpdatePolicyFlags"
         },
         {
-          "line": 1060,
+          "line": 1061,
           "symbol": "ShopAndLoadoutUI.Destroy"
         }
       ]
@@ -2468,6 +2480,10 @@
         }
       ]
     },
+    "src/shared/MathCore/LocaleText.luau": {
+      "lineCount": 190,
+      "symbols": {}
+    },
     "src/shared/MathCore/PodZoneMath.luau": {
       "lineCount": 39,
       "symbols": [
@@ -2863,7 +2879,7 @@
       ]
     },
     "src/shared/MathCore/SprintStanding.luau": {
-      "lineCount": 73,
+      "lineCount": 78,
       "symbols": [
         {
           "line": 4,
@@ -2875,6 +2891,10 @@
         },
         {
           "line": 15,
+          "symbol": "identity"
+        },
+        {
+          "line": 18,
           "symbol": "SprintStanding.update"
         }
       ]
@@ -3277,7 +3297,7 @@
       ]
     },
     "tests/lune/runner.luau": {
-      "lineCount": 3844,
+      "lineCount": 3863,
       "symbols": [
         {
           "line": 69,
@@ -3420,7 +3440,7 @@
       "symbols": {}
     },
     "tools/qa/friendly.luau": {
-      "lineCount": 234,
+      "lineCount": 248,
       "symbols": [
         {
           "line": 3,
@@ -3437,30 +3457,34 @@
         {
           "line": 180,
           "symbol": "join"
+        },
+        {
+          "line": 200,
+          "symbol": "creatorSnapshot"
         }
       ]
     },
     "tools/qa/mobile.luau": {
-      "lineCount": 139,
+      "lineCount": 175,
       "symbols": [
         {
-          "line": 11,
+          "line": 15,
           "symbol": "remote"
         },
         {
-          "line": 14,
+          "line": 18,
           "symbol": "visible"
         },
         {
-          "line": 31,
+          "line": 35,
           "symbol": "save"
         },
         {
-          "line": 34,
+          "line": 38,
           "symbol": "audit"
         },
         {
-          "line": 81,
+          "line": 88,
           "symbol": "measure"
         }
       ]
@@ -3530,6 +3554,6 @@
       ]
     }
   },
-  "generatedAt": "2026-12-28T06:19:15.079584600+00:00",
+  "generatedAt": "2026-12-28T06:41:47.525605400+00:00",
   "generator": "tools/source_map_gen.luau"
 }
