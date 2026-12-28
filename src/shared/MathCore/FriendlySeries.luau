@@ -140,17 +140,28 @@ function FriendlySeries.Finish(
 	local rows = {}
 	for _, row in board do
 		local old = before[row.id]
+		local gained = row.points - (if old then old.points else 0)
+		-- Equal event scores share both points and displayed rank, regardless of lane order.
+		local eventPlace = 1
+		for _, other in board do
+			local prior = before[other.id]
+			if other.points - (if prior then prior.points else 0) > gained then
+				eventPlace += 1
+			end
+		end
 		table.insert(rows, {
 			name = state.names[row.id],
 			id = row.id,
 			points = row.points,
 			place = row.place,
-			gained = row.points - (if old then old.points else 0),
+			gained = gained,
+			eventPlace = if gained > 0 then eventPlace else nil,
 			climb = if old then old.place - row.place else 0,
 		})
 	end
 	return {
 		rows = rows,
+		fieldSize = #state.ids,
 		index = state.index,
 		total = #rotation,
 		nextEvent = rotation[state.index + 1],

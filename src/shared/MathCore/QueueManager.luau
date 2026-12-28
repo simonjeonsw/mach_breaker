@@ -379,6 +379,40 @@ function QueueManager.CanAutoQueuePlayer(
 	return true, "OK"
 end
 
+-- Human lanes are the source of eligibility. Ignore stale votes after a disconnect.
+export type RetryStatus = { total: number, ready: number, votes: { [string]: boolean } }
+function QueueManager.RetryStatus(
+	lanes: { [number]: number },
+	pending: { [number]: any }
+): RetryStatus
+	local result: RetryStatus = { total = 0, ready = 0, votes = {} }
+	for uid in lanes do
+		result.total += 1
+		if pending[uid] then
+			result.ready += 1
+			result.votes[tostring(uid)] = true
+		end
+	end
+	return result
+end
+
+function QueueManager.CanRetry(
+	phase: string,
+	mode: string,
+	round: number,
+	requestedRound: any,
+	final: boolean,
+	lane: number?,
+	alreadyRequested: boolean
+): boolean
+	return phase == "JUDGING"
+		and mode ~= "KNOCKOUT_TOURNAMENT"
+		and round == requestedRound
+		and final
+		and lane ~= nil
+		and not alreadyRequested
+end
+
 -- TASK-041 [P0-4]: Pure RETRY_HEAT readiness evaluator (accepts early clicks at t>=0s,
 -- transitions to RESET only once minReadSec has elapsed AND all connected participants clicked).
 function QueueManager.IsRetryTransitionReady(

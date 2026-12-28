@@ -28,7 +28,7 @@ def check_locale():
     for key, value in entries:
         if formats.findall(key) != formats.findall(value):
             sys.exit(f"LocaleText format mismatch: {key}")
-    for path in [*(ROOT / "src/client").rglob("*.luau"), dictionary.with_name("SprintStanding.luau")]:
+    for path in [*(ROOT / "src/client").rglob("*.luau"), dictionary.with_name("SprintStanding.luau"), dictionary.with_name("CupSummary.luau")]:
         source = path.read_text(encoding="utf8")
         if re.search(r"(?:==|~=)\s*tr\(", source):
             sys.exit(f"Translated state comparison in {path.name}")
@@ -76,7 +76,7 @@ def playlist_snapshot():
     pool = [key for key in dict.fromkeys(spec["pool"] or active)
             if key in active and key not in spec["exclude"]]
     return dict(pool=pool, length=min(len(pool), spec["eventCount"]), selection=spec["selection"],
-                directions=active, avoidRecent=spec["avoidRecent"])
+                directions=active, avoidRecent=spec["avoidRecent"], personalResults=True)
 
 
 def prepare(players):

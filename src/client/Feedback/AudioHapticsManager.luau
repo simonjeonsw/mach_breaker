@@ -165,6 +165,24 @@ function AudioHapticsManager.OnTapPulse(
 	end
 end
 
+function AudioHapticsManager.PlayTrialResult(
+	self: AudioHapticsManagerInstance,
+	result: string,
+	chain: number
+)
+	if result == "PERFECT" then
+		self:_playSound(self._countdownSound, 1.32 + math.min(8, chain) * 0.055, 0.48)
+		self:_pulseHaptic(0.4, 0.07)
+	elseif result == "SAFE" then
+		self:_playSound(self._tapSound, 1.6, 0.24)
+	elseif result == "HIT" or result == "CLEAR" then
+		self:_playSound(self._tapSound, 1 + math.min(8, chain) * 0.06, 0.42)
+		self:_pulseHaptic(0.2, 0.045)
+	else
+		self:_playSound(self._tapSound, 0.58, 0.33)
+	end
+end
+
 function AudioHapticsManager.PlayOverdriveBoom(self: AudioHapticsManagerInstance)
 	self:_playSound(self._overdriveSound, 0.58, 0.68)
 	self:_playSound(self._countdownSound, 1.85, 0.42)

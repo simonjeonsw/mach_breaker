@@ -20,6 +20,7 @@ export type State = {
 	right: boolean,
 	spent: boolean,
 	feedback: string,
+	delta: number,
 	jump: number,
 	resolved: boolean,
 	done: boolean,
@@ -99,6 +100,7 @@ function Trial.New(p: Params, deck: { string }): State
 		right = false,
 		spent = false,
 		feedback = "",
+		delta = 0,
 		jump = -10,
 		resolved = false,
 		done = false,
@@ -121,6 +123,7 @@ end
 local function miss(s: State, reason: string)
 	s.combo = 0
 	s.feedback = reason
+	s.delta = if s.range then 0 else math.round(s.p.missPenalty * 100)
 	s.spent = true
 end
 
@@ -158,7 +161,8 @@ function Trial.Press(s: State, t: number, mask: number): boolean
 		local target = s.deck[s.index]
 		if target == "HOLD" then
 			miss(s, "TRAP")
-			s.points = math.max(0, s.points - p.trapPenalty)
+			s.delta = -math.min(s.points, p.trapPenalty)
+			s.points += s.delta
 			return true
 		end
 		if mask ~= (if target == "LEFT" then Actions.ACTION_LEFT else Actions.ACTION_RIGHT) then
@@ -168,9 +172,11 @@ function Trial.Press(s: State, t: number, mask: number): boolean
 		local fast = t - s.at <= p.perfect
 		s.left = s.left or target == "LEFT"
 		s.right = s.right or target == "RIGHT"
-		s.points += p.hitPoints + (if fast then p.fastBonus else 0) + (if s.combo >= 2
-			then p.chainBonus
-			else 0) + (if s.index == p.count then p.finalBonus else 0)
+		s.delta = p.hitPoints
+			+ (if fast then p.fastBonus else 0)
+			+ (if s.combo >= 2 then p.chainBonus else 0)
+			+ (if s.index == p.count then p.finalBonus else 0)
+		s.points += s.delta
 		s.feedback = if fast then "PERFECT" else "HIT"
 	else
 		if mask ~= Actions.ACTION_CENTER or t >= s.at then
@@ -184,6 +190,7 @@ function Trial.Press(s: State, t: number, mask: number): boolean
 		end
 		s.jump = s.at - p.jumpLead + diff * 0.65
 		local perfect = math.abs(diff) <= p.perfect
+		s.delta = if perfect then 0 else math.round(p.clearPenalty * 100)
 		s.feedback = if perfect then "PERFECT" else "CLEAR"
 		s.resolved = true
 		if not perfect then
@@ -206,6 +213,7 @@ function Trial.Step(s: State, t: number)
 			if not s.spent then
 				if s.deck[s.index] == "HOLD" then
 					s.feedback = "SAFE"
+					s.delta = 0
 				else
 					miss(s, "MISS")
 				end
@@ -227,6 +235,20 @@ function Trial.Step(s: State, t: number)
 		s.score = if s.range then s.points else math.round(s.at * 100) / 100
 	end
 end
+-- Replicate one atomic result per gate, including consecutive identical outcomes.
+function Trial.Receipt(s: State): string
+	if s.feedback == "" then
+		return ""
+	end
+	return string.format(
+		"%d:%s:%d:%d",
+		if s.spent then s.index else s.index - 1,
+		s.feedback,
+		s.delta,
+		s.combo
+	)
+end
+
 function Trial.Complete(s: State): boolean
 	return s.done
 		and s.hits >= s.p.minHits

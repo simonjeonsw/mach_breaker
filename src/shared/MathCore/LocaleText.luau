@@ -1,6 +1,20 @@
 --!strict
 -- English source strings double as fallback keys. Select a dictionary once per client.
 local korean: { [string]: string } = {
+	["READY ✓"] = "신청 완료 ✓",
+	["REMATCH"] = "재대결",
+	[" • UP %d"] = " • %d단계 상승",
+	[" • DOWN %d"] = " • %d단계 하락",
+	["Lead by %s"] = "%s점 차 선두",
+	["%s pts to #%d"] = "%s점 앞에 %d위",
+	["Gain %s to tie #1"] = "선두보다 %s점 더 얻으면 동점",
+	["%s pts behind #1"] = "선두와 %s점 차",
+	["    TOTAL + ROUND         TOTAL + ROUND"] = "    합계 + 이번 점수         합계 + 이번 점수",
+	["    OVERALL       TOTAL  +EVENT"] = "    종합 순위      합계  +이번 점수",
+	["COMEBACK WIN!"] = "역전 우승!",
+	["CUP WINNER!"] = "종합 우승!",
+	["No score yet"] = "아직 누적 점수가 없어요",
+	["Event #%d  •  %s  •  +%s pts"] = "이번 종목 %d위  •  %s  •  +%s점",
 	["REFLEX RANGE"] = "순발력 사격",
 	["HYPER HURDLES"] = "하이퍼 허들",
 	["RANGE"] = "사격",

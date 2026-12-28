@@ -156,8 +156,7 @@ function Arena.Update(view: View, s: Trial.State, t: number)
 	rig:SetAttribute("TrialIndex", math.min(s.index, s.p.count))
 	rig:SetAttribute("TrialCount", s.p.count)
 	rig:SetAttribute("TrialWindow", s.p.window)
-	rig:SetAttribute("TrialCombo", s.combo)
-	rig:SetAttribute("TrialFeedback", s.feedback)
+	rig:SetAttribute("TrialReceipt", Trial.Receipt(s))
 	rig:SetAttribute("TrialValue", if s.range then s.points else math.round(s.penalty * 100))
 	rig:SetAttribute(
 		"TrialDeadline",

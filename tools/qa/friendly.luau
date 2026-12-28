@@ -134,6 +134,24 @@ local function inspect()
 	audit(participant, { "Standings", "NearMissHint", "CupStatus", "Headline", "RewardLabel" })
 end
 janitor:Add(remote("StateSync").OnClientEvent:Connect(function(s: any)
+	if s.phase == "JUDGING" and s.roundNumber == length and s.retry and s.retry.ready > 0 then
+		local accepted = s.retry.votes[tostring(player.UserId)] == true
+		emit("rematch", { accepted = accepted, ready = s.retry.ready, total = s.retry.total })
+		if accepted then
+			task.delay(0.12, function()
+				if phase == "JUDGING" and round == length then
+					local button = gui:FindFirstChild("RetryHeatButton", true)
+					check(
+						button ~= nil
+							and button:IsA("TextButton")
+							and not button.Active
+							and button.TextFits,
+						"rematch acknowledgement"
+					)
+				end
+			end)
+		end
+	end
 	if phase == s.phase and round == s.roundNumber then
 		return
 	end
@@ -217,8 +235,11 @@ janitor:Add(remote("VerdictSync").OnClientEvent:Connect(function(t: any)
 	})
 	task.wait(0.8)
 	inspect()
-	if round <= length and slot <= 2 then
-		action:FireServer({ actionId = "RETRY_HEAT" })
+	if round == length and slot <= 2 then
+		if slot == 2 then
+			task.wait(0.25)
+		end
+		action:FireServer({ actionId = "RETRY_HEAT", roundNumber = round })
 	end
 end))
 local joined = false

@@ -82,6 +82,7 @@ end
 local equippedArchetypeId = "archetype_allrounder"
 local audioMuted = false
 local lastRoundNumber = -1
+local retryStatus: any = nil
 local phaseStartClock = os.clock()
 local lastTournamentState: any = nil
 local lastLrMask = GameTypes.ACTION_NONE
@@ -215,7 +216,7 @@ inputAdapter:Init(remotes.MashPulse, function(actionMask: number)
 	local isCleanAlt = false
 	local pitchStreak = 0
 	if activeEventId == "ev07_reflex_sniper" or activeEventId == "ev08_hyper_hurdle" then
-		isCleanAlt = true
+		return
 	elseif activeEventId == "slice_01_turbo_sprint" then
 		isCleanAlt = predictor:OnLocalPulse(actionMask)
 		local _, _, comboStacks = predictor:GetState()
@@ -257,7 +258,7 @@ end, function()
 end)
 
 verdictUI:Init(function()
-	remotes.ActionCommit:FireServer({ actionId = "RETRY_HEAT" })
+	remotes.ActionCommit:FireServer({ actionId = "RETRY_HEAT", roundNumber = lastRoundNumber })
 end)
 
 -- Fix #4 (TASK-040): Mutual Drawer Exclusion (opening Shop closes Daily Quests and vice versa)
@@ -456,6 +457,10 @@ remotes.StateSync.OnClientEvent:Connect(function(state: any)
 	seriesFinal = state.seriesIndex ~= nil and state.seriesIndex == state.seriesTotal
 	currentPhase = state.phase
 	lastRoundNumber = nextRound
+	retryStatus = state.retry
+	if not phaseChanged and retryStatus and localPlayer then
+		verdictUI:UpdateRetry(retryStatus, localPlayer.UserId, seriesFinal)
+	end
 	devInspectorUI:UpdatePhase(currentPhase)
 	if phaseChanged and not isGoToActiveContinuation then
 		phaseStartClock = os.clock() - (state.phaseElapsedSec or 0)
@@ -729,6 +734,9 @@ remotes.VerdictSync.OnClientEvent:Connect(function(payload: any)
 		v,
 		payload.series or lastTournamentState
 	)
+	if retryStatus then
+		verdictUI:UpdateRetry(retryStatus, localPlayer.UserId, seriesFinal)
+	end
 end)
 
 -- Recover a join snapshot that preceded the local listeners.
@@ -823,7 +831,10 @@ RunService.RenderStepped:Connect(function(dt: number)
 			else interpolator:GetMaglevPosNorm()
 
 		if activeEventId == "ev07_reflex_sniper" or activeEventId == "ev08_hyper_hurdle" then
-			hud:UpdateTrial(followLane, elapsed, posNorm)
+			local result, chain = hud:UpdateTrial(followLane, elapsed, posNorm)
+			if result and not isSpectating then
+				audioHaptics:PlayTrialResult(result, chain)
+			end
 			return
 		end
 		hud:UpdateTelemetry(

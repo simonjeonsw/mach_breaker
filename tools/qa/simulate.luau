@@ -1,6 +1,10 @@
 --!strict
 local cup = require("../../src/shared/MathCore/FriendlySeries")
 local queue = require("../../src/shared/MathCore/QueueManager")
+local summary = require("../../src/shared/MathCore/CupSummary")
+local translator = require("../../src/shared/MathCore/LocaleText")
+local ko, en = translator("ko"), translator("en")
+local summaries = 0
 local profile = require("../../src/shared/Profiles/ActiveProfile")
 local playlist = require("../../src/shared/MathCore/EventPlaylist")
 local spec = profile.playlists.presets[profile.playlists.active]
@@ -51,6 +55,44 @@ for match = 1, 10000 do
 		attempts += n
 		finishes += completed
 		local board = cup.Finish(series, higher[eventId], results, rotation)
+		for i = 1, n do
+			local result = results[i]
+			local report = summary.Render(
+				board,
+				tostring(i),
+				if result.incompleteReason then nil else tostring(result.scoreValue),
+				if i % 2 == 0 then ko else en
+			)
+			local winner = false
+			for _, row in board.rows do
+				if row.id == tostring(i) then
+					winner = row.place == 1 and index == #rotation
+					if result.incompleteReason then
+						assert(not row.eventPlace, "incomplete lane placement")
+					else
+						local place = 1
+						for _, other in results do
+							if
+								not other.incompleteReason
+								and (
+									if higher[eventId]
+										then other.scoreValue > result.scoreValue
+										else other.scoreValue < result.scoreValue
+								)
+							then
+								place += 1
+							end
+						end
+						assert(row.eventPlace == place, "event order")
+					end
+				end
+			end
+			assert(
+				report.winner == winner and utf8.len(report.hint) ~= nil and #report.standings > 0,
+				"invalid personal result"
+			)
+			summaries += 1
+		end
 		local sum = 0
 		for _, row in board.rows do
 			sum += row.gained
@@ -81,6 +123,7 @@ print(
 	)
 )
 
+print("SIM " .. summaries .. " personal result checks")
 -- Deterministic response delays include the combined display, decision and transport time.
 -- These are synthetic input schedules, never measured player/device latency.
 local Trial = require("../../src/shared/MathCore/TimingTrial")

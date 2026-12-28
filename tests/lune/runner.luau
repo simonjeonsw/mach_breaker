@@ -3688,6 +3688,125 @@ local function timingSpec(id: string): Trial.Params
 	error("Missing timing pack")
 end
 table.insert(tests, {
+	name = "TrialFeedback_Authoritative",
+	fn = function()
+		local p = timingSpec("ev07_reflex_sniper")
+		local s = Trial.New(p, { "LEFT", "HOLD", "RIGHT", "RIGHT" })
+		assert(Trial.Receipt(s) == "", "no result before play")
+		Trial.Press(s, s.at + 0.2, GameTypes.ACTION_LEFT)
+		local first = Trial.Receipt(s)
+		assert(first == "1:PERFECT:1300:1", "first shot points")
+		Trial.Step(s, s.at + p.window + 0.01)
+		assert(Trial.Receipt(s) == first, "no replay on target change")
+		Trial.Press(s, s.at + 0.3, GameTypes.ACTION_RIGHT)
+		assert(Trial.Receipt(s) == "2:TRAP:-600:0" and s.points == 700, "actual penalty")
+		Trial.Step(s, 3 * p.interval + p.window + 0.02)
+		assert(Trial.Receipt(s) == "3:MISS:0:0", "timeout")
+		Trial.Step(s, 4 * p.interval + p.window + 0.02)
+		assert(Trial.Receipt(s) == "4:MISS:0:0", "distinct consecutive misses")
+		local h = Trial.New(timingSpec("ev08_hyper_hurdle"), {})
+		Trial.Press(h, 0.1, GameTypes.ACTION_CENTER)
+		assert(Trial.Receipt(h) == "1:EARLY:65:0", "early jump feedback")
+		Trial.Step(h, h.at)
+		assert(Trial.Receipt(h) == "1:EARLY:65:0" and h.penalty == h.p.missPenalty, "penalty once")
+		return "timing, misses, score deltas, no duplicate feedback"
+	end,
+})
+table.insert(tests, {
+	name = "Rematch_EligibleVotes",
+	fn = function()
+		local can = QueueManager.CanRetry
+		local mode = "FRIENDLY_SERIES"
+		assert(can("JUDGING", mode, 5, 5, true, 1, false), "final click")
+		assert(not can("JUDGING", mode, 5, 4, true, 1, false), "old round")
+		assert(not can("JUDGING", mode, 5, 5, true, 1, true), "duplicate")
+		assert(not can("JUDGING", mode, 5, 5, true, nil, false), "bystander")
+		assert(not can("JUDGING", mode, 4, 4, false, 1, false), "mid cup")
+		assert(not can("ACTIVE", mode, 5, 5, true, 1, false), "too early")
+		assert(not can("JUDGING", "KNOCKOUT_TOURNAMENT", 5, 5, true, 1, false), "knockout")
+		local eligible: { [number]: number } = { [10] = 1, [20] = 2 }
+		local pending: { [number]: any } = { [10] = true, [30] = true }
+		local status = QueueManager.RetryStatus(eligible, pending)
+		assert(
+			status.total == 2
+				and status.ready == 1
+				and status.votes["10"]
+				and not status.votes["30"],
+			"connected votes"
+		)
+		eligible[10] = nil
+		status = QueueManager.RetryStatus(eligible, pending)
+		assert(status.total == 1 and status.ready == 0, "departures")
+		return "stale, duplicate, spectator, knockout and disconnected"
+	end,
+})
+table.insert(tests, {
+	name = "FriendlyCup_PersonalResults",
+	fn = function()
+		-- selene: allow(incorrect_standard_library_use)
+		local cup = require("../../src/shared/MathCore/FriendlySeries")
+		-- selene: allow(incorrect_standard_library_use)
+		local summary = require("../../src/shared/MathCore/CupSummary")
+		-- selene: allow(incorrect_standard_library_use)
+		local translator = require("../../src/shared/MathCore/LocaleText")
+		local ko = translator("ko-KR")
+		local en = translator("en")
+		local state = cup.New({
+			{ userId = 1, displayName = "A" },
+			{ userId = 2, displayName = "B" },
+			{ userId = 3, displayName = "C" },
+		})
+		local route = { "A", "B" }
+		local first = cup.Finish(state, false, {
+			{ laneIndex = 1, scoreValue = 1 },
+			{ laneIndex = 2, scoreValue = 2 },
+			{
+				laneIndex = 3,
+				scoreValue = 2,
+			},
+		}, route)
+		assert(
+			first.rows[2].eventPlace == 2
+				and first.rows[3].eventPlace == 2
+				and first.rows[3].gained == 1.5,
+			"shared event place"
+		)
+		local hint = summary.Render(first, "3", "2s", ko).hint
+		assert(
+			hint:find("1.5점", 1, true) and hint:find("이번 종목 2위", 1, true),
+			"fractional gap"
+		)
+		assert(cup.Advance(state, 2), "next")
+		local last = cup.Finish(state, true, {
+			{ laneIndex = 1, scoreValue = 1 },
+			{ laneIndex = 2, scoreValue = 2 },
+			{
+				laneIndex = 3,
+				scoreValue = 3,
+			},
+		}, route)
+		local winner = summary.Render(last, "3", "3", ko)
+		assert(
+			winner.winner
+				and winner.title == "역전 우승!"
+				and winner.hint:find("1단계 상승", 1, true),
+			"come from behind"
+		)
+		assert(summary.Render(last, "1", "1", en).hint:find("DOWN 1", 1, true), "lost lead")
+		local tie = cup.Finish(
+			cup.New({ { userId = 1, displayName = "A" }, { userId = 2, displayName = "B" } }),
+			true,
+			{ { laneIndex = 1, scoreValue = 1 }, { laneIndex = 2, scoreValue = 1 } },
+			{ "A" }
+		)
+		assert(summary.Render(tie, "2", "1", en).title == "SHARED VICTORY", "shared win")
+		local empty = cup.Finish(cup.New({ { userId = 1, displayName = "A" } }), false, {}, { "A" })
+		assert(summary.Render(empty, "1", nil, en).title == "NO FINISHERS", "no finishers")
+		return "event ties, half-points, rank changes and final win"
+	end,
+})
+
+table.insert(tests, {
 	name = "TimingTrials_Hurdles",
 	fn = function()
 		local p = timingSpec("ev08_hyper_hurdle")

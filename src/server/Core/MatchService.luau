@@ -234,6 +234,9 @@ function MatchService.NotifyGlobalRankedBestLoaded(
 end
 
 function MatchService._areAllParticipantsReadyForRetry(self: MatchServiceInstance): boolean
+	if self._phaseElapsedSec < 2 or next(self._pendingRetryUsers) == nil then
+		return false
+	end
 	local connectedIds: { number } = {}
 	for _, uid in ipairs(self._activeHeatUserIds) do
 		if
@@ -301,7 +304,13 @@ local function sendState(self: MatchServiceInstance, player: Player?)
 		end
 		finishedLanes = flags
 	end
+	local retry = if self._phase == "JUDGING"
+			and self._activeMode ~= "KNOCKOUT_TOURNAMENT"
+			and (not self._series or self._series.index == #self._playlist)
+		then QueueManager.RetryStatus(self._playerLanes, self._pendingRetryUsers)
+		else nil
 	local packet = {
+		retry = retry,
 		finishedLanes = finishedLanes,
 		qualifyingTarget = target,
 		phase = self._phase,
@@ -1139,10 +1148,15 @@ function MatchService.Init(
 			-- transition early to RESET only once >= 2.0s readability window has elapsed AND all participants are ready.
 			if
 				payload.actionId == "RETRY_HEAT"
-				and (not self._series or #self._series.rounds == #self._playlist)
-				and self._activeMode ~= "KNOCKOUT_TOURNAMENT"
-				and self._phase == "JUDGING"
-				and self._playerLanes[player.UserId] ~= nil
+				and QueueManager.CanRetry(
+					self._phase,
+					self._activeMode,
+					self._roundNumber,
+					payload.roundNumber,
+					not self._series or #self._series.rounds == #self._playlist,
+					self._playerLanes[player.UserId],
+					self._pendingRetryUsers[player.UserId] ~= nil
+				)
 			then
 				self._pendingRetryUsers[player.UserId] = {
 					modeId = self._activeMode,
@@ -1150,6 +1164,8 @@ function MatchService.Init(
 				}
 				if self:_areAllParticipantsReadyForRetry() then
 					self:_transition("RESET")
+				else
+					sendState(self, nil)
 				end
 			end
 		end)
@@ -1282,7 +1298,8 @@ function MatchService.Init(
 
 	self._janitor:Add(Players.PlayerRemoving:Connect(function(player: Player)
 		local uid = player.UserId
-		if self._series and self._playerLanes[uid] then
+		local hadLane = self._playerLanes[uid] ~= nil
+		if self._series and hadLane then
 			FriendlySeries.Withdraw(self._series, uid)
 			-- Keep the event simulation's lane array intact until RESET.
 			local remaining: { GameTypes.LaneRosterEntry } = {}
@@ -1292,7 +1309,6 @@ function MatchService.Init(
 				end
 			end
 			self._roster = remaining
-			sendState(self, nil)
 		end
 		self._sanity:ClearPlayer(uid)
 		self._antiMacro:ClearPlayer(uid)
@@ -1304,6 +1320,9 @@ function MatchService.Init(
 		self._pendingRetryUsers[uid] = nil
 		self._playerPreferredMode[uid] = nil
 		self._playerPreferredEvent[uid] = nil
+		if hadLane and (self._series or self._phase == "JUDGING") then
+			sendState(self, nil)
+		end
 	end))
 end
 

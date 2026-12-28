@@ -32,6 +32,13 @@ def validate(events, players, playlist=None):
         if len(grouped[slot, "done", length * 2]) != 1:
             errors.append(f"P{slot} missing final lobby")
     totals = {}
+    personal_results = playlist and playlist.get("personalResults")
+    if personal_results:
+        for slot in active:
+            received = grouped[slot, "rematch", length]
+            if not received or any(e["total"] != len(active) or not 1 <= e["ready"] <= 2
+                                   or (slot > 2 and e["accepted"]) for e in received):
+                errors.append(f"P{slot} invalid rematch tally")
     previous = []
     route = list(EVENTS)
     for r in range(1, length * 2 + 1):
@@ -116,6 +123,11 @@ def validate(events, players, playlist=None):
         target = {u: (p, p - before[u], 1 + sum(t > p for t in totals.values()))
                   for u, p in totals.items() if p}
         actual = {row["id"]: (row["points"], row["gained"], row["place"]) for row in ref["rows"]}
+        if personal_results:
+            ranks = {uid: 1 + sum(other > score for other in scores.values())
+                     for uid, score in scores.items()}
+            if any(row.get("eventPlace") != ranks.get(row["id"]) for row in ref["rows"]):
+                errors.append(f"R{r} wrong event placement")
         if actual != target or len(actual) != len(ref["rows"]) or not scores:
             errors.append(f"R{r} standings {actual} expected {target}")
     return errors

@@ -80,6 +80,7 @@ export type HudControllerInstance = typeof(setmetatable(
 		_mistimeFlashUntil: number,
 		_leftFlashUntil: number,
 		_rightFlashUntil: number,
+		_lastReceipt: string,
 		_centerFlashUntil: number,
 		_expectedNextMask: number,
 	},
@@ -187,6 +188,7 @@ function HudController.new(): HudControllerInstance
 		_mistimeFlashUntil = 0,
 		_leftFlashUntil = 0,
 		_rightFlashUntil = 0,
+		_lastReceipt = "",
 		_centerFlashUntil = 0,
 		_expectedNextMask = GameTypes.ACTION_LEFT,
 	}, HudController)
@@ -690,6 +692,7 @@ function HudController.ResetCadence(self: HudControllerInstance)
 	self._mistimeFlashUntil = 0
 	self._leftFlashUntil = 0
 	self._rightFlashUntil = 0
+	self._lastReceipt = ""
 	self._centerFlashUntil = 0
 	self._expectedNextMask = GameTypes.ACTION_LEFT
 	self._gliderPhase = "RUNWAY"
@@ -851,8 +854,8 @@ function HudController.UpdateTrial(
 	lane: number,
 	elapsed: number,
 	pos: number
-)
-	timingHud(self, lane, elapsed, pos)
+): (string?, number)
+	return timingHud(self, lane, elapsed, pos)
 end
 
 function HudController.GetChromeDock(self: HudControllerInstance): Frame

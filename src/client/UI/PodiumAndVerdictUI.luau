@@ -12,6 +12,8 @@ local UserInputService = game:GetService("UserInputService")
 local Janitor = require(ReplicatedStorage.Packages.Janitor)
 local GameTypes = require(ReplicatedStorage.Shared.Types.GameTypes)
 local ResponsiveUIScaler = require(script.Parent.ResponsiveUIScaler)
+local CupSummary = require(ReplicatedStorage.Shared.MathCore.CupSummary)
+local QueueManager = require(ReplicatedStorage.Shared.MathCore.QueueManager)
 local VerdictEngine = require(ReplicatedStorage.Shared.MathCore.VerdictEngine)
 local UIStateResolver = require(ReplicatedStorage.Shared.MathCore.UIStateResolver)
 local UITheme = require(script.Parent.UITheme)
@@ -190,15 +192,37 @@ function PodiumAndVerdictUI.Init(self: PodiumAndVerdictUIInstance, onRetryHeat: 
 		if self._retryClicked then
 			return
 		end
-		self._retryClicked = true
-		retryBtn.Text = tr("QUEUED FOR RETRY ✓")
-		retryBtn.BackgroundColor3 = Color3.fromRGB(0, 230, 118)
-		retryBtn.TextColor3 = Color3.fromRGB(16, 22, 34)
-		retryBtn.Active = false
+		-- The server confirms the vote. A rejected or delayed request remains retryable.
 		onRetryHeat()
 	end))
 
 	self._janitor:Add(ResponsiveUIScaler.Attach(gui))
+end
+
+function PodiumAndVerdictUI.UpdateRetry(
+	self: PodiumAndVerdictUIInstance,
+	status: QueueManager.RetryStatus,
+	userId: number,
+	cup: boolean
+)
+	local btn = self._retryBtn
+	if not btn or not btn.Visible or not self._gui or not self._gui.Enabled then
+		return
+	end
+	local accepted = status.votes[tostring(userId)] == true
+	self._retryClicked = accepted
+	btn.Active = not accepted
+	btn.BackgroundColor3 = if accepted
+		then UITheme.Colors.PositiveGreen
+		else UITheme.Colors.PrimaryCobalt
+	btn.TextColor3 = if accepted then Color3.fromRGB(16, 22, 34) else UITheme.Colors.TextPrimary
+	local label = if accepted
+		then tr("READY ✓")
+		elseif cup then tr("REMATCH")
+		else tr("RETRY HEAT")
+	btn.Text = if status.total > 1
+		then string.format("%s  %d/%d", label, status.ready, status.total)
+		else label
 end
 
 function PodiumAndVerdictUI.ShowVerdicts(
@@ -437,81 +461,24 @@ function PodiumAndVerdictUI.ShowVerdicts(
 	end
 	if cup and cup.rows and self._headline and self._nearMissLabel and self._standingsLabel then
 		local final = cup.index == cup.total
-		local first = cup.rows[1]
-		local shared = first and cup.rows[2] and cup.rows[2].place == 1
-		local header = if final
-			then (if not first
-				then tr("NO FINISHERS")
-				elseif shared then tr("SHARED VICTORY")
-				else tr("FINAL STANDINGS"))
-			else string.format(tr("FRIENDLY CUP  %d/%d"), cup.index, cup.total)
-		self._headline.Text = header
-		self._headline.TextColor3 = UITheme.Colors.AccentGold
-		local hint = tr("No finish  •  +0 pts")
-		local cells: { string } = {}
-		for i, row in ipairs(cup.rows) do
-			local me = row.id == tostring(localUserId)
-			local name = if me
-				then tr("YOU")
-				elseif row.id:sub(1, 2) == "AI" then "AI " .. row.name
-					:gsub("^ApexBot_", "")
-					:sub(1, 6)
-				else row.name:sub(1, 9)
-			cells[i] = string.format(
-				"#%d %-9s %4s +%s",
-				row.place,
-				name,
-				tostring(row.points),
-				tostring(row.gained)
-			)
-			if me then
-				local gap = first.points - row.points
-				local lead = if gap > 0
-					then tostring(gap) .. (if gap == 1
-						then tr(" pt behind #1")
-						else tr(" pts behind #1"))
-					elseif shared then (if cup.index == cup.total - 1
-						then tr("Tied! Win the final")
-						else tr("Tied for first"))
-					elseif final then tr("You won the cup!")
-					else tr("In the lead")
-				local move = if row.climb > 0 then tr("  •  Up ") .. row.climb else ""
-				hint = string.format(tr("#%d overall%s  •  %s"), row.place, move, lead)
-			end
-		end
-		local pairsOfRows = { "    TOTAL + ROUND         TOTAL + ROUND" }
-		for i = 1, math.min(4, #cells) do
-			table.insert(pairsOfRows, string.format("%-23s%s", cells[i], cells[i + 4] or ""))
-		end
-		if #cells <= 4 then
-			pairsOfRows = { "    OVERALL       TOTAL  +EVENT" }
-			for _, row in ipairs(cup.rows) do
-				local label = if row.id == tostring(localUserId)
-					then tr("YOU")
-					else row.name:sub(1, 12)
-				table.insert(
-					pairsOfRows,
-					string.format(
-						"#%d  %-12s  %5s   +%s",
-						row.place,
-						label,
-						tostring(row.points),
-						tostring(row.gained)
-					)
-				)
-			end
-		end
-		self._standingsLabel.TextSize = if #cells <= 3 then 20 elseif #cells <= 4 then 18 else 15
-		self._standingsLabel.Text = table.concat(pairsOfRows, "\n")
-		self._nearMissLabel.Text = hint
-			.. "\n"
-			.. (
-				if localVerdict and not localVerdict.incompleteReason
-					then "This event  •  #" .. myRank .. "  •  " .. fmtScore(
-						localVerdict.scoreValue
-					)
-					else "No finish this event"
-			)
+		local summary = CupSummary.Render(
+			cup,
+			tostring(localUserId),
+			if localVerdict and not localVerdict.incompleteReason
+				then fmtScore(localVerdict.scoreValue)
+				else nil,
+			tr
+		)
+		self._headline.Text = summary.title
+		self._headline.TextColor3 = if summary.winner
+			then UITheme.Colors.PositiveGreen
+			else UITheme.Colors.AccentGold
+		self._standingsLabel.TextSize = if #cup.rows <= 3
+			then 20
+			elseif #cup.rows <= 4 then 18
+			else 15
+		self._standingsLabel.Text = summary.standings
+		self._nearMissLabel.Text = summary.hint
 		if self._cupStatus then
 			local nextPack = Catalog.packs[cup.nextEvent]
 			self._cupStatus.Text = if nextPack
