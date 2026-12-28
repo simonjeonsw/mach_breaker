@@ -58,21 +58,35 @@ def report(folder, logs, wait, replay):
     errors = [e["reason"] for e in events if e["kind"] == "failure"]
     audits = [e for e in events if e["kind"] == "audit"]
     errors.extend(validate(events, players))
+    # Keep engine failures blocking while exposing game regressions separately.
+    core_failures = [reason for reason in errors if "runtime [Roblox][CoreGui." in reason
+                     or "runtime [Roblox][Script Context.StarterScript]" in reason]
     if not any(e["kind"] == "ready" and e["members"] == players for e in events):
         errors.append("server readiness missing")
     races = [e for e in audits if e["phase"] == "ACTIVE"]
+    returns = [e for e in events if e["kind"] == "return"]
+    for entry in returns:
+        if entry["sameAccount"] != (entry["prior"] == entry["id"]):
+            errors.append("inconsistent returning account evidence")
+        if not any(e["kind"] == "start" and e["id"] == entry["prior"] and
+                   any(d["kind"] == "depart" and d["slot"] == e["slot"] for d in events)
+                   for e in events):
+            errors.append("late join did not follow a recorded departure")
     leaders = [[row["name"], row["points"]] for e in events
                if e["kind"] == "result" and e["slot"] == 1
                for row in e["rows"] if row["place"] == 1 and e["index"] == 3]
+    other_errors = [error for error in errors if error not in core_failures]
     summary = dict(run=token, players=players, events=len(events), audits=len(audits),
+                   coreScriptErrors=len(core_failures), otherErrors=len(other_errors),
                    results=sum(e["kind"] == "result" for e in events),
+                   lateJoins=len(returns), sameAccount=sum(e["sameAccount"] for e in returns),
                    winners=leaders, minActiveSampleFPS=min((e["fps"] for e in races), default=None),
                    worstFrameMs=max((e["worstMs"] for e in audits), default=None),
                    peakLuaKB=max((e["memoryKB"] for e in audits), default=None))
     print("FAIL" if errors else "PASS", json.dumps(summary))
     output = "replay.json" if replay else "report.json"
     (folder / output).write_text(json.dumps(dict(**summary, errors=errors), indent=2))
-    for message in list(dict.fromkeys(errors))[:5]:
+    for message in (core_failures[:1] + list(dict.fromkeys(other_errors))[:4]):
         print(message)
     print(folder)
     return int(bool(errors))

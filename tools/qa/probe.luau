@@ -13,7 +13,7 @@ local shared = game:GetService("ReplicatedStorage")
 local run = script:GetAttribute("Run")
 local count = script:GetAttribute("Players")
 local slot = tonumber(player.Name:match("^Player(%d+)$"))
-if not run or not slot or slot > count then
+if not run or not slot then
 	return
 end
 local phase = "LOBBY"
@@ -82,7 +82,7 @@ local function audit(participant: boolean, labels: { string })
 		local z = a + b.AbsoluteSize
 		check(
 			a.X >= -1 and a.Y >= -1 and z.X <= viewport.X + 1 and z.Y <= viewport.Y + 1,
-			"bounds " .. b.Name
+			"bounds " .. b.Name .. " " .. tostring(a) .. " to " .. tostring(z)
 		)
 		for _, other in buttons do
 			local x = other.AbsolutePosition

@@ -15,6 +15,7 @@ type RunnerTrackEntry = {
 	model: Model,
 	runTrack: AnimationTrack?,
 	idleTrack: AnimationTrack?,
+	lastSpeed: number,
 	mode: "NONE" | "IDLE" | "RUN",
 }
 
@@ -114,6 +115,7 @@ function RunnerAnimator._ensureEntry(
 			self._janitor,
 			Enum.AnimationPriority.Idle
 		),
+		lastSpeed = -1,
 		mode = "NONE",
 	}
 	self._entries[laneIndex] = entry
@@ -133,12 +135,17 @@ function RunnerAnimator.Step(
 
 	local minFloor = ActiveProfile.rendaPhysicsDefaults.minSpeedFloorNorm
 	for laneIndex = 1, GameTypes.MAX_LANES do
-		local inst = arena:FindFirstChild(string.format("LaneRunner_%d", laneIndex))
+		local existing = self._entries[laneIndex]
+		local inst = if existing and existing.model.Parent == arena
+			then existing.model
+			else arena:FindFirstChild(string.format("LaneRunner_%d", laneIndex))
 		if inst and inst:IsA("Model") then
 			local entry = self:_ensureEntry(laneIndex, inst)
 			if entry then
 				local speedNorm = math.clamp(getLaneSpeed(laneIndex), 0, 1.2)
-				local gliderPhaseAttr = inst:GetAttribute("GliderPhase")
+				local gliderPhaseAttr = if activeEventId == "ev01_aero_glider"
+					then inst:GetAttribute("GliderPhase")
+					else nil
 				local gliderPhaseStr = if type(gliderPhaseAttr) == "string"
 					then gliderPhaseAttr
 					else nil
@@ -158,9 +165,14 @@ function RunnerAnimator.Step(
 						if entry.runTrack and not entry.runTrack.IsPlaying then
 							entry.runTrack:Play(0.1)
 						end
+						entry.lastSpeed = -1
 						entry.mode = "RUN"
 					end
-					if entry.runTrack then
+					if
+						entry.runTrack
+						and math.abs(entry.lastSpeed - decision.playbackSpeed) >= 0.01
+					then
+						entry.lastSpeed = decision.playbackSpeed
 						entry.runTrack:AdjustSpeed(decision.playbackSpeed)
 					end
 				else

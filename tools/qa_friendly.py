@@ -48,7 +48,10 @@ def validate(events, players):
             for state in states:
                 if state["phase"] == "LOBBY":
                     continue
-                if (sorted(state["roster"]) != names or state["event"] != EVENTS[index]
+                visible_names = names
+                if players == 4 and r == 1 and state["phase"] in ("BRAKE_COAST", "JUDGING", "RESET"):
+                    visible_names = names[:3]
+                if (sorted(state["roster"]) != visible_names or state["event"] != EVENTS[index]
                         or state.get("index") != index + 1 or state["mode"] != "FRIENDLY_SERIES"):
                     errors.append(f"P{slot} R{r} wrong roster, event or mode")
                     break

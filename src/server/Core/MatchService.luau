@@ -228,7 +228,10 @@ end
 function MatchService._areAllParticipantsReadyForRetry(self: MatchServiceInstance): boolean
 	local connectedIds: { number } = {}
 	for _, uid in ipairs(self._activeHeatUserIds) do
-		if Players:GetPlayerByUserId(uid) ~= nil then
+		if
+			(not self._series or not self._series.withdrawn[tostring(uid)])
+			and Players:GetPlayerByUserId(uid) ~= nil
+		then
 			table.insert(connectedIds, uid)
 		end
 	end
@@ -585,12 +588,14 @@ function MatchService._returnParticipatingPlayersToLobby(self: MatchServiceInsta
 	for _, uid in ipairs(self._parkedHeatUserIds) do
 		returnedSet[uid] = true
 		local p = Players:GetPlayerByUserId(uid)
-		if p then
+		if p and not (self._series and self._series.withdrawn[tostring(uid)]) then
 			self._environmentService:TeleportPlayerToLobby(p)
 		end
 	end
 	for _, uid in ipairs(self._activeHeatUserIds) do
-		if not returnedSet[uid] then
+		if
+			not returnedSet[uid] and not (self._series and self._series.withdrawn[tostring(uid)])
+		then
 			returnedSet[uid] = true
 			local p = Players:GetPlayerByUserId(uid)
 			if p then
@@ -642,6 +647,7 @@ function MatchService._transition(
 		end
 		self._series = nil
 		self._roster = {}
+		self._playerLanes = {}
 		self._activeHeatUserIds = {}
 		self:_broadcastState(ActiveProfile.session.lobbyWaitSec)
 
@@ -1115,6 +1121,19 @@ function MatchService.Init(
 				return
 			end
 
+			if payload.actionId == "SYNC_STATE" then
+				if self._lobbyQueueService then
+					self._lobbyQueueService:SyncPlayer(player)
+				end
+				sendState(self, player)
+				if self._tournamentService then
+					self._tournamentService:SyncPlayer(player)
+				end
+				if self._dataService then
+					self._dataService:SyncPlayer(player)
+				end
+				return
+			end
 			-- TASK-041 [P0-4]: Accept RETRY_HEAT at any elapsed time (>=0s) during JUDGING so 0-2s clicks are never dropped;
 			-- transition early to RESET only once >= 2.0s readability window has elapsed AND all participants are ready.
 			if
@@ -1262,8 +1281,17 @@ function MatchService.Init(
 
 	self._janitor:Add(Players.PlayerRemoving:Connect(function(player: Player)
 		local uid = player.UserId
-		if self._series then
-			self._series.withdrawn[tostring(uid)] = true
+		if self._series and self._playerLanes[uid] then
+			FriendlySeries.Withdraw(self._series, uid)
+			-- Keep the event simulation's lane array intact until RESET.
+			local remaining: { GameTypes.LaneRosterEntry } = {}
+			for _, entry in self._roster do
+				if FriendlySeries.IsActive(self._series, entry.userId) then
+					table.insert(remaining, entry)
+				end
+			end
+			self._roster = remaining
+			sendState(self, nil)
 		end
 		self._sanity:ClearPlayer(uid)
 		self._antiMacro:ClearPlayer(uid)
@@ -1280,10 +1308,11 @@ end
 
 function MatchService.Start(self: MatchServiceInstance)
 	self:_refreshJumbotron()
-	self:_transition("LOBBY")
 	self._janitor:Add(Players.PlayerAdded:Connect(function(player: Player)
 		sendState(self, player)
 	end))
+	-- The lobby broadcast also covers players already present.
+	self:_transition("LOBBY")
 
 	self._janitor:Add(RunService.Heartbeat:Connect(function(dt: number)
 		local safeDt = math.min(dt, 0.1)
@@ -1343,7 +1372,10 @@ function MatchService.Start(self: MatchServiceInstance)
 			then
 				local anyHumanConnected = false
 				for _, uid in ipairs(self._activeHeatUserIds) do
-					if Players:GetPlayerByUserId(uid) ~= nil then
+					if
+						(not self._series or not self._series.withdrawn[tostring(uid)])
+						and Players:GetPlayerByUserId(uid) ~= nil
+					then
 						anyHumanConnected = true
 						break
 					end

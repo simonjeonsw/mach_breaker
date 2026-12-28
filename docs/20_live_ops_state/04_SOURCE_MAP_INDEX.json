@@ -1,38 +1,38 @@
 {
   "files": {
     "src/client/Bootstrap.client.luau": {
-      "lineCount": 784,
+      "lineCount": 816,
       "symbols": [
         {
-          "line": 87,
+          "line": 93,
           "symbol": "setRaceCoreGuiHidden"
         },
         {
-          "line": 94,
+          "line": 100,
           "symbol": "applyCosmeticsToVfx"
         },
         {
-          "line": 109,
+          "line": 115,
           "symbol": "getLocalCheerPick"
         },
         {
-          "line": 117,
+          "line": 123,
           "symbol": "isLocalEliminated"
         },
         {
-          "line": 129,
+          "line": 135,
           "symbol": "visibility"
         },
         {
-          "line": 148,
+          "line": 157,
           "symbol": "reconcileSpectatorAndLobbyState"
         },
         {
-          "line": 323,
+          "line": 332,
           "symbol": "bindCharacterTrainingPads"
         },
         {
-          "line": 329,
+          "line": 338,
           "symbol": "onTouched"
         }
       ]
@@ -91,7 +91,7 @@
       ]
     },
     "src/client/Feedback/CameraDirector.luau": {
-      "lineCount": 203,
+      "lineCount": 221,
       "symbols": [
         {
           "line": 9,
@@ -138,7 +138,11 @@
           "symbol": "CameraDirector.SetRaceCameraActive"
         },
         {
-          "line": 126,
+          "line": 127,
+          "symbol": "CameraDirector.FaceLaunchPods"
+        },
+        {
+          "line": 144,
           "symbol": "CameraDirector.Step"
         }
       ]
@@ -189,30 +193,30 @@
       ]
     },
     "src/client/Feedback/RunnerAnimator.luau": {
-      "lineCount": 200,
+      "lineCount": 212,
       "symbols": [
         {
-          "line": 24,
+          "line": 25,
           "symbol": "RunnerAnimatorInstance"
         },
         {
-          "line": 32,
+          "line": 33,
           "symbol": "RunnerAnimator.new"
         },
         {
-          "line": 39,
+          "line": 40,
           "symbol": "loadTrackSafely"
         },
         {
-          "line": 62,
+          "line": 63,
           "symbol": "RunnerAnimator._ensureEntry"
         },
         {
-          "line": 123,
+          "line": 125,
           "symbol": "RunnerAnimator.Step"
         },
         {
-          "line": 182,
+          "line": 194,
           "symbol": "RunnerAnimator.Reset"
         }
       ]
@@ -572,7 +576,7 @@
       ]
     },
     "src/client/UI/ModeAndRetentionUI.luau": {
-      "lineCount": 1002,
+      "lineCount": 1006,
       "symbols": [
         {
           "line": 16,
@@ -600,50 +604,54 @@
         },
         {
           "line": 721,
+          "symbol": "ModeAndRetentionUI.IsOpen"
+        },
+        {
+          "line": 725,
           "symbol": "ModeAndRetentionUI.OpenDrawer"
         },
         {
-          "line": 746,
+          "line": 750,
           "symbol": "ModeAndRetentionUI.CloseDrawer"
         },
         {
-          "line": 760,
+          "line": 764,
           "symbol": "ModeAndRetentionUI._syncBarVisibility"
         },
         {
-          "line": 776,
+          "line": 780,
           "symbol": "ModeAndRetentionUI.SetQueueBoardedState"
         },
         {
-          "line": 789,
+          "line": 793,
           "symbol": "ModeAndRetentionUI.SetBarsHiddenForVerdict"
         },
         {
-          "line": 797,
+          "line": 801,
           "symbol": "ModeAndRetentionUI.SetLobbyAllowed"
         },
         {
-          "line": 814,
+          "line": 818,
           "symbol": "ModeAndRetentionUI.SetActiveMode"
         },
         {
-          "line": 826,
+          "line": 830,
           "symbol": "ModeAndRetentionUI.SetQueuedSelection"
         },
         {
-          "line": 860,
+          "line": 864,
           "symbol": "ModeAndRetentionUI.UpdateProfile"
         },
         {
-          "line": 890,
+          "line": 894,
           "symbol": "ModeAndRetentionUI.UpdateSpectatorState"
         },
         {
-          "line": 970,
+          "line": 974,
           "symbol": "ModeAndRetentionUI.ShowBroadcastBanner"
         },
         {
-          "line": 996,
+          "line": 1000,
           "symbol": "ModeAndRetentionUI.Destroy"
         }
       ]
@@ -764,7 +772,7 @@
       ]
     },
     "src/client/UI/ShopAndLoadoutUI.luau": {
-      "lineCount": 1062,
+      "lineCount": 1066,
       "symbols": [
         {
           "line": 18,
@@ -808,26 +816,30 @@
         },
         {
           "line": 941,
+          "symbol": "ShopAndLoadoutUI.IsOpen"
+        },
+        {
+          "line": 945,
           "symbol": "ShopAndLoadoutUI.OpenDrawer"
         },
         {
-          "line": 963,
+          "line": 967,
           "symbol": "ShopAndLoadoutUI.CloseDrawer"
         },
         {
-          "line": 977,
+          "line": 981,
           "symbol": "ShopAndLoadoutUI.SetLobbyAllowed"
         },
         {
-          "line": 993,
+          "line": 997,
           "symbol": "ShopAndLoadoutUI.UpdateProfile"
         },
         {
-          "line": 1046,
+          "line": 1050,
           "symbol": "ShopAndLoadoutUI.UpdatePolicyFlags"
         },
         {
-          "line": 1056,
+          "line": 1060,
           "symbol": "ShopAndLoadoutUI.Destroy"
         }
       ]
@@ -1176,7 +1188,7 @@
       ]
     },
     "src/server/Core/LobbyQueueService.luau": {
-      "lineCount": 792,
+      "lineCount": 801,
       "symbols": [
         {
           "line": 19,
@@ -1247,41 +1259,45 @@
           "symbol": "LobbyQueueService._broadcastQueueSync"
         },
         {
-          "line": 337,
+          "line": 342,
+          "symbol": "LobbyQueueService.SyncPlayer"
+        },
+        {
+          "line": 346,
           "symbol": "LobbyQueueService._leavePlayerFromQueue"
         },
         {
-          "line": 370,
+          "line": 379,
           "symbol": "LobbyQueueService._joinPlayerToMode"
         },
         {
-          "line": 408,
+          "line": 417,
           "symbol": "LobbyQueueService.ConsumeReadyHeat"
         },
         {
-          "line": 474,
+          "line": 483,
           "symbol": "LobbyQueueService.HasPartyBonusInHeat"
         },
         {
-          "line": 482,
+          "line": 491,
           "symbol": "LobbyQueueService.GetPartyCoinMultiplier"
         },
         {
-          "line": 493,
+          "line": 502,
           "symbol": "LobbyQueueService._refreshPodZones"
         },
         {
-          "line": 514,
+          "line": 523,
           "symbol": "LobbyQueueService.Start"
         },
         {
-          "line": 666,
+          "line": 675,
           "symbol": "onPlayerAdded"
         }
       ]
     },
     "src/server/Core/MatchService.luau": {
-      "lineCount": 1438,
+      "lineCount": 1470,
       "symbols": [
         {
           "line": 35,
@@ -1308,55 +1324,55 @@
           "symbol": "MatchService._areAllParticipantsReadyForRetry"
         },
         {
-          "line": 244,
+          "line": 247,
           "symbol": "MatchService._refreshJumbotron"
         },
         {
-          "line": 277,
+          "line": 280,
           "symbol": "sendState"
         },
         {
-          "line": 330,
+          "line": 333,
           "symbol": "MatchService._broadcastState"
         },
         {
-          "line": 335,
+          "line": 338,
           "symbol": "MatchService._wireEventCallbacks"
         },
         {
-          "line": 350,
+          "line": 353,
           "symbol": "MatchService._switchActiveEvent"
         },
         {
-          "line": 366,
+          "line": 369,
           "symbol": "MatchService._resolveParticipantPlayers"
         },
         {
-          "line": 386,
+          "line": 389,
           "symbol": "MatchService._buildRoster"
         },
         {
-          "line": 488,
+          "line": 491,
           "symbol": "MatchService._grantSafeCoins"
         },
         {
-          "line": 547,
+          "line": 550,
           "symbol": "MatchService._parkParticipatingPlayersForRace"
         },
         {
-          "line": 580,
+          "line": 583,
           "symbol": "MatchService._returnParticipatingPlayersToLobby"
         },
         {
-          "line": 604,
+          "line": 609,
           "symbol": "MatchService._transition"
         },
         {
-          "line": 1034,
+          "line": 1040,
           "symbol": "MatchService.Init"
         },
         {
-          "line": 1281,
+          "line": 1309,
           "symbol": "MatchService.Start"
         }
       ]
@@ -1407,7 +1423,7 @@
       ]
     },
     "src/server/Core/TournamentService.luau": {
-      "lineCount": 457,
+      "lineCount": 461,
       "symbols": [
         {
           "line": 36,
@@ -1447,22 +1463,26 @@
         },
         {
           "line": 185,
-          "symbol": "TournamentService._broadcastBracket"
+          "symbol": "TournamentService.SyncPlayer"
         },
         {
           "line": 189,
+          "symbol": "TournamentService._broadcastBracket"
+        },
+        {
+          "line": 193,
           "symbol": "TournamentService.PrepareRoundRoster"
         },
         {
-          "line": 289,
+          "line": 293,
           "symbol": "TournamentService.ResolveRoundVerdicts"
         },
         {
-          "line": 384,
+          "line": 388,
           "symbol": "TournamentService.SetCheerWindow"
         },
         {
-          "line": 391,
+          "line": 395,
           "symbol": "TournamentService.Start"
         }
       ]
@@ -2002,7 +2022,7 @@
       ]
     },
     "src/server/Visuals/AssetTemplateResolver.luau": {
-      "lineCount": 907,
+      "lineCount": 904,
       "symbols": [
         {
           "line": 13,
@@ -2017,43 +2037,43 @@
           "symbol": "AssetTemplateResolver.HasImportedTemplate"
         },
         {
-          "line": 55,
+          "line": 52,
           "symbol": "addPart"
         },
         {
-          "line": 84,
+          "line": 81,
           "symbol": "createModelWithBottomRoot"
         },
         {
-          "line": 106,
+          "line": 103,
           "symbol": "buildMaglevExpressHead"
         },
         {
-          "line": 205,
+          "line": 202,
           "symbol": "buildStartingBlock"
         },
         {
-          "line": 269,
+          "line": 266,
           "symbol": "buildFinishGateArch"
         },
         {
-          "line": 370,
+          "line": 367,
           "symbol": "buildTrackSegment"
         },
         {
-          "line": 431,
+          "line": 428,
           "symbol": "buildStadiumBleacherKit"
         },
         {
-          "line": 528,
+          "line": 525,
           "symbol": "buildOverdriveSonicCone"
         },
         {
-          "line": 568,
+          "line": 565,
           "symbol": "buildStylizedNpcExosuit"
         },
         {
-          "line": 825,
+          "line": 822,
           "symbol": "AssetTemplateResolver.SpawnModel"
         }
       ]
@@ -2337,7 +2357,7 @@
       ]
     },
     "src/shared/MathCore/FriendlySeries.luau": {
-      "lineCount": 147,
+      "lineCount": 160,
       "symbols": [
         {
           "line": 3,
@@ -2365,10 +2385,18 @@
         },
         {
           "line": 91,
+          "symbol": "FriendlySeries.Withdraw"
+        },
+        {
+          "line": 95,
+          "symbol": "FriendlySeries.IsActive"
+        },
+        {
+          "line": 104,
           "symbol": "FriendlySeries.Advance"
         },
         {
-          "line": 106,
+          "line": 119,
           "symbol": "FriendlySeries.Finish"
         }
       ]
@@ -2708,7 +2736,7 @@
       ]
     },
     "src/shared/MathCore/RunnerAnimPolicy.luau": {
-      "lineCount": 53,
+      "lineCount": 56,
       "symbols": [
         {
           "line": 7,
@@ -2831,6 +2859,23 @@
         {
           "line": 187,
           "symbol": "SprintKinematics.NormToMeters"
+        }
+      ]
+    },
+    "src/shared/MathCore/SprintStanding.luau": {
+      "lineCount": 73,
+      "symbols": [
+        {
+          "line": 4,
+          "symbol": "State"
+        },
+        {
+          "line": 11,
+          "symbol": "SprintStanding.new"
+        },
+        {
+          "line": 15,
+          "symbol": "SprintStanding.update"
         }
       ]
     },
@@ -3232,7 +3277,7 @@
       ]
     },
     "tests/lune/runner.luau": {
-      "lineCount": 3821,
+      "lineCount": 3844,
       "symbols": [
         {
           "line": 69,
@@ -3375,23 +3420,48 @@
       "symbols": {}
     },
     "tools/qa/friendly.luau": {
-      "lineCount": 189,
+      "lineCount": 234,
       "symbols": [
         {
           "line": 3,
           "symbol": "remote"
         },
         {
-          "line": 35,
+          "line": 62,
           "symbol": "play"
         },
         {
-          "line": 67,
+          "line": 94,
           "symbol": "inspect"
         },
         {
-          "line": 141,
+          "line": 180,
           "symbol": "join"
+        }
+      ]
+    },
+    "tools/qa/mobile.luau": {
+      "lineCount": 139,
+      "symbols": [
+        {
+          "line": 11,
+          "symbol": "remote"
+        },
+        {
+          "line": 14,
+          "symbol": "visible"
+        },
+        {
+          "line": 31,
+          "symbol": "save"
+        },
+        {
+          "line": 34,
+          "symbol": "audit"
+        },
+        {
+          "line": 81,
+          "symbol": "measure"
         }
       ]
     },
@@ -3429,7 +3499,7 @@
       ]
     },
     "tools/qa/server.luau": {
-      "lineCount": 49,
+      "lineCount": 55,
       "symbols": {}
     },
     "tools/qa/simulate.luau": {
@@ -3460,6 +3530,6 @@
       ]
     }
   },
-  "generatedAt": "2026-12-27T12:25:29.759216500+00:00",
+  "generatedAt": "2026-12-28T06:19:15.079584600+00:00",
   "generator": "tools/source_map_gen.luau"
 }

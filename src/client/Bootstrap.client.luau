@@ -9,6 +9,10 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterGui = game:GetService("StarterGui")
 
+local SprintStanding = require(ReplicatedStorage.Shared.MathCore.SprintStanding)
+local standing = SprintStanding.new()
+local positions: { number } = {}
+local sprintMeters = 100
 local UIStateResolver = require(ReplicatedStorage.Shared.MathCore.UIStateResolver)
 local ActiveProfile = require(ReplicatedStorage.Shared.Profiles.ActiveProfile)
 local GameTypes = require(ReplicatedStorage.Shared.Types.GameTypes)
@@ -77,7 +81,9 @@ local countdownToken = 0
 local ev01AngleMin = 15.0
 local ev01AngleMax = 65.0
 for _, ev in ipairs(ActiveProfile.stagesOrEvents) do
-	if ev.id == "ev01_aero_glider" then
+	if ev.id == "slice_01_turbo_sprint" then
+		sprintMeters = ev.parameters.trackLengthMeters :: number
+	elseif ev.id == "ev01_aero_glider" then
 		ev01AngleMin = (ev.parameters.angleMinDeg :: number?) or ev01AngleMin
 		ev01AngleMax = (ev.parameters.angleMaxDeg :: number?) or ev01AngleMax
 		break
@@ -138,7 +144,10 @@ local function visibility(): UIStateResolver.UIVisibilityMap
 			and not lastTournamentState.isComplete,
 		hasActiveLanes = #lastActiveLanes > 0,
 		isQueued = queued,
-		activeDrawer = "NONE",
+		activeDrawer = if shopUI:IsOpen()
+			then "SHOP"
+			elseif retentionUI:IsOpen() then "DAILY"
+			else "NONE",
 		eventId = activeEventId,
 		gliderPhase = gliderPhase,
 	})
@@ -467,6 +476,7 @@ remotes.StateSync.OnClientEvent:Connect(function(state: any)
 			end
 		end
 	end
+	local returningToLobby = localInHeat and prevPhase == "RESET" and currentPhase == "LOBBY"
 	localInHeat = inRoster
 	lastActiveLanes = activeLanes
 	ghostRenderer:UpdateOccupiedLanes(localLaneIndex, lastActiveLanes)
@@ -476,6 +486,9 @@ remotes.StateSync.OnClientEvent:Connect(function(state: any)
 		hud:SetGliderPhase(gliderPhase)
 	end
 	reconcileSpectatorAndLobbyState()
+	if returningToLobby and localPlayer then
+		cameraDirector:FaceLaunchPods(localPlayer.Character)
+	end
 	if not phaseChanged then
 		return
 	end
@@ -494,6 +507,7 @@ remotes.StateSync.OnClientEvent:Connect(function(state: any)
 		predictor:SetRunContext(activeModeId, equippedArchetypeId)
 		predictor:ResetForHeat(localLaneIndex)
 		interpolator:Reset()
+		standing = SprintStanding.new()
 		vfxManager:ResetHeat()
 		runnerAnimator:Reset()
 		hud:ResetCadence()
@@ -646,6 +660,22 @@ remotes.RaceSnapshot.OnClientEvent:Connect(function(rawBuf: any)
 	interpolator:IngestSnapshot(snapshot)
 	if localInHeat then
 		predictor:ReconcileSnapshot(snapshot)
+		if currentPhase == "ACTIVE" and activeEventId == "slice_01_turbo_sprint" then
+			for i, lane in snapshot.lanes do
+				positions[i] = lane.posNorm
+			end
+			local rankText = SprintStanding.update(
+				standing,
+				lastActiveLanes,
+				positions,
+				localLaneIndex,
+				sprintMeters,
+				os.clock()
+			)
+			if rankText then
+				hud:SetPhaseBanner(rankText)
+			end
+		end
 	end
 end)
 
@@ -677,6 +707,8 @@ remotes.VerdictSync.OnClientEvent:Connect(function(payload: any)
 	)
 end)
 
+-- Recover a join snapshot that preceded the local listeners.
+remotes.ActionCommit:FireServer({ actionId = "SYNC_STATE" })
 -- 3. 60fps RenderStepped Visual Loop
 RunService.RenderStepped:Connect(function(dt: number)
 	local safeDt = math.min(dt, 0.1)

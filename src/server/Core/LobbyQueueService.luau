@@ -266,7 +266,7 @@ function LobbyQueueService._syncGateDisplays(self: LobbyQueueServiceInstance)
 	end
 end
 
-function LobbyQueueService._broadcastQueueSync(self: LobbyQueueServiceInstance)
+function LobbyQueueService._broadcastQueueSync(self: LobbyQueueServiceInstance, target: Player?)
 	local remotes = self._remotes
 	if not remotes then
 		return
@@ -318,7 +318,7 @@ function LobbyQueueService._broadcastQueueSync(self: LobbyQueueServiceInstance)
 		boardedPodStr[tostring(uid)] = podMode
 	end
 
-	remotes.QueueSync:FireAllClients({
+	local packet = {
 		counts = counts,
 		countdownModeId = self._countdownModeId,
 		countdownRemainingSec = if self._countdownModeId
@@ -331,7 +331,16 @@ function LobbyQueueService._broadcastQueueSync(self: LobbyQueueServiceInstance)
 		playerRoom = playerRoomStr,
 		partyCoinBonusPct = ActiveProfile.session.partyCoinBonusPct,
 		maxPlayers = ActiveProfile.session.maxPlayersPerMatch,
-	})
+	}
+	if target then
+		remotes.QueueSync:FireClient(target, packet)
+	else
+		remotes.QueueSync:FireAllClients(packet)
+	end
+end
+
+function LobbyQueueService.SyncPlayer(self: LobbyQueueServiceInstance, player: Player)
+	self:_broadcastQueueSync(player)
 end
 
 function LobbyQueueService._leavePlayerFromQueue(

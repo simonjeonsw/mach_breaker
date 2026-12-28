@@ -36,7 +36,10 @@ function RunnerAnimPolicy.Evaluate(
 		return { mode = "IDLE", playbackSpeed = 1.0 }
 	end
 
-	-- Sprint & Runway phases ALWAYS run at >= minSpeedFloorNorm so moving avatars never slide in Idle
+	if eventId == "slice_01_turbo_sprint" and not (speedNorm > 0.001) then
+		return { mode = "IDLE", playbackSpeed = 1.0 }
+	end
+	-- The glider runway advances even before the first tap.
 	local floorVal = if type(minSpeedFloorNorm) == "number"
 		then math.max(0.05, minSpeedFloorNorm)
 		else DEFAULT_MIN_SPEED_FLOOR

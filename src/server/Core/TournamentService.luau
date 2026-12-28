@@ -182,6 +182,10 @@ local function syncBracket(self: TournamentServiceInstance, player: Player?)
 	end
 end
 
+function TournamentService.SyncPlayer(self: TournamentServiceInstance, player: Player)
+	syncBracket(self, player)
+end
+
 function TournamentService._broadcastBracket(self: TournamentServiceInstance)
 	syncBracket(self, nil)
 end

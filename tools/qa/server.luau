@@ -42,6 +42,12 @@ janitor:Add(
 			end
 		end)
 )
+janitor:Add(players.PlayerRemoving:Connect(function(p)
+	if ready[p] then
+		signal:SetAttribute("Departed", p.UserId)
+		ready[p] = nil
+	end
+end))
 signal.Parent = storage
 script.Destroying:Once(function()
 	janitor:Cleanup()

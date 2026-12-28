@@ -87,6 +87,19 @@ function FriendlySeries.New(roster: { any }): State
 	}
 end
 
+-- A later session with the same account must wait for the next cup.
+function FriendlySeries.Withdraw(state: State, userId: number)
+	state.withdrawn[tostring(userId)] = true
+end
+
+function FriendlySeries.IsActive(state: State, userId: number?): boolean
+	if not userId then
+		return true
+	end
+	local id = tostring(userId)
+	return not state.withdrawn[id] and table.find(state.lanes, id) ~= nil
+end
+
 -- Keep historical IDs stable even if a vacant lane is removed between events.
 function FriendlySeries.Advance(state: State, total: number): boolean
 	if state.index >= total or #state.rounds ~= state.index then

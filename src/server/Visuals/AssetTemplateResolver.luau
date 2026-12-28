@@ -45,10 +45,7 @@ end
 
 function AssetTemplateResolver.HasImportedTemplate(logicalKey: string): boolean
 	local folder = ServerStorage:FindFirstChild(TEMPLATES_FOLDER_NAME)
-	if not folder then
-		return false
-	end
-	local item = WorldTheme.FindProp(logicalKey) or folder:FindFirstChild(logicalKey)
+	local item = WorldTheme.FindProp(logicalKey) or (folder and folder:FindFirstChild(logicalKey))
 	return item ~= nil and (item:IsA("Model") or item:IsA("BasePart"))
 end
 

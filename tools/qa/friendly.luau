@@ -16,6 +16,33 @@ local adapter =
 	require(player:WaitForChild("PlayerScripts"):WaitForChild("Client").Input.InputAdapter).new()
 local center = require(shared.Shared.Types.GameTypes).ACTION_CENTER
 local action = remote("ActionCommit")
+local signal = shared:WaitForChild("Ready_" .. run) :: RemoteEvent
+local former = signal:GetAttribute("Departed")
+if former or slot > count then
+	local seen = false
+	janitor:Add(remote("StateSync").OnClientEvent:Connect(function(s: any)
+		if seen or s.phase == "LOBBY" then
+			return
+		end
+		seen = true
+		for _, row in s.laneRoster do
+			check(row.userId ~= player.UserId and row.userId ~= former, "stale return lane")
+		end
+		task.wait(1)
+		check(shown("FriendlyCup") and not shown("VerdictCard"), "late join lobby")
+		emit("return", {
+			id = tostring(player.UserId),
+			prior = tostring(former),
+			sameAccount = player.UserId == former,
+			event = s.eventId,
+			joinedPhase = s.phase,
+		})
+		janitor:Cleanup()
+	end))
+	task.wait(2)
+	action:FireServer({ actionId = "SYNC_STATE" })
+	return
+end
 local party = remote("PartyAction")
 local queue = remote("QueueAction")
 adapter:Init(remote("MashPulse"), function() end)
@@ -91,6 +118,18 @@ janitor:Add(remote("StateSync").OnClientEvent:Connect(function(s: any)
 		end
 	end
 	emit("state", { roster = roster, event = s.eventId, mode = s.modeId, index = s.seriesIndex })
+	if phase == "ACTIVE" and participant and s.seriesIndex == 1 then
+		task.delay(4, function()
+			if phase ~= "ACTIVE" then
+				return
+			end
+			local label = gui:FindFirstChild("PhaseLabel", true)
+			if label and label:IsA("TextLabel") then
+				check(label.TextFits, "standing clipped")
+				emit("pace", { label = label.Text })
+			end
+		end)
+	end
 	if phase == "GO_LAUNCH" and participant then
 		task.spawn(play, s.seriesIndex)
 	end
@@ -163,16 +202,22 @@ repeat
 	task.wait(0.2)
 until #Players:GetPlayers() >= count
 check(not shown("VerdictCard") and not shown("RetryHeatButton"), "early verdict")
-local deadline = os.clock() + 30
+local deadline = os.clock() + 45
+local stableFrames = 0
+local previousSize = Vector2.zero
 repeat
 	RunService.RenderStepped:Wait()
-until (workspace.CurrentCamera.ViewportSize.Magnitude > 10 and shown("FriendlyCup"))
-	or os.clock() > deadline
-RunService.RenderStepped:Wait()
-task.wait(1)
+	local size = workspace.CurrentCamera.ViewportSize
+	if size == previousSize and size.Magnitude > 10 and shown("FriendlyCup") then
+		stableFrames += 1
+	else
+		stableFrames = 0
+	end
+	previousSize = size
+until stableFrames >= 12 or os.clock() > deadline
+check(stableFrames >= 12, "initial viewport timeout")
 inspect()
 ready = true
-local signal = shared:WaitForChild("Ready_" .. run) :: RemoteEvent
 local barrier = false
 janitor:Add(signal.OnClientEvent:Connect(function()
 	barrier = true

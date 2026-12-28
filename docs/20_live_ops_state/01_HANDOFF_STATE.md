@@ -1,7 +1,12 @@
 # Live Project Handoff State — Hyper Stride: Apex Games
 **Document Tier**: Tier 3 (Updated Every Session by Agent, Audited by Brain)
 
-## CURRENT · 2026-12-27 KST · Phase 4B · 자동 QA와 4인 파티 검증
+## CURRENT · 2026-12-28 KST · 달리기 순위와 접속 복구
+
+- 서버 스냅샷으로 등수, 직전 선수와의 거리, 선두 여유, 추월을 표시한다. 정지 애니메이션과 판정 중 서랍 노출을 수정했다. 접속 시 경기·대기열·대진·프로필을 다시 요청한다. 이탈한 계정은 현재 컵에서 제외하고 다음 컵에 참가시킨다.
+- 4인 서버에서 한 명 이탈 후 Studio가 새 ID를 발급했다. 실제 동일 계정 재접속과 모바일 실기기 검증은 남아 있다. 다인 실행에서 Roblox 기본 스크립트 CreatorType 오류가 재발했다. [QA 기록](02_QA_VERIFICATION_LOG.md)과 [개발 순서](00_PROJECT_COMPASS_KO.md)를 참조한다.
+
+## HISTORY · 2026-12-27 KST · Phase 4B · 자동 QA와 4인 파티 검증
 
 - [AGENTS.md](../../AGENTS.md)의 QA 절차를 따른다. python tools/qa.py multiplayer --players 4는 전체 검사 후 로컬 설치·제거 스크립트를 생성한다. Studio에서 실행하고 report로 수집한다. replay는 보관한 기록을 재검사한다. 생성물은 local_backups/qa 아래에만 둔다.
 - 4명 파티 → 달리기 중 이탈 → 3명 완주 → 2명 선택 재대결 검증. 이탈자를 경기 순위와 시상 보너스 인원에서 제외했다. [QA 마지막 항목](02_QA_VERIFICATION_LOG.md)에 결과와 한계를 기록했다.

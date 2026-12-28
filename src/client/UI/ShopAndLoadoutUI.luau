@@ -938,6 +938,10 @@ function ShopAndLoadoutUI.Init(
 	self:_updatePolicyBadge()
 end
 
+function ShopAndLoadoutUI.IsOpen(self: ShopAndLoadoutUIInstance): boolean
+	return self._isOpen
+end
+
 function ShopAndLoadoutUI.OpenDrawer(self: ShopAndLoadoutUIInstance)
 	if not self._lobbyAllowed then
 		return

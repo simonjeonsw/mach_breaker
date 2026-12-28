@@ -123,6 +123,24 @@ function CameraDirector.SetRaceCameraActive(self: CameraDirectorInstance, active
 	end
 end
 
+-- At JUDGING the avatar is still on the race deck. Only aim once back at spawn.
+function CameraDirector.FaceLaunchPods(self: CameraDirectorInstance, character: Model?)
+	local camera = workspace.CurrentCamera
+	local root = if character then character:FindFirstChild("HumanoidRootPart") else nil
+	if self._active or not camera or not root or not root:IsA("BasePart") then
+		return
+	end
+	local target = root.Position + Vector3.new(0, 1.5, 0)
+	if camera.CameraType ~= Enum.CameraType.Custom then
+		return
+	end
+	-- Reset the default camera's cached heading on this transition only.
+	camera.CameraType = Enum.CameraType.Scriptable
+	camera.Focus = CFrame.new(target)
+	camera.CFrame = CFrame.lookAt(target + Vector3.new(0, 5, -12), target)
+	camera.CameraType = Enum.CameraType.Custom
+end
+
 function CameraDirector.Step(
 	self: CameraDirectorInstance,
 	dt: number,

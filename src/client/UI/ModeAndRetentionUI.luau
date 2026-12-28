@@ -718,6 +718,10 @@ function ModeAndRetentionUI.Init(
 	self._dailyDirty = true
 end
 
+function ModeAndRetentionUI.IsOpen(self: ModeAndRetentionUIInstance): boolean
+	return self._dailyOpen
+end
+
 function ModeAndRetentionUI.OpenDrawer(self: ModeAndRetentionUIInstance)
 	if not self._lobbyAllowed then
 		return

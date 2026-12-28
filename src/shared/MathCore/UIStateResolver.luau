@@ -84,7 +84,7 @@ function UIStateResolver.Resolve(ctx: UIContext): UIVisibilityMap
 	local isInputPhase = isRacingParticipant
 		and (phase == "COUNTDOWN" or phase == "GO_LAUNCH" or phase == "ACTIVE")
 
-	local canBrowse = isLobbyBrowsing or isParticipantJudging
+	local canBrowse = isLobbyBrowsing
 	local raceOrSpectating = isRacingParticipant or isActiveSpectator
 
 	return {

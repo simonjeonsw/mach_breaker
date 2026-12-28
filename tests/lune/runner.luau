@@ -2575,14 +2575,17 @@ table.insert(tests, {
 		local sprintZero =
 			RunnerAnimPolicy.Evaluate("ACTIVE", "slice_01_turbo_sprint", 0.0, nil, floor)
 		assert(
-			sprintZero.mode == "RUN" and sprintZero.playbackSpeed >= 1.2,
+			sprintZero.mode == "IDLE",
 			string.format(
-				"Sprint ACTIVE at 0.0 speedNorm must RUN at floor speed (got %s, %.2f)",
+				"Sprint ACTIVE at 0.0 speedNorm must idle (got %s, %.2f)",
 				sprintZero.mode,
 				sprintZero.playbackSpeed
 			)
 		)
 
+		local moving =
+			RunnerAnimPolicy.Evaluate("ACTIVE", "slice_01_turbo_sprint", 0.05, nil, floor)
+		assert(moving.mode == "RUN" and moving.playbackSpeed >= 1.2, "moving floor")
 		local sprintFull =
 			RunnerAnimPolicy.Evaluate("ACTIVE", "slice_01_turbo_sprint", 1.0, nil, floor)
 		assert(
@@ -3292,7 +3295,8 @@ table.insert(tests, {
 		local result = Visibility.Resolve(c)
 		assert(
 			result.verdictModal
-				and result.shopDrawer
+				and not result.shopDrawer
+				and not result.lobbyChromeDock
 				and not result.lobbyQueuePartyPanel
 				and not result.suppressMobileTouchGui,
 			"verdict"
@@ -3678,6 +3682,19 @@ table.insert(tests, {
 	fn = function()
 		-- selene: allow(incorrect_standard_library_use)
 		local cup = require("../../src/shared/MathCore/FriendlySeries")
+		-- selene: allow(incorrect_standard_library_use)
+		local live = require("../../src/shared/MathCore/SprintStanding")
+		local st = live.new()
+		local lanes = { 1, 2 }
+		assert(live.update(st, lanes, { 0.2, 0.3 }, 1, 100, 0) == "#2/2   10.0m TO #1", "gap")
+		live.update(st, lanes, { 0.4, 0.35 }, 1, 100, 1)
+		assert(
+			live.update(st, lanes, { 0.5, 0.4 }, 1, 100, 1.2) == "#1/2   OVERTAKE!",
+			"stable pass"
+		)
+		assert(live.update(st, { 1 }, { 0.7 }, 1, 100, 2) == "SOLO RUN", "clear departed rival")
+		assert(live.update(live.new(), { 1 }, { 0.7 }, 1, 100, 2) == nil, "solo")
+		assert(live.update(st, lanes, { 1, 1 }, 1, 100, 3) == "FINISH", "await verdict")
 		local q = QueueManager.New(8)
 		assert(QueueManager.JoinQueue(q, 1, "FRIENDLY_SERIES"))
 		assert(QueueManager.JoinQueue(q, 2, "CASUAL_HEAT"))
@@ -3713,7 +3730,13 @@ table.insert(tests, {
 		}
 		assert(cup.Finish(state, false, scores, rotation).rows[1].id == "1", "sprint leader")
 		assert(not pcall(cup.Finish, state, false, scores, rotation), "duplicate round")
-		state.withdrawn["2"] = true
+		cup.Withdraw(state, 2)
+		assert(
+			not cup.IsActive(state, 2) and not cup.IsActive(state, 99) and cup.IsActive(state, 3),
+			"rejoin cannot reclaim live lane"
+		)
+		local fresh = cup.New({ { userId = 2, displayName = "B" } })
+		assert(cup.IsActive(fresh, 2), "rejoin can enter new cup")
 		assert(cup.Advance(state, 3))
 		assert(
 			cup.Finish(
