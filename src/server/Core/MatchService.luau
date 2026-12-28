@@ -7,10 +7,16 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Catalog = require(ReplicatedStorage.Shared.Events.EventCatalog)
 local RunService = game:GetService("RunService")
 
 local Janitor = require(ReplicatedStorage.Packages.Janitor)
 local ActiveProfile = require(ReplicatedStorage.Shared.Profiles.ActiveProfile)
+local Playlist = require(ReplicatedStorage.Shared.MathCore.EventPlaylist)
+local rng = Random.new()
+local function draw(max: number): number
+	return rng:NextInteger(1, max)
+end
 local FriendlySeries = require(ReplicatedStorage.Shared.MathCore.FriendlySeries)
 local GameTypes = require(ReplicatedStorage.Shared.Types.GameTypes)
 local IEventModule = require(ReplicatedStorage.Shared.Events.IEventModule)
@@ -92,6 +98,7 @@ export type MatchServiceInstance = typeof(setmetatable(
 		_playerPreferredMode: { [number]: GameTypes.GameModeId },
 		_playerPreferredEvent: { [number]: string },
 		_series: FriendlySeries.State?,
+		_playlist: { string },
 		_roster: { GameTypes.LaneRosterEntry },
 		_sessionWorldRecordByEvent: { [string]: number },
 		_sessionWorldRecordHolderByEvent: { [string]: string },
@@ -147,8 +154,8 @@ function MatchService.new(): MatchServiceInstance
 		_roundJanitor = Janitor.new(),
 		_sanity = sanity,
 		_antiMacro = antiMacro,
-		_event = EventRegistry.CreateEvent("slice_01_turbo_sprint"),
-		_selectedEventId = "slice_01_turbo_sprint",
+		_event = EventRegistry.CreateEvent(Catalog.defaultId),
+		_selectedEventId = Catalog.defaultId,
 		_phase = "LOBBY" :: GameTypes.MatchPhase,
 		_roundNumber = 0,
 		_phaseElapsedSec = 0,
@@ -172,6 +179,7 @@ function MatchService.new(): MatchServiceInstance
 		_playerPreferredMode = {} :: { [number]: GameTypes.GameModeId },
 		_playerPreferredEvent = {} :: { [number]: string },
 		_series = nil :: FriendlySeries.State?,
+		_playlist = {} :: { string },
 		_roster = {} :: { GameTypes.LaneRosterEntry },
 		_sessionWorldRecordByEvent = sessionWr,
 		_sessionWorldRecordHolderByEvent = sessionHolder,
@@ -249,29 +257,19 @@ function MatchService._refreshJumbotron(self: MatchServiceInstance)
 		return
 	end
 	local records: { EnvironmentService.JumbotronRecord } = {}
-	local displayEvents = {
-		{ id = "slice_01_turbo_sprint", label = "Turbo Sprint (100m)" },
-		{ id = "ev01_aero_glider", label = "Aero Glider Launch" },
-		{ id = "ev02_tower_breaker", label = "Tower Breaker" },
-	}
-	for _, info in ipairs(displayEvents) do
-		local scoreUnit = "sec"
-		local defaultWr = 9.2
-		for _, ev in ipairs(ActiveProfile.stagesOrEvents) do
-			if ev.id == info.id then
-				scoreUnit = ev.scoreUnit
-				defaultWr = ev.defaultWorldRecord
-				break
-			end
+	for _, ev in ActiveProfile.stagesOrEvents do
+		local pack = Catalog.packs[ev.id]
+		if not pack then
+			continue
 		end
-		local wr = self._sessionWorldRecordByEvent[info.id] or defaultWr
-		local holder = self._sessionWorldRecordHolderByEvent[info.id] or "ApexPace_WR"
+		local wr = self._sessionWorldRecordByEvent[ev.id] or ev.defaultWorldRecord
+		local holder = self._sessionWorldRecordHolderByEvent[ev.id] or "ApexPace_WR"
 		table.insert(records, {
-			eventId = info.id,
-			displayName = info.label,
+			eventId = ev.id,
+			displayName = pack.label,
 			holderName = holder,
 			scoreValue = wr,
-			scoreUnit = scoreUnit,
+			scoreUnit = ev.scoreUnit,
 		})
 	end
 	self._environmentService:UpdateJumbotron(records, self._latestChampionText)
@@ -321,7 +319,8 @@ local function sendState(self: MatchServiceInstance, player: Player?)
 		phaseElapsedSec = self._phaseElapsedSec,
 		laneRoster = self._roster,
 		seriesIndex = if self._series then self._series.index else nil,
-		seriesTotal = #ActiveProfile.tournamentConfig.eventRotation,
+		seriesTotal = if self._series then #self._playlist else nil,
+		seriesEvents = if self._series then self._playlist else nil,
 	}
 	if player then
 		self._remotes.StateSync:FireClient(player, packet)
@@ -726,12 +725,14 @@ function MatchService._transition(
 		else
 			self._roster = self:_buildRoster(participantUserIds)
 			if self._activeMode == "FRIENDLY_SERIES" then
+				self._playlist =
+					Playlist.Build(Catalog.friendly, Catalog.enabled, self._playlist, draw)
 				series = FriendlySeries.New(self._roster)
 				self._series = series
 			end
 		end
 		local targetEventId = if series
-			then ActiveProfile.tournamentConfig.eventRotation[series.index]
+			then self._playlist[series.index]
 			elseif
 				self._activeMode == "KNOCKOUT_TOURNAMENT" and self._tournamentService
 			then self._tournamentService:GetActiveRoundEventId()
@@ -831,7 +832,7 @@ function MatchService._transition(
 				series,
 				self._event.ScoreDirection == "higher_is_better",
 				verdicts,
-				ActiveProfile.tournamentConfig.eventRotation
+				self._playlist
 			)
 			else nil
 
@@ -1138,7 +1139,7 @@ function MatchService.Init(
 			-- transition early to RESET only once >= 2.0s readability window has elapsed AND all participants are ready.
 			if
 				payload.actionId == "RETRY_HEAT"
-				and (not self._series or #self._series.rounds == #ActiveProfile.tournamentConfig.eventRotation)
+				and (not self._series or #self._series.rounds == #self._playlist)
 				and self._activeMode ~= "KNOCKOUT_TOURNAMENT"
 				and self._phase == "JUDGING"
 				and self._playerLanes[player.UserId] ~= nil
@@ -1449,13 +1450,7 @@ function MatchService.Start(self: MatchServiceInstance)
 							table.insert(remaining, uid)
 						end
 					end
-					if
-						#remaining > 0
-						and FriendlySeries.Advance(
-							series,
-							#ActiveProfile.tournamentConfig.eventRotation
-						)
-					then
+					if #remaining > 0 and FriendlySeries.Advance(series, #self._playlist) then
 						self:_transition("COUNTDOWN", remaining)
 						return
 					end

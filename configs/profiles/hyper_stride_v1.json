@@ -43,6 +43,13 @@
   },
   "worldThemes": {
     "active": "orbital",
+    "lobbySlots": [
+      {"key":"prop_podium_gold","anchor":"ChampionPodium_1st","offset":[0,0,0],"yaw":0,"scale":1,"maxParts":64},
+      {"key":"prop_podium_silver","anchor":"ChampionPodium_2nd","offset":[0,0,0],"yaw":0,"scale":1,"maxParts":64},
+      {"key":"prop_podium_bronze","anchor":"ChampionPodium_3rd","offset":[0,0,0],"yaw":0,"scale":1,"maxParts":64},
+      {"key":"building_lobby_backdrop","anchor":"LobbyOrigin","offset":[0,0,-68],"yaw":0,"scale":1,"maxParts":160},
+      {"key":"decor_lobby_east","anchor":"LobbyOrigin","offset":[62,0,0],"yaw":-90,"scale":1,"maxParts":64}
+    ],
     "presets": {
       "orbital": { "deck": "#1E2638", "trim": "#0066FF", "track": "#00D4FF" },
       "winter": { "deck": "#203955", "trim": "#70D8FF", "track": "#B5F4FF" },
@@ -322,6 +329,7 @@
   "stagesOrEvents": [
     {
       "id": "slice_01_turbo_sprint",
+      "pack": { "module": "TurboSprintServer", "label": "TURBO SPRINT", "short": "SPRINT", "hint": "Alternate left and right" },
       "romEventId": 0,
       "displayName": "Turbo Sprint (100m vs Maglev Express)",
       "enabledInVerticalSlice": true,
@@ -357,6 +365,7 @@
     },
     {
       "id": "ev01_aero_glider",
+      "pack": { "module": "AeroGliderServer", "label": "AERO GLIDER", "short": "GLIDER", "hint": "Time your launch" },
       "romEventId": 1,
       "displayName": "Aero Glider Launch",
       "enabledInVerticalSlice": true,
@@ -393,6 +402,7 @@
     },
     {
       "id": "ev02_tower_breaker",
+      "pack": { "module": "TowerBreakerServer", "label": "TOWER BREAKER", "short": "BREAKER", "hint": "Smash at full power" },
       "romEventId": 2,
       "displayName": "Tower Breaker",
       "enabledInVerticalSlice": true,

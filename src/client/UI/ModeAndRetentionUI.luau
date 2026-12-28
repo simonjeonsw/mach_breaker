@@ -6,6 +6,7 @@ local tr = require(script.Parent.Language)
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Catalog = require(ReplicatedStorage.Shared.Events.EventCatalog)
 local UserInputService = game:GetService("UserInputService")
 
 local Janitor = require(ReplicatedStorage.Packages.Janitor)
@@ -38,11 +39,10 @@ local MODE_SPECS = {
 	{ id = "RANKED_TIMETRIAL", label = tr("RANKED GHOST") },
 }
 
-local EVENT_SPECS = {
-	{ id = "slice_01_turbo_sprint", label = tr("TURBO SPRINT") },
-	{ id = "ev01_aero_glider", label = tr("AERO GLIDER") },
-	{ id = "ev02_tower_breaker", label = tr("TOWER BREAKER") },
-}
+local EVENT_SPECS: { { id: string, label: string } } = {}
+for _, id in Catalog.enabled do
+	table.insert(EVENT_SPECS, { id = id, label = tr(Catalog.packs[id].label) })
+end
 
 local ModeAndRetentionUI = {}
 ModeAndRetentionUI.__index = ModeAndRetentionUI
@@ -53,7 +53,7 @@ export type ModeAndRetentionUIInstance = typeof(setmetatable(
 		_gui: ScreenGui?,
 		_modeBar: Frame?,
 		_modeButtons: { [string]: TextButton },
-		_eventBar: Frame?,
+		_eventBar: ScrollingFrame?,
 		_eventButtons: { [string]: TextButton },
 		_cupLabel: TextLabel?,
 		_queuedBadge: TextLabel?,
@@ -96,7 +96,7 @@ function ModeAndRetentionUI.new(): ModeAndRetentionUIInstance
 		_gui = nil :: ScreenGui?,
 		_modeBar = nil :: Frame?,
 		_modeButtons = {} :: { [string]: TextButton },
-		_eventBar = nil :: Frame?,
+		_eventBar = nil :: ScrollingFrame?,
 		_eventButtons = {} :: { [string]: TextButton },
 		_cupLabel = nil :: TextLabel?,
 		_queuedBadge = nil :: TextLabel?,
@@ -123,7 +123,7 @@ function ModeAndRetentionUI.new(): ModeAndRetentionUIInstance
 		_dailyOpen = false,
 		_dailyDirty = true,
 		_activeMode = "CASUAL_HEAT",
-		_selectedEventId = "slice_01_turbo_sprint",
+		_selectedEventId = Catalog.defaultId,
 		_coins = 0,
 		_medals = 0,
 		_dailyStreak = 1,
@@ -146,10 +146,23 @@ function ModeAndRetentionUI._renderModeButtons(self: ModeAndRetentionUIInstance)
 		btn.BackgroundColor3 = if eventId == self._selectedEventId then COLOR_COBALT else COLOR_CARD
 		btn.TextColor3 = Color3.fromRGB(255, 255, 255)
 	end
+	if self._eventBar and #EVENT_SPECS > 3 then
+		self._eventBar.CanvasSize = UDim2.fromOffset(if isCup then 0 else #EVENT_SPECS * 130 - 6, 0)
+		self._eventBar.ScrollingEnabled = not isCup
+		if isCup then
+			self._eventBar.CanvasPosition = Vector2.zero
+		end
+	end
 	if self._cupLabel then
 		self._cupLabel.Text = if self._activeMode == "FRIENDLY_SERIES"
-			then tr("NO CUTS  •  SPRINT  /  GLIDER  /  BREAKER  •  TOTAL POINTS")
-			else tr("3-EVENT CUP: R1 SPRINT -> R2 GLIDER -> FINAL BREAKER")
+			then string.format(
+				tr("NO CUTS  •  %d EVENTS  •  TOTAL POINTS"),
+				Catalog.friendlyCount
+			)
+			else string.format(
+				tr("KNOCKOUT CUP  •  %d ROUNDS"),
+				#ActiveProfile.tournamentConfig.rounds
+			)
 		self._cupLabel.Visible = isCup
 	end
 end
@@ -324,7 +337,12 @@ function ModeAndRetentionUI.Init(
 	end
 
 	-- 1B. Compact Event Selector Bar (shown ONLY at bottom-center above Boarding Dock when boarded/queued!)
-	local eventBar = Instance.new("Frame")
+	local eventBar = Instance.new("ScrollingFrame")
+	eventBar.ScrollingDirection = Enum.ScrollingDirection.X
+	eventBar.CanvasSize =
+		UDim2.fromOffset(if #EVENT_SPECS > 3 then #EVENT_SPECS * 130 - 6 else 0, 0)
+	eventBar.ScrollBarThickness = if #EVENT_SPECS > 3 then 3 else 0
+	eventBar.BorderSizePixel = 0
 	local touch = UserInputService.TouchEnabled
 	local target = UITheme.TouchTarget
 	eventBar.Name = "LobbyEventBar"
@@ -349,7 +367,9 @@ function ModeAndRetentionUI.Init(
 	local ebLayout = Instance.new("UIListLayout")
 	ebLayout.SortOrder = Enum.SortOrder.LayoutOrder
 	ebLayout.FillDirection = Enum.FillDirection.Horizontal
-	ebLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	ebLayout.HorizontalAlignment = if #EVENT_SPECS > 3
+		then Enum.HorizontalAlignment.Left
+		else Enum.HorizontalAlignment.Center
 	ebLayout.VerticalAlignment = Enum.VerticalAlignment.Center
 	ebLayout.Padding = UDim.new(0, 6)
 	ebLayout.Parent = eventBar
@@ -357,6 +377,7 @@ function ModeAndRetentionUI.Init(
 	for idx, evSpec in ipairs(EVENT_SPECS) do
 		local eBtn = Instance.new("TextButton")
 		eBtn.Name = "Event_" .. evSpec.id
+		eBtn.Visible = false
 		eBtn.Size = UDim2.fromOffset(124, if touch then target else 24)
 		eBtn.Font = Enum.Font.GothamBold
 		eBtn.TextSize = if touch then 16 else 10
@@ -379,14 +400,15 @@ function ModeAndRetentionUI.Init(
 	end
 
 	local cupLabel = Instance.new("TextLabel")
-	cupLabel.LayoutOrder = 4
+	cupLabel.LayoutOrder = #EVENT_SPECS + 1
 	cupLabel.Name = "CupRotationBadge"
 	cupLabel.Size = UDim2.new(1, -12, 1, 0)
 	cupLabel.BackgroundTransparency = 1
 	cupLabel.Font = Enum.Font.GothamBlack
 	cupLabel.TextSize = 11
 	cupLabel.TextColor3 = COLOR_GOLD
-	cupLabel.Text = tr("3-EVENT CUP: R1 SPRINT -> R2 GLIDER -> FINAL BREAKER")
+	cupLabel.Text =
+		string.format(tr("KNOCKOUT CUP  •  %d ROUNDS"), #ActiveProfile.tournamentConfig.rounds)
 	cupLabel.Visible = false
 	cupLabel.Parent = eventBar
 	self._cupLabel = cupLabel

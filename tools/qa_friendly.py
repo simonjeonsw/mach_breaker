@@ -5,7 +5,8 @@ EVENTS = ("slice_01_turbo_sprint", "ev01_aero_glider", "ev02_tower_breaker")
 PHASES = ["COUNTDOWN", "GO_LAUNCH", "ACTIVE", "BRAKE_COAST", "JUDGING", "RESET"]
 
 
-def validate(events, players):
+def validate(events, players, playlist=None):
+    length = playlist["length"] if playlist else 3
     errors = []
     grouped = defaultdict(list)
     for event in events:
@@ -28,30 +29,48 @@ def validate(events, players):
     if players == 4 and not grouped[4, "depart", 1]:
         errors.append("missing planned departure")
     for slot in active:
-        if len(grouped[slot, "done", 6]) != 1:
+        if len(grouped[slot, "done", length * 2]) != 1:
             errors.append(f"P{slot} missing final lobby")
     totals = {}
-    for r in range(1, 7):
-        index = (r - 1) % 3
-        participants = active if r <= 3 else (1, 2)
-        field = players if r <= 3 else 2
+    previous = []
+    route = list(EVENTS)
+    for r in range(1, length * 2 + 1):
+        index = (r - 1) % length
+        participants = active if r <= length else (1, 2)
+        field = players if r <= length else 2
         expected = {ids[s] for s in participants}
         names = sorted(f"Player{s}" for s in (slots if r == 1 else participants))
         if index == 0:
             totals = dict.fromkeys(expected, 0)
+            if playlist:
+                states = grouped[1, "state", r]
+                route = states[0].get("route") if states else None
+                pool = playlist["pool"]
+                if (not isinstance(route, list) or len(route) != length
+                        or len(set(route)) != length or not set(route) <= set(pool)):
+                    return errors + [f"R{r} invalid server playlist"]
+                if playlist["selection"] == "FIXED" and route != pool[:length]:
+                    errors.append("wrong fixed order")
+                if previous and playlist["selection"] == "RANDOM" and playlist["avoidRecent"]:
+                    fresh = min(length, len(set(pool) - set(previous)))
+                    if set(route[:fresh]) & set(previous) or (length > 1 and route[0] == previous[0]):
+                        errors.append("rematch priority ignored")
+                previous = route
         ref = None
         for slot in active:
             states = grouped[slot, "state", r]
             phases = [e["phase"] for e in states]
-            if phases != PHASES + (["LOBBY"] if index == 2 else []):
+            if phases != PHASES + (["LOBBY"] if index == length - 1 else []):
                 errors.append(f"P{slot} R{r} phases {phases}")
             for state in states:
                 if state["phase"] == "LOBBY":
                     continue
+                if playlist and state.get("route") != route:
+                    errors.append(f"P{slot} R{r} route changed")
                 visible_names = names
                 if players == 4 and r == 1 and state["phase"] in ("BRAKE_COAST", "JUDGING", "RESET"):
                     visible_names = names[:3]
-                if (sorted(state["roster"]) != visible_names or state["event"] != EVENTS[index]
+                if (sorted(state["roster"]) != visible_names or state["event"] != route[index]
                         or state.get("index") != index + 1 or state["mode"] != "FRIENDLY_SERIES"):
                     errors.append(f"P{slot} R{r} wrong roster, event or mode")
                     break
@@ -65,6 +84,9 @@ def validate(events, players):
             result = results[0]
             if result["phase"] != "JUDGING" or result["index"] != index + 1:
                 errors.append(f"P{slot} R{r} wrong verdict phase")
+            if playlist and (result.get("total") != length or result.get("nextEvent") !=
+                             (route[index + 1] if index + 1 < length else None)):
+                errors.append(f"P{slot} R{r} wrong next event or count")
             if ref is None:
                 ref = result
             if result["rows"] != ref["rows"] or result["results"] != ref["results"]:
@@ -81,8 +103,10 @@ def validate(events, players):
                 if v["coins"] != 0:
                     errors.append(f"R{r} invalid payout {uid}")
             else:
-                scores[uid] = v["score"] * (1 if index == 1 else -1)
-        if r == 5 and ids[2] in scores:
+                higher = (playlist["directions"][route[index]] == "higher_is_better"
+                          if playlist else route[index] == EVENTS[1])
+                scores[uid] = v["score"] * (1 if higher else -1)
+        if r > length and route[index] == EVENTS[1] and ids[2] in scores:
             errors.append("idle glider scored")
         before = totals.copy()
         for uid, score in scores.items():

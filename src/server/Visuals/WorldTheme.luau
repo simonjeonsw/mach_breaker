@@ -14,7 +14,14 @@ local WorldTheme = {
 
 -- Character skins always come from their own loadout. Theme art is decorative.
 function WorldTheme.FindProp(key: string): Model?
-	if not (string.match(key, "^prop_") or string.match(key, "^arena_")) then
+	if
+		not (
+			string.match(key, "^prop_")
+			or string.match(key, "^arena_")
+			or string.match(key, "^building_")
+			or string.match(key, "^decor_")
+		)
+	then
 		return nil
 	end
 	local root = ServerStorage:FindFirstChild("SeasonAssets")

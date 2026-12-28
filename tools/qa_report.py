@@ -57,7 +57,8 @@ def report(folder, logs, wait, replay):
         archive.write_text("".join(json.dumps(e) + "\n" for e in events))
     errors = [e["reason"] for e in events if e["kind"] == "failure"]
     audits = [e for e in events if e["kind"] == "audit"]
-    errors.extend(validate(events, players))
+    playlist = config.get("playlist")
+    errors.extend(validate(events, players, playlist))
     # Keep engine failures blocking while exposing game regressions separately.
     core_failures = [reason for reason in errors if "runtime [Roblox][CoreGui." in reason
                      or "runtime [Roblox][Script Context.StarterScript]" in reason]
@@ -83,7 +84,7 @@ def report(folder, logs, wait, replay):
             errors.append("late join did not follow a recorded departure")
     leaders = [[row["name"], row["points"]] for e in events
                if e["kind"] == "result" and e["slot"] == 1
-               for row in e["rows"] if row["place"] == 1 and e["index"] == 3]
+               for row in e["rows"] if row["place"] == 1 and e["index"] == (playlist["length"] if playlist else 3)]
     other_errors = [error for error in errors if error not in core_failures]
     summary = dict(run=token, players=players, events=len(events), audits=len(audits),
                    creatorSamples=len(creators), coreScriptErrors=len(core_failures), otherErrors=len(other_errors),

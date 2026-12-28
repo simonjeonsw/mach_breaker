@@ -6,6 +6,7 @@ local tr = require(script.Parent.Language)
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Catalog = require(ReplicatedStorage.Shared.Events.EventCatalog)
 local UserInputService = game:GetService("UserInputService")
 
 local Janitor = require(ReplicatedStorage.Packages.Janitor)
@@ -277,10 +278,8 @@ function PodiumAndVerdictUI.ShowVerdicts(
 		if visibility.verdictCupStatus and cup and not cup.rows then
 			local eliminated = spectatorMode
 				or (cup.eliminatedUserIds and cup.eliminatedUserIds[tostring(localUserId)])
-			local nextEvent = if cup.eventId == "ev01_aero_glider"
-				then tr("AERO GLIDER")
-				elseif cup.eventId == "ev02_tower_breaker" then tr("TOWER BREAKER")
-				else tr("TURBO SPRINT")
+			local pack = Catalog.packs[cup.eventId]
+			local nextEvent = if pack then tr(pack.label) else ""
 			self._cupStatus.Text = if cup.isComplete
 				then (if cup.championName
 					then tr("CUP WINNER  •  ") .. cup.championName
@@ -500,9 +499,15 @@ function PodiumAndVerdictUI.ShowVerdicts(
 					else "No finish this event"
 			)
 		if self._cupStatus then
-			self._cupStatus.Text = if cup.nextEvent == "ev01_aero_glider"
-				then tr("NEXT  •  GLIDER   /   Launch with CENTER")
-				else tr("FINAL  •  BREAKER   /   Smash at full power")
+			local nextPack = Catalog.packs[cup.nextEvent]
+			self._cupStatus.Text = if nextPack
+				then string.format(
+					"%s • %s / %s",
+					if cup.index + 1 == cup.total then tr("FINAL") else tr("NEXT"),
+					tr(nextPack.short),
+					tr(nextPack.hint)
+				)
+				else ""
 		end
 		if final and self._retryBtn then
 			self._retryBtn.Text = tr("REMATCH CUP")

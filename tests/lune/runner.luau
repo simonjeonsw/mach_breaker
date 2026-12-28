@@ -3678,6 +3678,78 @@ table.insert(tests, {
 	end,
 })
 table.insert(tests, {
+	name = "EventPlaylist_SelectionAndProgression",
+	fn = function()
+		-- selene: allow(incorrect_standard_library_use)
+		local playlists = require("../../src/shared/MathCore/EventPlaylist")
+		-- selene: allow(incorrect_standard_library_use)
+		local cup = require("../../src/shared/MathCore/FriendlySeries")
+		local ids: { string } = {}
+		for i = 1, 15 do
+			table.insert(ids, "event" .. i)
+		end
+		local spec: playlists.Spec = {
+			selection = "RANDOM",
+			pool = {},
+			exclude = { "event3" },
+			eventCount = 5,
+			avoidRecent = true,
+		}
+		local previous: { string } = {}
+		local seed = 314
+		local function draw(max: number): number
+			seed = seed * 48271 % 2147483647
+			return 1 + seed % max
+		end
+		for _ = 1, 100 do
+			local route = playlists.Build(spec, ids, previous, draw)
+			assert(#route == 5 and not table.find(route, "event3"), "five eligible events")
+			local state =
+				cup.New({ { userId = 1, displayName = "A" }, { userId = 2, displayName = "B" } })
+			for i, id in route do
+				assert(
+					table.find(route, id) == i and not table.find(previous, id),
+					"unique and fresh"
+				)
+				local result = cup.Finish(
+					state,
+					i % 2 == 0,
+					{ { laneIndex = 1, scoreValue = 1 }, { laneIndex = 2, scoreValue = 2 } },
+					route
+				)
+				assert(
+					result.nextEvent == route[i + 1] and result.total == 5 and result.index == i,
+					"round metadata"
+				)
+				assert(cup.Advance(state, #route) == (i < 5), "advance exactly five")
+				if i == 5 then
+					assert(
+						result.rows[1].id == "1" and result.rows[1].points == 8,
+						"mixed score directions"
+					)
+				end
+			end
+			previous = route
+		end
+		spec.pool = { "event2", "event2", "event3", "disabled", "event1" }
+		spec.selection = "FIXED"
+		local short = playlists.Build(spec, ids, previous, draw)
+		assert(
+			table.concat(short, ",") == "event2,event1",
+			"deduplicate, filter disabled, preserve order"
+		)
+		spec.selection = "RANDOM"
+		assert(playlists.Build(spec, ids, short, draw)[1] ~= short[1], "change opener on rematch")
+		spec.pool = { "event3" }
+		assert(
+			not pcall(playlists.Build, spec, ids, previous, draw),
+			"no fallback into excluded events"
+		)
+		return "100 rematches, 500 scored rounds"
+	end,
+})
+
+table.insert(tests, {
 	name = "Test_47_FriendlySeries",
 	fn = function()
 		-- selene: allow(incorrect_standard_library_use)

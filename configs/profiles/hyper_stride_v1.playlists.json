@@ -1,0 +1,19 @@
+{
+  "active": "classic",
+  "presets": {
+    "classic": {
+      "selection": "FIXED",
+      "eventCount": 3,
+      "pool": ["slice_01_turbo_sprint", "ev01_aero_glider", "ev02_tower_breaker"],
+      "exclude": [],
+      "avoidRecent": false
+    },
+    "randomFive": {
+      "selection": "RANDOM",
+      "eventCount": 5,
+      "pool": [],
+      "exclude": [],
+      "avoidRecent": true
+    }
+  }
+}

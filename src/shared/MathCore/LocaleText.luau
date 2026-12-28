@@ -1,6 +1,14 @@
 --!strict
 -- English source strings double as fallback keys. Select a dictionary once per client.
 local korean: { [string]: string } = {
+	["NEXT"] = "다음",
+	["FINAL"] = "마지막",
+	["Alternate left and right"] = "좌우 교대",
+	["Time your launch"] = "도약 타이밍",
+	["Smash at full power"] = "힘이 차면 격파",
+	["NO CUTS  •  %d EVENTS  •  TOTAL POINTS"] = "무탈락  •  %d종목  •  합산 순위",
+	["KNOCKOUT CUP  •  %d ROUNDS"] = "토너먼트  •  %d라운드",
+	["FRIENDLY CUP  •  %d EVENTS  •  NO CUTS"] = "친선전  •  %d종목  •  탈락 없음",
 	["LEFT"] = "왼쪽 L",
 	["RIGHT"] = "오른쪽 R",
 	["LEFT\n[A]"] = "왼쪽\n[A]",

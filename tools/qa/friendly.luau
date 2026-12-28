@@ -59,12 +59,17 @@ janitor:Add(
 			end
 		end)
 )
-local function play(index: number)
+local length = require(shared.Shared.Events.EventCatalog).friendlyCount
+local function play(eventId: string)
+	local index = if eventId == "slice_01_turbo_sprint"
+		then 1
+		elseif eventId == "ev01_aero_glider" then 2
+		else 3
 	local fast = (slot == 1) == (index == 1)
-	if round > 3 then
+	if round > length then
 		fast = not fast
 	end
-	if round == 5 and slot == 2 then
+	if round > length and index == 2 and slot == 2 then
 		return
 	end
 	adapter:SetRaceActive(true)
@@ -94,8 +99,8 @@ local participant = false
 local function inspect()
 	local judging = participant and phase == "JUDGING"
 	check(shown("VerdictCard") == judging, "verdict visibility")
-	check(shown("RetryHeatButton") == (judging and round % 3 == 0), "retry visibility")
-	check(shown("CupStatus") == (judging and round % 3 ~= 0), "next event visibility")
+	check(shown("RetryHeatButton") == (judging and round % length == 0), "retry visibility")
+	check(shown("CupStatus") == (judging and round % length ~= 0), "next event visibility")
 	check(shown("FriendlyCup") == not participant, "join visibility")
 	audit(participant, { "Standings", "NearMissHint", "CupStatus", "Headline", "RewardLabel" })
 end
@@ -117,8 +122,14 @@ janitor:Add(remote("StateSync").OnClientEvent:Connect(function(s: any)
 			participant = true
 		end
 	end
-	emit("state", { roster = roster, event = s.eventId, mode = s.modeId, index = s.seriesIndex })
-	if phase == "ACTIVE" and participant and s.seriesIndex == 1 then
+	emit("state", {
+		roster = roster,
+		event = s.eventId,
+		mode = s.modeId,
+		index = s.seriesIndex,
+		route = s.seriesEvents,
+	})
+	if phase == "ACTIVE" and participant and s.eventId == "slice_01_turbo_sprint" then
 		task.delay(4, function()
 			if phase ~= "ACTIVE" then
 				return
@@ -131,7 +142,7 @@ janitor:Add(remote("StateSync").OnClientEvent:Connect(function(s: any)
 		end)
 	end
 	if phase == "GO_LAUNCH" and participant then
-		task.spawn(play, s.seriesIndex)
+		task.spawn(play, s.eventId)
 	end
 	if phase == "ACTIVE" then
 		task.delay(0.8, function()
@@ -144,7 +155,7 @@ janitor:Add(remote("StateSync").OnClientEvent:Connect(function(s: any)
 				player:Kick("Studio QA planned departure")
 			end
 		end)
-	elseif phase == "LOBBY" and round == 6 then
+	elseif phase == "LOBBY" and round == 2 * length then
 		task.delay(0.8, function()
 			inspect()
 			emit("done", {})
@@ -153,7 +164,7 @@ janitor:Add(remote("StateSync").OnClientEvent:Connect(function(s: any)
 	end
 end))
 janitor:Add(remote("VerdictSync").OnClientEvent:Connect(function(t: any)
-	if t.roundNumber < 1 or t.roundNumber > 6 then
+	if t.roundNumber < 1 or t.roundNumber > 2 * length then
 		return
 	end
 	check(phase == "JUDGING" and t.roundNumber == round, "verdict ordering")
@@ -166,10 +177,16 @@ janitor:Add(remote("VerdictSync").OnClientEvent:Connect(function(t: any)
 			coins = t.coinsAwardedByLane[v.laneIndex] or 0,
 		})
 	end
-	emit("result", { rows = t.series.rows, results = results, index = t.series.index })
+	emit("result", {
+		rows = t.series.rows,
+		results = results,
+		index = t.series.index,
+		total = t.series.total,
+		nextEvent = t.series.nextEvent,
+	})
 	task.wait(0.8)
 	inspect()
-	if round <= 3 and slot <= 2 then
+	if round <= length and slot <= 2 then
 		action:FireServer({ actionId = "RETRY_HEAT" })
 	end
 end))

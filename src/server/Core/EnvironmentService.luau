@@ -8,10 +8,12 @@
 local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Catalog = require(ReplicatedStorage.Shared.Events.EventCatalog)
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 
 local Janitor = require(ReplicatedStorage.Packages.Janitor)
+local applyLobbyDecor = require(script.Parent.Parent.Visuals.LobbyDecor)
 local WorldTheme = require(script.Parent.Parent.Visuals.WorldTheme)
 local ActiveProfile = require(ReplicatedStorage.Shared.Profiles.ActiveProfile)
 local GameTypes = require(ReplicatedStorage.Shared.Types.GameTypes)
@@ -798,6 +800,7 @@ function EnvironmentService._buildHeliosLobbyHub(self: EnvironmentServiceInstanc
 		true
 	)
 
+	applyLobbyDecor(hub, CFrame.new(0, 0, HUB_CENTER_Z))
 	local jumbotron = makePart(
 		"ServerRecordJumbotron",
 		Vector3.new(48, 22, 2.4),
@@ -831,12 +834,22 @@ function EnvironmentService._buildHeliosLobbyHub(self: EnvironmentServiceInstanc
 	jTitle.Text = "HELIOS ORBITAL RING — LIVE SERVER RECORDS"
 	jTitle.Parent = jBg
 
-	local eventDefaults = {
-		{ id = "slice_01_turbo_sprint", name = "TURBO SPRINT (100m)", unit = "sec", wr = 9.2 },
-		{ id = "ev01_aero_glider", name = "AERO GLIDER LAUNCH", unit = "m", wr = 600.0 },
-		{ id = "ev02_tower_breaker", name = "TOWER BREAKER (24 SLABS)", unit = "sec", wr = 12.0 },
-	}
-	for idx, ev in ipairs(eventDefaults) do
+	local idx = 0
+	for _, stage in ActiveProfile.stagesOrEvents do
+		local pack = Catalog.packs[stage.id]
+		if not pack then
+			continue
+		end
+		idx += 1
+		if idx > 3 then
+			break
+		end
+		local ev = {
+			id = stage.id,
+			name = pack.label,
+			unit = stage.scoreUnit,
+			wr = stage.defaultWorldRecord,
+		}
 		local line = Instance.new("TextLabel")
 		line.Name = "Record_" .. ev.id
 		line.Size = UDim2.new(1, -40, 0.17, 0)

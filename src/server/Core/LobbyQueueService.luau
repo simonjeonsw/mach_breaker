@@ -5,6 +5,7 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Catalog = require(ReplicatedStorage.Shared.Events.EventCatalog)
 local RunService = game:GetService("RunService")
 
 local Janitor = require(ReplicatedStorage.Packages.Janitor)
@@ -68,8 +69,8 @@ function LobbyQueueService.new(): LobbyQueueServiceInstance
 		_countdownRemainingSec = 0,
 		_instantStartRequested = false,
 		_selectedEventByMode = {
-			CASUAL_HEAT = "slice_01_turbo_sprint",
-			RANKED_TIMETRIAL = "slice_01_turbo_sprint",
+			CASUAL_HEAT = Catalog.defaultId,
+			RANKED_TIMETRIAL = Catalog.defaultId,
 		},
 		_playerSelectedEvent = {} :: { [number]: string },
 		_playerPreferredMode = {} :: { [number]: GameTypes.GameModeId },
@@ -161,7 +162,7 @@ function LobbyQueueService.EnqueuePlayerForRetry(
 	modeId: GameTypes.GameModeId,
 	eventId: string?
 )
-	if type(eventId) == "string" and #eventId > 0 then
+	if type(eventId) == "string" and Catalog.packs[eventId] then
 		self._playerSelectedEvent[player.UserId] = eventId
 	end
 	local ok, reason = self:_joinPlayerToMode(player, modeId, true)
@@ -466,7 +467,10 @@ function LobbyQueueService.ConsumeReadyHeat(self: LobbyQueueServiceInstance): Re
 					then self._playerSelectedEvent[leadPartyLeaderUid]
 					else nil)
 				or self._selectedEventByMode[modeKey]
-				or "slice_01_turbo_sprint"
+				or Catalog.defaultId
+			if not Catalog.packs[chosenEventId] then
+				chosenEventId = Catalog.defaultId
+			end
 			self._selectedEventByMode[modeKey] = chosenEventId
 			local req: ReadyHeatRequest = {
 				modeId = modeId,
@@ -549,7 +553,7 @@ function LobbyQueueService.Start(self: LobbyQueueServiceInstance)
 						targetMode = "RANKED_TIMETRIAL"
 					end
 					if targetMode then
-						if type(payload.eventId) == "string" and #payload.eventId > 0 then
+						if type(payload.eventId) == "string" and Catalog.packs[payload.eventId] then
 							self._playerSelectedEvent[player.UserId] = payload.eventId
 						end
 						local ok, reason = self:_joinPlayerToMode(player, targetMode)

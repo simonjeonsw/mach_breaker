@@ -8,6 +8,7 @@ local tr = require(script.Parent.Language)
 local Players = game:GetService("Players")
 local touch = game:GetService("UserInputService").TouchEnabled
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Catalog = require(ReplicatedStorage.Shared.Events.EventCatalog)
 local SocialService = game:GetService("SocialService")
 
 local Janitor = require(ReplicatedStorage.Packages.Janitor)
@@ -364,7 +365,8 @@ function QueueAndPartyUI.Init(self: QueueAndPartyUIInstance, callbacks: QueueAnd
 	friendly.TextColor3 = COLOR_DARK
 	friendly.Font = Enum.Font.GothamBlack
 	friendly.TextSize = 12
-	friendly.Text = tr("FRIENDLY CUP  •  3 EVENTS  •  NO CUTS")
+	friendly.Text =
+		string.format(tr("FRIENDLY CUP  •  %d EVENTS  •  NO CUTS"), Catalog.friendlyCount)
 	friendly.Parent = panel
 	local fc = Instance.new("UICorner")
 	fc.CornerRadius = UDim.new(0, 7)

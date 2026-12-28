@@ -7,6 +7,7 @@ local tr = require(script.Parent.UI.Language)
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Catalog = require(ReplicatedStorage.Shared.Events.EventCatalog)
 local RunService = game:GetService("RunService")
 local StarterGui = game:GetService("StarterGui")
 
@@ -60,12 +61,12 @@ local toastUI = ToastNotificationUI.new()
 local localLaneIndex = 1
 local localInHeat = false
 local currentPhase = "LOBBY"
-local activeEventId = "slice_01_turbo_sprint"
+local activeEventId = Catalog.defaultId
 local activeModeId = "CASUAL_HEAT"
 local lastStateModeId = "CASUAL_HEAT"
 local lastActiveLanes: { number } = {}
 local localPreferredModeId = "CASUAL_HEAT"
-local localPreferredEventId = "slice_01_turbo_sprint"
+local localPreferredEventId = Catalog.defaultId
 local hasInitialProfileModeSync = false
 local hasManualModeSelection = false
 local firstRun = false
@@ -536,10 +537,7 @@ remotes.StateSync.OnClientEvent:Connect(function(state: any)
 					tr("CUP %d/%d  •  %s"),
 					state.seriesIndex,
 					state.seriesTotal,
-					if state.seriesIndex == 1
-						then tr("SPRINT")
-						elseif state.seriesIndex == 2 then tr("GLIDER")
-						else tr("BREAKER")
+					tr(Catalog.packs[activeEventId].short)
 				)
 				elseif state.qualifyingTarget then string.format(
 					tr("TARGET  %.2fs"),
@@ -568,10 +566,7 @@ remotes.StateSync.OnClientEvent:Connect(function(state: any)
 					tr("CUP %d/%d  •  %s"),
 					state.seriesIndex,
 					state.seriesTotal,
-					if state.seriesIndex == 1
-						then tr("SPRINT")
-						elseif state.seriesIndex == 2 then tr("GLIDER")
-						else tr("BREAKER")
+					tr(Catalog.packs[activeEventId].short)
 				)
 				elseif state.qualifyingTarget then string.format(
 					tr("BEAT  %.2fs"),

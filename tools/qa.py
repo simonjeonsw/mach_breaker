@@ -41,6 +41,8 @@ def check_locale():
 def run(name):
     if name in ("quick", "verify"):
         check_locale()
+    if name in ("quick", "simulate"):
+        subprocess.run(["lune", "run", "tools/compile_profile"], cwd=ROOT, check=True)
     target = {"quick": "tests/lune/runner", "verify": "tools/verify_all",
               "simulate": "tools/qa/simulate"}[name]
     log = OUT / (name + ".log")
@@ -53,7 +55,28 @@ def run(name):
         sys.exit(result.returncode)
     print("\n".join(line for line in lines if line.startswith(
         ("Lune Test Summary", "[OK] ALL", "SIM "))))
+    if name == "verify":
+        result = subprocess.run(["lune", "run", "tools/qa/inspect_build"], cwd=ROOT,
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        with log.open("ab") as output:
+            output.write(result.stdout)
+        print(result.stdout.decode("utf8", errors="replace")[-650:].strip())
+        if result.returncode:
+            sys.exit(result.returncode)
     print("Full log", log)
+
+
+def playlist_snapshot():
+    project = json.loads((ROOT / "PROJECT_MANIFEST.json").read_text(encoding="utf8"))["project"]
+    base = ROOT / "configs/profiles" / project["gameProfileId"]
+    config = json.loads(base.with_suffix(".playlists.json").read_text(encoding="utf8"))
+    events = json.loads(base.with_suffix(".json").read_text(encoding="utf8"))["stagesOrEvents"]
+    spec = config["presets"][config["active"]]
+    active = {ev["id"]: ev["scoreDirection"] for ev in events if ev["enabledInVerticalSlice"]}
+    pool = [key for key in dict.fromkeys(spec["pool"] or active)
+            if key in active and key not in spec["exclude"]]
+    return dict(pool=pool, length=min(len(pool), spec["eventCount"]), selection=spec["selection"],
+                directions=active, avoidRecent=spec["avoidRecent"])
 
 
 def prepare(players):
@@ -89,7 +112,7 @@ if observer and observer:GetAttribute("Run")=="{token}" then observer:Destroy() 
 return game.ReplicatedFirst:FindFirstChild("GameQA")==nil and game.ServerScriptService:FindFirstChild("GameQA")==nil'''
     for name, code in (("install", install), ("cleanup", cleanup)):
         (folder / (name + ".luau")).write_text(code, encoding="utf8")
-    (folder / "config.json").write_text(json.dumps(dict(players=players, start=time.time())))
+    (folder / "config.json").write_text(json.dumps(dict(players=players, start=time.time(), playlist=playlist_snapshot())))
     (OUT / "latest").write_text(token)
     print(f"Studio Edit: execute {folder}/install.luau, start {players} clients, then run report.")
     print("After stopping Studio play, execute cleanup.luau in Edit.")

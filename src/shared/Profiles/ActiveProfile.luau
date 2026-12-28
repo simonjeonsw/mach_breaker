@@ -121,6 +121,7 @@ export type EventStageSpec = {
 	displayName: string,
 	durationSec: number,
 	enabledInVerticalSlice: boolean,
+	pack: { module: string, label: string, short: string, hint: string }?,
 	id: string,
 	parameters: { [string]: any },
 	qualifyingByDifficulty: { [string]: { number } }?,
@@ -131,11 +132,33 @@ export type EventStageSpec = {
 }
 
 export type WorldThemeSpec = {
+	lobbySlots: {
+		{
+			key: string,
+			anchor: string,
+			offset: { number },
+			yaw: number,
+			scale: number,
+			maxParts: number,
+		}
+	},
 	active: string,
 	presets: { [string]: { deck: string, trim: string, track: string } },
 }
 
 export type ActiveProfileType = {
+	playlists: {
+		active: string,
+		presets: {
+			[string]: {
+				selection: string,
+				eventCount: number,
+				pool: { string },
+				exclude: { string },
+				avoidRecent: boolean,
+			},
+		},
+	},
 	aiBotController: {
 		botSkillTiers: { [string]: BotSkillTier },
 		minSpeedFloorNorm: number,
@@ -752,6 +775,29 @@ local ActiveProfile: ActiveProfileType = {
 			},
 		},
 	},
+	playlists = {
+		active = "classic",
+		presets = {
+			classic = {
+				avoidRecent = false,
+				eventCount = 3,
+				exclude = {},
+				pool = {
+					"slice_01_turbo_sprint",
+					"ev01_aero_glider",
+					"ev02_tower_breaker",
+				},
+				selection = "FIXED",
+			},
+			randomFive = {
+				avoidRecent = true,
+				eventCount = 5,
+				exclude = {},
+				pool = {},
+				selection = "RANDOM",
+			},
+		},
+	},
 	rendaPhysicsDefaults = {
 		impulseAlternating = 0.07033,
 		impulseSimultaneous = 0.01758,
@@ -809,6 +855,12 @@ local ActiveProfile: ActiveProfileType = {
 			durationSec = 25,
 			enabledInVerticalSlice = true,
 			id = "slice_01_turbo_sprint",
+			pack = {
+				hint = "Alternate left and right",
+				label = "TURBO SPRINT",
+				module = "TurboSprintServer",
+				short = "SPRINT",
+			},
 			parameters = {
 				casualLagAssistEnabled = true,
 				homestretchTriggerNorm = 0.9182,
@@ -854,6 +906,12 @@ local ActiveProfile: ActiveProfileType = {
 			durationSec = 20,
 			enabledInVerticalSlice = true,
 			id = "ev01_aero_glider",
+			pack = {
+				hint = "Time your launch",
+				label = "AERO GLIDER",
+				module = "AeroGliderServer",
+				short = "GLIDER",
+			},
 			parameters = {
 				aeroCasualLiftBonusPct = 8,
 				angleMaxDeg = 65,
@@ -890,6 +948,12 @@ local ActiveProfile: ActiveProfileType = {
 			durationSec = 25,
 			enabledInVerticalSlice = true,
 			id = "ev02_tower_breaker",
+			pack = {
+				hint = "Smash at full power",
+				label = "TOWER BREAKER",
+				module = "TowerBreakerServer",
+				short = "BREAKER",
+			},
 			parameters = {
 				casualPowerArchetypeBonusPct = 12,
 				casualWeakPowerPenaltyPct = 10,
@@ -1136,6 +1200,48 @@ local ActiveProfile: ActiveProfileType = {
 	},
 	worldThemes = {
 		active = "orbital",
+		lobbySlots = {
+			{
+				anchor = "ChampionPodium_1st",
+				key = "prop_podium_gold",
+				maxParts = 64,
+				offset = { 0, 0, 0 },
+				scale = 1,
+				yaw = 0,
+			},
+			{
+				anchor = "ChampionPodium_2nd",
+				key = "prop_podium_silver",
+				maxParts = 64,
+				offset = { 0, 0, 0 },
+				scale = 1,
+				yaw = 0,
+			},
+			{
+				anchor = "ChampionPodium_3rd",
+				key = "prop_podium_bronze",
+				maxParts = 64,
+				offset = { 0, 0, 0 },
+				scale = 1,
+				yaw = 0,
+			},
+			{
+				anchor = "LobbyOrigin",
+				key = "building_lobby_backdrop",
+				maxParts = 160,
+				offset = { 0, 0, -68 },
+				scale = 1,
+				yaw = 0,
+			},
+			{
+				anchor = "LobbyOrigin",
+				key = "decor_lobby_east",
+				maxParts = 64,
+				offset = { 62, 0, 0 },
+				scale = 1,
+				yaw = -90,
+			},
+		},
 		presets = {
 			harvest = {
 				deck = "#382938",
