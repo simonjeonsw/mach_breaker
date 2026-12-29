@@ -72,7 +72,7 @@ local function play(eventId: string, lane: number)
 	if round > length and index == 2 and slot == 2 then
 		return
 	end
-	adapter:SetRaceActive(true)
+	adapter:SetRaceActive(true, round)
 	if eventId == "ev07_reflex_sniper" or eventId == "ev08_hyper_hurdle" then
 		local last = 0
 		local thisRound = round

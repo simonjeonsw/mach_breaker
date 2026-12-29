@@ -275,7 +275,10 @@ function PodiumAndVerdictUI.ShowVerdicts(
 				elseif v.userId then tr("PLAYER")
 				else "AI"
 			local result = if v.incompleteReason
-				then (if v.incompleteReason == "TIMEOUT" then tr("TIME UP") else tr("NO START"))
+				then (if eventId == "ev07_reflex_sniper" or eventId == "ev08_hyper_hurdle"
+					then tr("NOT ENOUGH HITS")
+					elseif v.incompleteReason == "TIMEOUT" then tr("TIME UP")
+					else tr("NO START"))
 				elseif v.verdict == "NEW_WORLD_RECORD" then tr("RECORD")
 				elseif v.verdict == "QUALIFIED" then tr("QUALIFIED")
 				else tr("OFF PACE")
@@ -312,7 +315,7 @@ function PodiumAndVerdictUI.ShowVerdicts(
 					then tr("CUP WINNER  •  ") .. cup.championName
 					else tr("CUP COMPLETE"))
 				else string.format(
-					"%s  •  ROUND %d/%d  •  %s",
+					tr("%s  •  ROUND %d/%d  •  %s"),
 					if eliminated then tr("WATCH NEXT") else tr("ADVANCED"),
 					cup.roundIndex,
 					cup.totalRounds,

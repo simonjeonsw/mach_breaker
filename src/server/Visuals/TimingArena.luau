@@ -149,6 +149,13 @@ function Arena.Update(view: View, s: Trial.State, t: number)
 	if view.last == cue and view.gate == s.index then
 		return
 	end
+	if not s.range and view.gate ~= s.index then
+		local previous = view.targets[view.gate]
+		if previous then
+			previous.Material = Enum.Material.SmoothPlastic
+			previous.Color = theme.Track
+		end
+	end
 	view.last = cue
 	view.gate = s.index
 	local rig = view.rig
@@ -163,6 +170,7 @@ function Arena.Update(view: View, s: Trial.State, t: number)
 		workspace:GetServerTimeNow() + s.at - t + (if s.range then s.p.window else -s.p.jumpLead)
 	)
 	if s.range then
+		local rangeSuccess = s.feedback == "PERFECT" or s.feedback == "HIT" or s.feedback == "SAFE"
 		for i, board in view.targets do
 			local active = cue == (if i == 1 then "LEFT" else "RIGHT")
 			board.Material = if active or cue == "HOLD"
@@ -171,13 +179,16 @@ function Arena.Update(view: View, s: Trial.State, t: number)
 			board.Color = if cue == "HOLD"
 				then red
 				elseif active then gold
-				elseif cue == "LOCK" then (if s.combo > 0 then green else red)
+				elseif cue == "LOCK" then (if rangeSuccess then green else red)
+				elseif cue == "READY" and s.feedback == "SAFE" then green
 				else theme.Trim
 		end
 	else
 		local bar = view.targets[s.index]
 		if bar then
-			bar.Material = Enum.Material.Neon
+			bar.Material = if cue == "JUMP" or cue == "LOCK"
+				then Enum.Material.Neon
+				else Enum.Material.SmoothPlastic
 			bar.Color = if cue == "JUMP"
 				then gold
 				elseif cue == "LOCK" then (if s.resolved then green else red)

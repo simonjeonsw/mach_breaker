@@ -55,7 +55,8 @@ end
 function DailyRetention.EvaluateLoginStreak(
 	profile: ProfileMigration.ProfileData,
 	currentUtcDay: number,
-	streakRewards: { number }?
+	streakRewards: { number }?,
+	grant: ((number) -> number)?
 ): StreakClaimResult
 	local rewards = streakRewards or ActiveProfile.dailyRetentionConfig.streakRewardsCoins
 	assert(#rewards > 0, "streakRewardsCoins must be non-empty")
@@ -76,9 +77,17 @@ function DailyRetention.EvaluateLoginStreak(
 		nextStreak = 1
 	end
 
+	local rewardCoins = rewards[nextStreak] or rewards[1]
+	if grant and rewardCoins > 0 and grant(rewardCoins) ~= rewardCoins then
+		return {
+			claimed = false,
+			newStreakDay = profile.dailyStreak,
+			coinsAwarded = 0,
+			reason = "GRANT_REJECTED",
+		}
+	end
 	profile.lastLoginUtcDay = currentUtcDay
 	profile.dailyStreak = nextStreak
-	local rewardCoins = rewards[nextStreak] or rewards[1]
 
 	DailyRetention.EnsureDailyQuestsForDay(profile, currentUtcDay)
 
@@ -126,7 +135,8 @@ end
 function DailyRetention.TryClaimQuest(
 	profile: ProfileMigration.ProfileData,
 	questId: string,
-	questSpecs: { ActiveProfile.DailyQuestSpec }?
+	questSpecs: { ActiveProfile.DailyQuestSpec }?,
+	grant: ((number) -> number)?
 ): QuestClaimResult
 	local specs = questSpecs or ActiveProfile.dailyRetentionConfig.dailyQuests
 	local targetSpec: ActiveProfile.DailyQuestSpec? = nil
@@ -151,6 +161,10 @@ function DailyRetention.TryClaimQuest(
 		return { success = false, coinsAwarded = 0, reason = "INCOMPLETE_QUEST" }
 	end
 
+	local reward = targetSpec.rewardCoins
+	if grant and reward > 0 and grant(reward) ~= reward then
+		return { success = false, coinsAwarded = 0, reason = "GRANT_REJECTED" }
+	end
 	state.claimed = true
 	return {
 		success = true,

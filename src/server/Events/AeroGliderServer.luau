@@ -1,4 +1,6 @@
 --!strict
+local ArchetypePassives =
+	require(game:GetService("ReplicatedStorage").Shared.MathCore.ArchetypePassives)
 -- Authoritative Event 01 Implementation: Aero Glider Launch (Parabolic Curve + Sweet-Spot Liftoff)
 -- Implements IEventModule; spawns stud-snapped Greybox runway, cliff takeoff zone, canyon distance markers & glider wings.
 
@@ -221,7 +223,7 @@ function AeroGliderServer.Prepare(
 	self._timeoutLocked = false
 	self._lanes = {}
 
-	local isRanked = (matchConfig.modeId == "RANKED_TIMETRIAL")
+	local normalize = not ArchetypePassives.AllowsPassives(matchConfig.modeId)
 	self:_spawnGreyboxArena()
 	local arena = self._arenaFolder :: Folder
 
@@ -231,7 +233,7 @@ function AeroGliderServer.Prepare(
 		local laneCfg = AeroGliderKinematics.ApplyArchetypeModifiers(
 			self._baseCfg,
 			entry.archetypeId,
-			isRanked,
+			normalize,
 			ev01LiftBonus
 		)
 
@@ -356,30 +358,58 @@ function AeroGliderServer.Step(
 		return true
 	end
 
+	local botSteps = BotController.CountSteps(elapsedSec, dt)
 	local allFinished = true
 	for _, lane in pairs(self._lanes) do
-		if lane.roster.isBot and lane.bot and lane.botConfig and not lane.glider.finished then
-			if lane.glider.phase == "RUNWAY" then
-				local botPulse = BotController.StepSkillPulse(lane.bot, dt, lane.botConfig)
-				if botPulse ~= GameTypes.ACTION_NONE then
-					AeroGliderKinematics.ApplyInputPulse(lane.glider, botPulse, lane.gliderCfg, 1.0)
-				end
-				if lane.glider.runwayElapsedSec >= lane.botLaunchTargetSec then
-					-- Bots aim near optimal angle with skill-based variance
-					local variance = if lane.roster.botSkillTier == "champion"
-						then 2.0
-						elseif lane.roster.botSkillTier == "pro" then 6.0
-						else 14.0
-					local botAngle = lane.gliderCfg.optimalAngleDeg
-						+ ((lane.roster.laneIndex % 2 == 0) and variance or -variance)
-					AeroGliderKinematics.TriggerLaunch(lane.glider, lane.gliderCfg, botAngle)
-				end
-			end
+		if lane.glider.finished then
+			continue
 		end
-
-		local stepEv = AeroGliderKinematics.Step(lane.glider, dt, lane.gliderCfg, 0)
+		local overdrive, touchedDown = false, false
+		if lane.roster.isBot and lane.bot and lane.botConfig then
+			for _ = 1, botSteps do
+				if lane.glider.finished then
+					break
+				end
+				if lane.glider.phase == "RUNWAY" then
+					local botPulse = BotController.StepSkillPulse(
+						lane.bot,
+						BotController.STEP_SEC,
+						lane.botConfig
+					)
+					if botPulse ~= GameTypes.ACTION_NONE then
+						AeroGliderKinematics.ApplyInputPulse(
+							lane.glider,
+							botPulse,
+							lane.gliderCfg,
+							1.0
+						)
+					end
+					if lane.glider.runwayElapsedSec >= lane.botLaunchTargetSec then
+						-- Bots aim near optimal angle with skill-based variance
+						local variance = if lane.roster.botSkillTier == "champion"
+							then 2.0
+							elseif lane.roster.botSkillTier == "pro" then 6.0
+							else 14.0
+						local botAngle = lane.gliderCfg.optimalAngleDeg
+							+ ((lane.roster.laneIndex % 2 == 0) and variance or -variance)
+						AeroGliderKinematics.TriggerLaunch(lane.glider, lane.gliderCfg, botAngle)
+					end
+				end
+				local ev = AeroGliderKinematics.Step(
+					lane.glider,
+					BotController.STEP_SEC,
+					lane.gliderCfg,
+					0
+				)
+				overdrive = overdrive or ev.triggeredOverdrive
+				touchedDown = touchedDown or ev.touchedDown
+			end
+		else
+			local ev = AeroGliderKinematics.Step(lane.glider, dt, lane.gliderCfg, 0)
+			overdrive, touchedDown = ev.triggeredOverdrive, ev.touchedDown
+		end
 		if not lane.roster.isBot or lane.roster.laneIndex == 1 then
-			if stepEv.triggeredOverdrive then
+			if overdrive then
 				print(
 					string.format(
 						"[AeroGlider] Lane %d (%s) OVERDRIVE_RUNWAY @ %.2fs",
@@ -392,7 +422,7 @@ function AeroGliderServer.Step(
 					self._onHumanOverdrive(lane.roster.userId)
 				end
 			end
-			if stepEv.touchedDown then
+			if touchedDown then
 				local distM = math.floor(lane.glider.targetDistanceMeters * 10 + 0.5) / 10
 				print(
 					string.format(
@@ -403,7 +433,7 @@ function AeroGliderServer.Step(
 					)
 				)
 				if
-					lane.glider.renda.hasInput
+					AeroGliderKinematics.HasParticipated(lane.glider)
 					and not lane.roster.isBot
 					and lane.roster.userId
 					and self._onHumanFinish
@@ -480,7 +510,8 @@ function AeroGliderServer.GetSnapshot(
 				posNorm = math.clamp(lane.glider.progressNorm, 0, 1),
 				speedNorm = math.clamp(lane.glider.renda.speedNorm, 0, 1),
 				isOverdrive = lane.glider.phase == "GLIDING",
-				isFinished = lane.glider.finished,
+				isFinished = lane.glider.finished
+					and (lane.roster.isBot or AeroGliderKinematics.HasParticipated(lane.glider)),
 			}
 		else
 			lanesOut[i] = {
@@ -530,7 +561,8 @@ function AeroGliderServer.EvaluateVerdicts(
 			table.insert(entries, {
 				laneIndex = i,
 				userId = lane.roster.userId,
-				incompleteReason = if not lane.glider.renda.hasInput
+				incompleteReason = if not lane.roster.isBot
+						and not AeroGliderKinematics.HasParticipated(lane.glider)
 					then "NO_START"
 					elseif lane.glider.finished then nil
 					else "TIMEOUT",

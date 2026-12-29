@@ -198,7 +198,7 @@ local function reconcileSpectatorAndLobbyState()
 	end
 	local accepting = localInHeat and (currentPhase == "GO_LAUNCH" or currentPhase == "ACTIVE")
 	if inputAdapter:IsRaceActive() ~= accepting then
-		inputAdapter:SetRaceActive(accepting)
+		inputAdapter:SetRaceActive(accepting, lastRoundNumber)
 	end
 	inputAdapter:SetTouchControlsSuppressed(v.suppressMobileTouchGui)
 	if not accepting then
@@ -589,7 +589,17 @@ remotes.StateSync.OnClientEvent:Connect(function(state: any)
 			vfxManager:TriggerFinishExplosion(localLaneIndex)
 			audioHaptics:PlayFinishChime()
 		end
-		hud:SetPhaseBanner(if timedOut then tr("TIME UP") else tr("FINISH!"))
+		local message = tr("FINISH!")
+		if timedOut then
+			if activeEventId == "ev07_reflex_sniper" or activeEventId == "ev08_hyper_hurdle" then
+				message = tr("NOT ENOUGH HITS")
+			elseif activeEventId == "ev01_aero_glider" then
+				message = tr("NO START")
+			else
+				message = tr("TIME UP")
+			end
+		end
+		hud:SetPhaseBanner(message)
 	elseif currentPhase == "JUDGING" then
 		vfxManager:ResetHeat()
 	end
@@ -668,7 +678,12 @@ remotes.ServerBroadcast.OnClientEvent:Connect(function(bPayload: any)
 	)
 end)
 
-remotes.RaceSnapshot.OnClientEvent:Connect(function(rawBuf: any)
+local snapshotRound = -1
+local lastTick = -1
+remotes.RaceSnapshot.OnClientEvent:Connect(function(rawBuf: any, round: any)
+	if round ~= lastRoundNumber or (currentPhase ~= "ACTIVE" and currentPhase ~= "BRAKE_COAST") then
+		return
+	end
 	if not localInHeat and not cameraDirector:IsSpectating() then
 		return
 	end
@@ -676,6 +691,14 @@ remotes.RaceSnapshot.OnClientEvent:Connect(function(rawBuf: any)
 		return
 	end
 	local snapshot = NetworkSchema.UnpackRaceSnapshot(rawBuf)
+	if snapshotRound ~= lastRoundNumber then
+		snapshotRound = lastRoundNumber
+		lastTick = -1
+	end
+	if snapshot.serverTickMs <= lastTick then
+		return
+	end
+	lastTick = snapshot.serverTickMs
 	interpolator:IngestSnapshot(snapshot)
 	if localInHeat then
 		predictor:ReconcileSnapshot(snapshot)
@@ -690,7 +713,8 @@ remotes.RaceSnapshot.OnClientEvent:Connect(function(rawBuf: any)
 				localLaneIndex,
 				sprintMeters,
 				os.clock(),
-				tr
+				tr,
+				snapshot.lanes[localLaneIndex].isFinished
 			)
 			if rankText then
 				hud:SetPhaseBanner(rankText)
@@ -791,7 +815,7 @@ RunService.RenderStepped:Connect(function(dt: number)
 		local runnerPos = interpolator:GetLaneWorldPosition(followLane)
 		cameraDirector:Step(safeDt, runnerPos, speedNorm, inOverdrive)
 		if not isSpectating then
-			vfxManager:Step(safeDt, localLaneIndex, speedNorm, inOverdrive)
+			vfxManager:Step(safeDt, localLaneIndex, speedNorm, isActive and inOverdrive)
 		end
 		runnerAnimator:Step(currentPhase, activeEventId, function(laneIdx: number): number
 			if isTurboSprint and not isSpectating and laneIdx == localLaneIndex then
@@ -844,7 +868,8 @@ RunService.RenderStepped:Connect(function(dt: number)
 			speedNorm,
 			comboStacks,
 			inOverdrive,
-			safeDt
+			safeDt,
+			interpolator:IsFinished(followLane)
 		)
 	end
 end)

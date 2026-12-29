@@ -3,6 +3,7 @@
 -- selene: allow(incorrect_standard_library_use)
 local Actions = require("../Types/GameTypes")
 local Trial = {}
+local EPS = 1e-9
 export type Params = { [string]: number }
 export type State = {
 	range: boolean,
@@ -118,7 +119,10 @@ function Trial.Cue(s: State, t: number): string
 		return if t >= s.at then s.deck[s.index] else "READY"
 	end
 	local delta = t - s.at + s.p.jumpLead
-	return if delta < -s.p.window then "READY" elseif delta <= s.p.window then "JUMP" else "LATE"
+	return if delta < -s.p.window - EPS
+		then "READY"
+		elseif delta <= s.p.window + EPS then "JUMP"
+		else "LATE"
 end
 local function miss(s: State, reason: string)
 	s.combo = 0
@@ -140,7 +144,7 @@ function Trial.Press(s: State, t: number, mask: number): boolean
 	then
 		local gap = t - s.lastShot
 		s.lastShot = t
-		if gap < p.rearmSec then
+		if gap + EPS < p.rearmSec then
 			return false
 		end
 	end
@@ -166,10 +170,10 @@ function Trial.Press(s: State, t: number, mask: number): boolean
 			return true
 		end
 		if mask ~= (if target == "LEFT" then Actions.ACTION_LEFT else Actions.ACTION_RIGHT) then
-			miss(s, "MISS")
+			miss(s, "WRONG")
 			return true
 		end
-		local fast = t - s.at <= p.perfect
+		local fast = t - s.at <= p.perfect + EPS
 		s.left = s.left or target == "LEFT"
 		s.right = s.right or target == "RIGHT"
 		s.delta = p.hitPoints
@@ -184,12 +188,12 @@ function Trial.Press(s: State, t: number, mask: number): boolean
 		end
 		local diff = t - s.at + p.jumpLead
 		s.jump = t
-		if math.abs(diff) > p.window then
+		if math.abs(diff) > p.window + EPS then
 			miss(s, if diff < 0 then "EARLY" else "LATE")
 			return true
 		end
 		s.jump = s.at - p.jumpLead + diff * 0.65
-		local perfect = math.abs(diff) <= p.perfect
+		local perfect = math.abs(diff) <= p.perfect + EPS
 		s.delta = if perfect then 0 else math.round(p.clearPenalty * 100)
 		s.feedback = if perfect then "PERFECT" else "CLEAR"
 		s.resolved = true

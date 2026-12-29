@@ -16,6 +16,7 @@ export type PartyRoom = {
 export type QueueManagerState = {
 	maxPlayersPerMatch: number,
 	queues: { [string]: { number } },
+	individualRetryByUser: { [number]: boolean },
 	playerQueuedMode: { [number]: GameTypes.GameModeId },
 	rooms: { [string]: PartyRoom },
 	playerRoomCode: { [number]: string },
@@ -50,6 +51,7 @@ function QueueManager.New(maxPlayersPerMatch: number?): QueueManagerState
 			KNOCKOUT_TOURNAMENT = {},
 			RANKED_TIMETRIAL = {},
 		},
+		individualRetryByUser = {},
 		playerQueuedMode = {},
 		rooms = {},
 		playerRoomCode = {},
@@ -86,24 +88,40 @@ function QueueManager.LeaveQueueSingle(state: QueueManagerState, userId: number)
 		removeFromArray(q, userId)
 	end
 	state.playerQueuedMode[userId] = nil
+	state.individualRetryByUser[userId] = nil
 	return true
 end
 
-function QueueManager.LeaveQueue(state: QueueManagerState, userId: number): boolean
-	local roomCode = state.playerRoomCode[userId]
-	if roomCode then
-		local room = state.rooms[roomCode]
-		if room and room.leaderUserId == userId then
-			local anyRemoved = false
-			for _, memberId in ipairs(room.memberUserIds) do
-				if QueueManager.LeaveQueueSingle(state, memberId) then
-					anyRemoved = true
-				end
+-- Queue removal and physical pod cleanup must use the same membership snapshot.
+function QueueManager.GetLeaveTargets(state: QueueManagerState, userId: number): { number }
+	local targets = { userId }
+	local mode = state.playerQueuedMode[userId]
+	if not mode or state.individualRetryByUser[userId] then
+		return targets
+	end
+	local room = state.rooms[state.playerRoomCode[userId]]
+	if room and room.leaderUserId == userId then
+		for _, uid in ipairs(room.memberUserIds) do
+			if
+				uid ~= userId
+				and state.playerQueuedMode[uid] == mode
+				and not state.individualRetryByUser[uid]
+			then
+				table.insert(targets, uid)
 			end
-			return anyRemoved
 		end
 	end
-	return QueueManager.LeaveQueueSingle(state, userId)
+	return targets
+end
+
+function QueueManager.LeaveQueue(state: QueueManagerState, userId: number): boolean
+	local removed = false
+	for _, uid in ipairs(QueueManager.GetLeaveTargets(state, userId)) do
+		if QueueManager.LeaveQueueSingle(state, uid) then
+			removed = true
+		end
+	end
+	return removed
 end
 
 -- Enqueues a solo player, OR if the player is a Party Room leader, enqueues the whole party cleanly together.
@@ -120,9 +138,7 @@ function QueueManager.JoinQueue(
 
 	local groupIds: { number } = { userId }
 	-- Only the server retry path can opt in one voter without moving the whole party.
-	local roomCode = if individualRetry and modeId == "FRIENDLY_SERIES"
-		then nil
-		else state.playerRoomCode[userId]
+	local roomCode = if individualRetry then nil else state.playerRoomCode[userId]
 	if roomCode then
 		local room = state.rooms[roomCode]
 		if room then
@@ -154,6 +170,11 @@ function QueueManager.JoinQueue(
 			table.insert(targetQueue, uid)
 		end
 		state.playerQueuedMode[uid] = modeId
+		if individualRetry then
+			state.individualRetryByUser[uid] = true
+		else
+			state.individualRetryByUser[uid] = nil
+		end
 	end
 
 	return true, "OK"
@@ -201,21 +222,25 @@ function QueueManager.JoinRoom(
 		return { success = false, reason = "ROOM_FULL", roomCode = nil }
 	end
 
-	-- Leave previous room and any standalone queue before joining friend's room
+	-- Check capacity before discarding the previous room or queue ticket.
+	local leader = targetRoom.leaderUserId
+	local leaderMode: GameTypes.GameModeId? = if state.individualRetryByUser[leader]
+		then nil
+		else state.playerQueuedMode[leader]
+	if
+		leaderMode
+		and state.playerQueuedMode[userId] ~= leaderMode
+		and #state.queues[leaderMode] >= state.maxPlayersPerMatch
+	then
+		return { success = false, reason = "QUEUE_FULL", roomCode = nil }
+	end
 	QueueManager.LeaveRoom(state, userId)
 	QueueManager.LeaveQueueSingle(state, userId)
-
 	table.insert(targetRoom.memberUserIds, userId)
 	state.playerRoomCode[userId] = normalized
-
-	-- If leader is already queued, bring the newly joined party member into the same queue if space allows
-	local leaderMode: GameTypes.GameModeId? = state.playerQueuedMode[targetRoom.leaderUserId]
-	if leaderMode ~= nil then
-		local q = state.queues[leaderMode :: string]
-		if q and #q < state.maxPlayersPerMatch and not containsValue(q, userId) then
-			table.insert(q, userId)
-			state.playerQueuedMode[userId] = leaderMode
-		end
+	if leaderMode then
+		table.insert(state.queues[leaderMode], userId)
+		state.playerQueuedMode[userId] = leaderMode
 	end
 
 	return {
@@ -262,6 +287,7 @@ function QueueManager.DequeueMatchBatch(
 		local uid = table.remove(q, 1)
 		if uid ~= nil then
 			state.playerQueuedMode[uid] = nil
+			state.individualRetryByUser[uid] = nil
 			table.insert(batch, uid)
 		end
 	end

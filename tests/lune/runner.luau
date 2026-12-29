@@ -11,6 +11,8 @@ local process = require("@lune/process")
 local serde = require("@lune/serde")
 
 -- selene: allow(incorrect_standard_library_use)
+local SprintStanding = require("../../src/shared/MathCore/SprintStanding")
+-- selene: allow(incorrect_standard_library_use)
 local ActiveProfile = require("../../src/shared/Profiles/ActiveProfile")
 -- selene: allow(incorrect_standard_library_use)
 local AssetRegistry = require("../../src/shared/AssetRegistry")
@@ -1113,41 +1115,105 @@ table.insert(tests, {
 })
 
 -- Test 11: Ev01 AeroGliderKinematics Parabolic Curve, Launch Angle & 45Hz Anti-Macro Guard
+local function auditGliderConfig(): AeroGliderKinematics.AeroGliderConfig
+	local ev01: ActiveProfile.EventStageSpec? = nil
+	for _, ev in ipairs(ActiveProfile.stagesOrEvents) do
+		if ev.id == "ev01_aero_glider" then
+			ev01 = ev
+			break
+		end
+	end
+	assert(ev01 ~= nil, "ev01_aero_glider missing from ActiveProfile")
+	local p = (ev01 :: ActiveProfile.EventStageSpec).parameters
+
+	local cfg: AeroGliderKinematics.AeroGliderConfig = {
+		runwayDurationSec = p.runwayDurationSec :: number,
+		canyonMaxMeters = p.canyonMaxMeters :: number,
+		quadDragRatePerSec = p.quadDragRatePerSec :: number,
+		linearDragPerSec = p.linearDragPerSec :: number,
+		impulseAlternating = p.impulseAlternating :: number,
+		impulseSimultaneous = p.impulseSimultaneous :: number,
+		impulseSingle = p.impulseSingle :: number,
+		minAlternatingSeparationMs = ActiveProfile.controlsAndFeel.minAlternatingSeparationMs,
+		parabolicCurveK = p.parabolicCurveK :: number,
+		angleMinDeg = p.angleMinDeg :: number,
+		angleMaxDeg = p.angleMaxDeg :: number,
+		optimalAngleDeg = p.optimalAngleDeg :: number,
+		optimalToleranceDeg = p.optimalToleranceDeg :: number,
+		playerHitboxGenerosityPct = ActiveProfile.controlsAndFeel.playerHitboxGenerosityPct,
+		angleSweepFreqHz = p.angleSweepFreqHz :: number,
+		baseGlideMeters = p.baseGlideMeters :: number,
+		glideSpanMeters = p.glideSpanMeters :: number,
+		referenceCurvePeak = p.referenceCurvePeak :: number,
+		glideDurationSec = p.glideDurationSec :: number,
+		casualLiftMult = 1.0,
+	}
+	cfg.minRunwayLaunchFrac = p.minRunwayLaunchFrac :: number
+	return cfg
+end
+
+table.insert(tests, {
+	name = "Audit_F001_F002_GliderSpaceLaunch_And_PartyRetry",
+	fn = function()
+		local g = AeroGliderKinematics
+		local cfg = auditGliderConfig()
+		local t = cfg.runwayDurationSec * (cfg.minRunwayLaunchFrac or 0.35)
+		local st = g.NewState()
+		g.Step(st, t - 0.001, cfg, 0)
+		assert(
+			not g.ApplyInputPulse(st, GameTypes.ACTION_CENTER, cfg, 1).launched,
+			"premature launch"
+		)
+		assert(not g.HasParticipated(st), "early input counted as participation")
+		st.runwayElapsedSec = t
+		assert(
+			g.ApplyInputPulse(st, GameTypes.ACTION_CENTER, cfg, 1).launched,
+			"launch threshold rejected"
+		)
+		assert(
+			not st.renda.hasInput and g.HasParticipated(st),
+			"manual launch must count without acceleration"
+		)
+		g.Step(st, cfg.glideDurationSec + 0.1, cfg, 0)
+		assert(st.finished and g.HasParticipated(st), "landing lost manual participation")
+		local idle = g.NewState()
+		g.Step(idle, cfg.runwayDurationSec + 0.1, cfg, 0)
+		g.Step(idle, cfg.glideDurationSec + 0.1, cfg, 0)
+		assert(
+			idle.finished and not g.HasParticipated(idle),
+			"idle landing counted as participation"
+		)
+		local function checkMode(mode: GameTypes.GameModeId)
+			local q = QueueManager.New(8)
+			local room = QueueManager.CreateRoom(q, 10)
+			assert(
+				QueueManager.JoinRoom(q, 11, room.roomCode :: string).success,
+				"retry party setup"
+			)
+			assert(not QueueManager.JoinQueue(q, 11, mode), "non-leader started a party queue")
+			for _, voter in { 11, 10 } do
+				assert(QueueManager.JoinQueue(q, voter, mode, true))
+				assert(QueueManager.JoinQueue(q, voter, mode, true))
+				local batch = QueueManager.DequeueMatchBatch(q, mode, 8)
+				assert(#batch == 1 and batch[1] == voter, "retry must enqueue only the voter")
+			end
+			assert(QueueManager.JoinQueue(q, 10, mode))
+			assert(
+				#QueueManager.DequeueMatchBatch(q, mode, 8) == 2,
+				"regular party entry lost a member"
+			)
+		end
+		checkMode("CASUAL_HEAT")
+		checkMode("RANKED_TIMETRIAL")
+		checkMode("FRIENDLY_SERIES")
+		return "center launch, idle and individual consent"
+	end,
+})
+
 table.insert(tests, {
 	name = "Test_11_Ev01_AeroGlider_Parabolic_Macro",
 	fn = function()
-		local ev01: ActiveProfile.EventStageSpec? = nil
-		for _, ev in ipairs(ActiveProfile.stagesOrEvents) do
-			if ev.id == "ev01_aero_glider" then
-				ev01 = ev
-				break
-			end
-		end
-		assert(ev01 ~= nil, "ev01_aero_glider missing from ActiveProfile")
-		local p = (ev01 :: ActiveProfile.EventStageSpec).parameters
-
-		local cfg: AeroGliderKinematics.AeroGliderConfig = {
-			runwayDurationSec = p.runwayDurationSec :: number,
-			canyonMaxMeters = p.canyonMaxMeters :: number,
-			quadDragRatePerSec = p.quadDragRatePerSec :: number,
-			linearDragPerSec = p.linearDragPerSec :: number,
-			impulseAlternating = p.impulseAlternating :: number,
-			impulseSimultaneous = p.impulseSimultaneous :: number,
-			impulseSingle = p.impulseSingle :: number,
-			minAlternatingSeparationMs = ActiveProfile.controlsAndFeel.minAlternatingSeparationMs,
-			parabolicCurveK = p.parabolicCurveK :: number,
-			angleMinDeg = p.angleMinDeg :: number,
-			angleMaxDeg = p.angleMaxDeg :: number,
-			optimalAngleDeg = p.optimalAngleDeg :: number,
-			optimalToleranceDeg = p.optimalToleranceDeg :: number,
-			playerHitboxGenerosityPct = ActiveProfile.controlsAndFeel.playerHitboxGenerosityPct,
-			angleSweepFreqHz = p.angleSweepFreqHz :: number,
-			baseGlideMeters = p.baseGlideMeters :: number,
-			glideSpanMeters = p.glideSpanMeters :: number,
-			referenceCurvePeak = p.referenceCurvePeak :: number,
-			glideDurationSec = p.glideDurationSec :: number,
-			casualLiftMult = 1.0,
-		}
+		local cfg = auditGliderConfig()
 
 		local function simGlider(hz: number, launchAngleDeg: number, useAntiMacro: boolean): number
 			local st = AeroGliderKinematics.NewState()
@@ -3690,7 +3756,33 @@ end
 table.insert(tests, {
 	name = "TrialFeedback_Authoritative",
 	fn = function()
+		local hParams = timingSpec("ev08_hyper_hurdle")
+		for _, offset in { -0.341, -0.34, -0.105, 0.105, 0.34, 0.341 } do
+			local lane = Trial.New(hParams, {})
+			local at = 1.17 + offset
+			assert((Trial.Cue(lane, at) == "JUMP") == (math.abs(offset) <= 0.34), "jump cue window")
+			assert(Trial.Press(lane, at, GameTypes.ACTION_CENTER))
+			assert(
+				(lane.feedback == "PERFECT") == (math.abs(offset) <= 0.105),
+				"perfect timing boundary"
+			)
+			assert(lane.hits == (if math.abs(offset) <= 0.34 then 1 else 0), "hurdle hit window")
+		end
 		local p = timingSpec("ev07_reflex_sniper")
+		local hold = Trial.New(p, { "HOLD", "LEFT" })
+		Trial.Step(hold, hold.at + p.window + 0.001)
+		assert(
+			hold.feedback == "SAFE" and hold.combo == 0 and not hold.spent,
+			"hold should remain safe at zero combo"
+		)
+		assert(Trial.Cue(hold, hold.at - 0.1) == "READY", "missing ready cue after hold")
+		local early = Trial.New(p, { "LEFT" })
+		assert(not Trial.Press(early, early.at - 0.1, GameTypes.ACTION_LEFT), "accepted early shot")
+		assert(
+			not Trial.Press(early, early.at + 0.1, GameTypes.ACTION_LEFT),
+			"accepted shot before reload"
+		)
+		assert(Trial.Press(early, early.at + 0.42, GameTypes.ACTION_LEFT))
 		local s = Trial.New(p, { "LEFT", "HOLD", "RIGHT", "RIGHT" })
 		assert(Trial.Receipt(s) == "", "no result before play")
 		Trial.Press(s, s.at + 0.2, GameTypes.ACTION_LEFT)
@@ -4015,8 +4107,7 @@ table.insert(tests, {
 	fn = function()
 		-- selene: allow(incorrect_standard_library_use)
 		local cup = require("../../src/shared/MathCore/FriendlySeries")
-		-- selene: allow(incorrect_standard_library_use)
-		local live = require("../../src/shared/MathCore/SprintStanding")
+		local live = SprintStanding
 		-- selene: allow(incorrect_standard_library_use)
 		local translator = require("../../src/shared/MathCore/LocaleText")
 		local ko = translator("ko-KR")
@@ -4175,7 +4266,273 @@ table.insert(tests, {
 		return "Queue isolation, rematch consent, comeback, DNF, ties, withdrawals, 6 orders"
 	end,
 })
+table.insert(tests, {
+	name = "Audit_F002_RetryConsent_PreExistingAPI",
+	fn = function()
+		local q = QueueManager.New(8)
+		local room = QueueManager.CreateRoom(q, 1)
+		assert(QueueManager.JoinRoom(q, 2, room.roomCode :: string).success, "retry room setup")
+		assert(QueueManager.JoinQueue(q, 2, "CASUAL_HEAT", true), "member retry rejected")
+		assert(q.playerQueuedMode[1] == nil, "member retry enrolled the leader")
+		return "non-leader opt in"
+	end,
+})
+
 -- Execute all test suites in deterministic order
+table.insert(tests, {
+	name = "Review_DisconnectedLeader",
+	fn = function()
+		local entrants: { TournamentBracket.Contestant } = {}
+		local results: { TournamentBracket.RoundResultEntry } = {}
+		for i = 1, 4 do
+			local id = tostring(i)
+			table.insert(entrants, {
+				id = id,
+				userId = i,
+				displayName = id,
+				archetypeId = "archetype_allrounder",
+				isBot = false,
+			})
+			table.insert(results, { contestantId = id, laneIndex = i, scoreValue = 10 + i })
+		end
+		local bracket = TournamentBracket.New(entrants, { 4, 2 })
+		TournamentBracket.HandlePlayerDisconnect(bracket, 1)
+		local result = TournamentBracket.ResolveRound(bracket, results, 40, "lower_is_better")
+		assert(
+			#result.advancing == 2 and result.advancing[2].id == "3",
+			"disconnected leader consumed an advancing slot"
+		)
+		return "stale lane cannot consume cutoff"
+	end,
+})
+table.insert(tests, {
+	name = "Review_GrantBeforeClaim",
+	fn = function()
+		local p = ProfileMigration.CreateTemplate()
+		local function reject(_: number): number
+			return 0
+		end
+		local calls = 0
+		local function pay(amount: number): number
+			calls += 1
+			return amount
+		end
+		local q = "finish_heats_3"
+		DailyRetention.IncrementQuestProgress(p, q, 3, 20)
+		assert(
+			not DailyRetention.TryClaimQuest(p, q, nil, reject).success,
+			"rejected payout succeeded"
+		)
+		assert(not p.dailyQuests[q].claimed, "unpaid quest marked claimed")
+		assert(DailyRetention.TryClaimQuest(p, q, nil, pay).success, "retry payout failed")
+		assert(
+			not DailyRetention.TryClaimQuest(p, q, nil, pay).success and calls == 1,
+			"duplicate quest payout"
+		)
+		assert(
+			not DailyRetention.EvaluateLoginStreak(p, 20, nil, reject).claimed,
+			"unpaid streak marked claimed"
+		)
+		assert(p.lastLoginUtcDay ~= 20, "denied payout advanced login day")
+		assert(
+			DailyRetention.EvaluateLoginStreak(p, 20, nil, pay).claimed and calls == 2,
+			"login retry did not pay exactly once"
+		)
+		DailyRetention.EnsureDailyQuestsForDay(p, 21)
+		assert(
+			not DailyRetention.TryClaimQuest(p, q, nil, pay).success and calls == 2,
+			"prior quest survived daily reset"
+		)
+		return "denial, retry, duplicate, UTC rollover"
+	end,
+})
+table.insert(tests, {
+	name = "Review_FriendlyParity",
+	fn = function()
+		for _, a in ActiveProfile.archetypes do
+			local b = ArchetypePassives.BuildLaneBundle(
+				a.id,
+				false,
+				buildEv00RendaConfig(),
+				buildEv00SprintConfig(true),
+				{ maxDragReliefPct = 12 },
+				"FRIENDLY_SERIES"
+			)
+			assert(
+				not b.runtime.isCasualActive and b.sprintCfg.archetypeSpeedMult == 1,
+				"friendly speed bonus"
+			)
+			assert(
+				b.sprintCfg.lagAssistEnabled and b.comboCfg.maxDragReliefPct == 12,
+				"friendly catch-up or drag changed"
+			)
+		end
+		assert(ArchetypePassives.AllowsPassives("CASUAL_HEAT"))
+		assert(ArchetypePassives.AllowsPassives("KNOCKOUT_TOURNAMENT"))
+		assert(not ArchetypePassives.AllowsPassives("RANKED_TIMETRIAL"), "ranked passives enabled")
+		return "per-mode policy"
+	end,
+})
+table.insert(tests, {
+	name = "Review_ReceiptAndInput",
+	fn = function()
+		local s = Trial.New(timingSpec("ev07_reflex_sniper"), { "LEFT", "RIGHT" })
+		assert(Trial.Press(s, s.at + 0.2, GameTypes.ACTION_RIGHT))
+		assert(Trial.Receipt(s) == "1:WRONG:0:0", "wrong direction receipt")
+		Trial.Step(s, 2 * s.p.interval + s.p.window + 0.01)
+		assert(Trial.Receipt(s) == "2:MISS:0:0", "timeout receipt")
+		local accept = NetworkSchema.AcceptPulse
+		assert(accept(GameTypes.ACTION_LEFT, 0, 255, 5, 5))
+		assert(not accept(GameTypes.ACTION_LEFT, 0, 0, 5, 5), "accepted duplicate sequence")
+		assert(not accept(GameTypes.ACTION_LEFT, 1, nil, 4, 5), "accepted previous round")
+		assert(not accept(255, 1, nil, 5, 5), "accepted unknown action")
+		assert(ProfileMigration.CanMigrate({ SchemaVersion = 3 }))
+		assert(not ProfileMigration.CanMigrate({ SchemaVersion = 999 }), "accepted future profile")
+		return "typed receipts, rollover, stale round, future data"
+	end,
+})
+
+table.insert(tests, {
+	name = "Review_IndependentTickets",
+	fn = function()
+		local q = QueueManager.New(8)
+		local code = QueueManager.CreateRoom(q, 10).roomCode :: string
+		assert(QueueManager.JoinRoom(q, 11, code).success, "individual ticket party setup")
+		assert(QueueManager.JoinQueue(q, 10, "CASUAL_HEAT", true))
+		assert(QueueManager.JoinQueue(q, 11, "CASUAL_HEAT", true))
+		assert(QueueManager.LeaveQueue(q, 10))
+		assert(q.playerQueuedMode[11] == "CASUAL_HEAT", "lost independent retry")
+		assert(QueueManager.JoinQueue(q, 10, "CASUAL_HEAT", true))
+		assert(QueueManager.JoinRoom(q, 12, code).success, "late party join rejected")
+		assert(q.playerQueuedMode[12] == nil, "auto-joined private retry")
+		assert(
+			#QueueManager.DequeueMatchBatch(q, "CASUAL_HEAT", 8) == 2,
+			"independent ticket count"
+		)
+		assert(next(q.individualRetryByUser) == nil, "stale retry after dequeue")
+		assert(QueueManager.JoinQueue(q, 10, "CASUAL_HEAT"))
+		assert(#q.queues.CASUAL_HEAT == 3, "party entry omitted member")
+		assert(QueueManager.LeaveQueue(q, 10))
+		assert(#q.queues.CASUAL_HEAT == 0, "party withdrawal left tickets")
+		return "independent retries, late join, dequeue, normal party leave"
+	end,
+})
+table.insert(tests, {
+	name = "Review_FullQueueRoomSwitch",
+	fn = function()
+		local q = QueueManager.New(2)
+		local goal = QueueManager.CreateRoom(q, 1).roomCode :: string
+		local old = QueueManager.CreateRoom(q, 3).roomCode :: string
+		assert(QueueManager.JoinQueue(q, 1, "CASUAL_HEAT"))
+		assert(QueueManager.JoinQueue(q, 2, "CASUAL_HEAT"))
+		assert(QueueManager.JoinQueue(q, 3, "RANKED_TIMETRIAL"))
+		local res = QueueManager.JoinRoom(q, 3, goal)
+		assert(not res.success and res.reason == "QUEUE_FULL", "accepted split party")
+		assert(
+			q.playerRoomCode[3] == old and q.playerQueuedMode[3] == "RANKED_TIMETRIAL",
+			"failed switch changed original room or ticket"
+		)
+		assert(QueueManager.JoinRoom(q, 2, goal).success, "failed to reuse existing ticket")
+		assert(#q.queues.CASUAL_HEAT == 2, "queue size changed on ticket reuse")
+		return "atomic full-queue rejection and existing ticket reuse"
+	end,
+})
+table.insert(tests, {
+	name = "Review_PaidThenPlay",
+	fn = function()
+		local caps: { [string]: number } = {}
+		local balances: { [string]: number } = {}
+		for _, cur in ipairs(ActiveProfile.economy.currencies) do
+			caps[cur.id] = cur.maxGainPerMinuteSanityCap
+			balances[cur.id] = cur.maxSoftCap
+		end
+		local sanity = SanityValidator.new(ActiveProfile.security.remoteRateLimitsPerSec, {
+			rewardWhitelists = ActiveProfile.economy.rewardWhitelists,
+			maxGainPerMinuteByCurrency = caps,
+			maxSoftCapByCurrency = balances,
+		})
+		local prof = ProfileMigration.CreateTemplate()
+		local history: { SanityValidator.CurrencyGrantRecord } =
+			{ { timestampSec = 10, amount = 100 } }
+		local function receipt()
+			return ShopLedger.ProcessReceiptPure(
+				prof,
+				"paid_then_play",
+				"dp_coins_mega",
+				sanity,
+				history,
+				12
+			)
+		end
+		assert(
+			receipt().coinsGranted == 5000 and receipt().alreadyProcessed,
+			"receipt amount or duplicate detection failed"
+		)
+		local after = sanity:ValidateCurrencyGrant(
+			"match_completion",
+			25,
+			history,
+			15,
+			"soft_coin",
+			prof.coins
+		)
+		assert(after.allowed, after.reason)
+		assert(#history == 1 and history[1].amount == 100, "paid purchase changed gameplay history")
+		assert(
+			not sanity:ValidateCurrencyGrant(
+				"match_completion",
+				4950,
+				history,
+				15,
+				"soft_coin",
+				prof.coins
+			).allowed,
+			"gameplay cap bypassed after purchase"
+		)
+		return "receipt idempotent, normal payout allowed, gameplay cap retained"
+	end,
+})
+
+table.insert(tests, {
+	name = "Review_ChampionUnit",
+	fn = function()
+		local fmt = TournamentBracket.FormatChampionScore
+		assert(fmt(14300, "pts") == "14300 PTS", "champion points")
+		assert(fmt(20.25, "sec") == "20.25s", "champion seconds")
+		assert(fmt(250, "m") == "250.0m", "champion meters")
+		assert(fmt(75, "tons") == "75.00 tons", "champion fallback unit")
+		return "final banner and server log units"
+	end,
+})
+
+table.insert(tests, {
+	name = "Review_FrameBudgetAndFinish",
+	fn = function()
+		for _, hz in { 30, 60, 120, 144 } do
+			local steps = 0
+			for frame = 1, hz * 10 do
+				steps += BotController.CountSteps(frame / hz, 1 / hz)
+			end
+			assert(steps == 600, "bot ticks over ten seconds")
+		end
+		assert(BotController.CountSteps(1, 0.1) == 6, "maximum bot catch-up")
+		local live = SprintStanding
+		local active = { 1, 2 }
+		local pos = { 1, 0.8 }
+		local state = live.new()
+		assert(
+			live.update(state, active, pos, 1, 100, 1, nil, false) ~= "FINISH",
+			"rounded position finished early"
+		)
+		assert(
+			live.update(state, active, pos, 1, 100, 2, nil, true) == "FINISH",
+			"missing confirmed finish"
+		)
+		assert(live.update(state, active, pos, 1, 100, 3) == "FINISH", "finish did not persist")
+		return "60 bot ticks per second and authoritative finish even at rounded 1.0"
+	end,
+})
+
 local passed = 0
 local failed = 0
 for _, tc in ipairs(tests) do

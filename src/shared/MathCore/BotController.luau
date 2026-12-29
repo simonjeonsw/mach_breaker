@@ -25,7 +25,15 @@ export type BotState = {
 	rngSeed: number,
 }
 
-local BotController = {}
+local BotController = { STEP_SEC = 1 / 60 }
+
+-- Reproduce the 60 Hz bot cadence regardless of Heartbeat grouping. No player time scaling.
+function BotController.CountSteps(elapsedSec: number, dt: number): number
+	local function ticks(t: number): number
+		return math.floor(math.max(0, t) / BotController.STEP_SEC + 1e-7)
+	end
+	return math.max(0, ticks(elapsedSec) - ticks(elapsedSec - dt))
+end
 
 -- Deterministic LCG PRNG matching ROM 0x009288 (seed = seed * 5 + 1)
 local function nextRand01(state: BotState): number

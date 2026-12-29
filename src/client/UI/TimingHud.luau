@@ -74,10 +74,15 @@ return function(hud: any, lane: number, elapsed: number, pos: number): (string?,
 	if range then
 		hud._leftStroke.Color = if cue == "LEFT" then gold else blue
 		hud._rightStroke.Color = if cue == "RIGHT" then gold else blue
+		hud._leftStroke.Thickness = if cue == "LEFT" then 6 else 3
+		hud._rightStroke.Thickness = if cue == "RIGHT" then 6 else 3
 		hud._leftPad.BackgroundColor3 = if cue == "LEFT" or cue == "HOLD" then tint else dark
 		hud._rightPad.BackgroundColor3 = if cue == "RIGHT" or cue == "HOLD" then tint else dark
 	else
 		hud._centerPad.BackgroundColor3 = if cue == "LOCK" or cue == "JUMP" then tint else blue
+		hud._centerPad.TextColor3 = if hud._centerPad.BackgroundColor3 == blue
+			then Color3.new(1, 1, 1)
+			else dark
 	end
 	return if fresh then feedback else nil, chain
 end

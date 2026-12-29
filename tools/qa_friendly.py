@@ -39,6 +39,8 @@ def validate(events, players, playlist=None):
             if not received or any(e["total"] != len(active) or not 1 <= e["ready"] <= 2
                                    or (slot > 2 and e["accepted"]) for e in received):
                 errors.append(f"P{slot} invalid rematch tally")
+            if not any(e["ready"] == 2 and e["accepted"] == (slot <= 2) for e in received):
+                errors.append(f"P{slot} missing final rematch acknowledgement")
     previous = []
     route = list(EVENTS)
     for r in range(1, length * 2 + 1):
@@ -103,6 +105,9 @@ def validate(events, players, playlist=None):
         entries = ref["results"]
         if len(entries) != len(expected) or {e["id"] for e in entries} != expected:
             errors.append(f"R{r} missing or duplicate results")
+        if playlist and route[index] in ("ev07_reflex_sniper", "ev08_hyper_hurdle"):
+            if any(v.get("dnf") for v in entries):
+                errors.append(f"R{r} timing fixture did not finish")
         scores = {}
         for v in entries:
             uid = v["id"]

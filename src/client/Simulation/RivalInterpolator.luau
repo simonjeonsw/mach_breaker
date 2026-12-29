@@ -27,6 +27,7 @@ export type RivalInterpolatorInstance = typeof(setmetatable(
 		_displayLanePos: { number },
 		_laneSpeeds: { number },
 		_laneOverdrive: { boolean },
+		_laneFinished: { boolean },
 		_targetMaglevPos: number,
 		_displayMaglevPos: number,
 	},
@@ -55,6 +56,7 @@ function RivalInterpolator.new(): RivalInterpolatorInstance
 		_displayLanePos = display,
 		_laneSpeeds = speeds,
 		_laneOverdrive = overdrive,
+		_laneFinished = table.create(GameTypes.MAX_LANES, false),
 		_targetMaglevPos = 0,
 		_displayMaglevPos = 0,
 	}, RivalInterpolator)
@@ -70,6 +72,7 @@ function RivalInterpolator.Reset(self: RivalInterpolatorInstance)
 		self._displayLanePos[i] = 0
 		self._laneSpeeds[i] = 0
 		self._laneOverdrive[i] = false
+		self._laneFinished[i] = false
 	end
 	self._targetMaglevPos = 0
 	self._displayMaglevPos = 0
@@ -84,8 +87,10 @@ function RivalInterpolator.IngestSnapshot(
 		local lane = snapshot.lanes[i]
 		if lane then
 			self._targetLanePos[i] = lane.posNorm
-			self._laneSpeeds[i] = lane.speedNorm
-			self._laneOverdrive[i] = lane.isOverdrive
+			self._laneFinished[i] = lane.isFinished
+			local stopped = self._activeEventId == "slice_01_turbo_sprint" and lane.isFinished
+			self._laneSpeeds[i] = if stopped then 0 else lane.speedNorm
+			self._laneOverdrive[i] = not stopped and lane.isOverdrive
 		end
 	end
 end
@@ -176,11 +181,17 @@ function RivalInterpolator.GetLaneWorldPosition(
 	return Vector3.new(lx, 3.1, z)
 end
 
+function RivalInterpolator.IsFinished(self: RivalInterpolatorInstance, laneIndex: number): boolean
+	return self._laneFinished[laneIndex] == true
+end
+
 function RivalInterpolator.GetLaneSnapshot(
 	self: RivalInterpolatorInstance,
 	laneIndex: number
 ): (number, number, boolean)
-	return self._displayLanePos[laneIndex] or 0,
+	return if self._activeEventId == "ev02_tower_breaker"
+		then self._targetLanePos[laneIndex] or 0
+		else self._displayLanePos[laneIndex] or 0,
 		self._laneSpeeds[laneIndex] or 0,
 		self._laneOverdrive[laneIndex] == true
 end

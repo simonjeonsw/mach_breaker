@@ -39,7 +39,7 @@ export type LobbyQueueServiceInstance = typeof(setmetatable(
 		_podPollAccumSec: number,
 		_countdownModeId: GameTypes.GameModeId?,
 		_countdownRemainingSec: number,
-		_instantStartRequested: boolean,
+		_instantStartUserId: number?,
 		_selectedEventByMode: { [string]: string },
 		_playerSelectedEvent: { [number]: string },
 		_playerPreferredMode: { [number]: GameTypes.GameModeId },
@@ -67,7 +67,7 @@ function LobbyQueueService.new(): LobbyQueueServiceInstance
 		_podPollAccumSec = 0,
 		_countdownModeId = nil :: GameTypes.GameModeId?,
 		_countdownRemainingSec = 0,
-		_instantStartRequested = false,
+		_instantStartUserId = nil :: number?,
 		_selectedEventByMode = {
 			CASUAL_HEAT = Catalog.defaultId,
 			RANKED_TIMETRIAL = Catalog.defaultId,
@@ -162,7 +162,7 @@ function LobbyQueueService.EnqueuePlayerForRetry(
 	modeId: GameTypes.GameModeId,
 	eventId: string?
 )
-	if type(eventId) == "string" and Catalog.packs[eventId] then
+	if modeId ~= "FRIENDLY_SERIES" and type(eventId) == "string" and Catalog.packs[eventId] then
 		self._playerSelectedEvent[player.UserId] = eventId
 	end
 	local ok, reason = self:_joinPlayerToMode(player, modeId, true)
@@ -344,6 +344,24 @@ function LobbyQueueService.SyncPlayer(self: LobbyQueueServiceInstance, player: P
 	self:_broadcastQueueSync(player)
 end
 
+local function refreshCountdown(self: LobbyQueueServiceInstance)
+	local mode: GameTypes.GameModeId? = self:_pickNextCountdownMode()
+	local requester = self._instantStartUserId
+	if
+		mode ~= self._countdownModeId
+		or mode == nil
+		or (
+			requester ~= nil
+			and not QueueManager.CanTriggerInstantStart(self._state, requester, mode)
+		)
+	then
+		self._countdownModeId = mode
+		self._instantStartUserId = nil
+		self._countdownRemainingSec = if mode then ActiveProfile.session.queueCountdownSec else 0
+		self._lastDisplaySec = -1
+	end
+end
+
 function LobbyQueueService._leavePlayerFromQueue(
 	self: LobbyQueueServiceInstance,
 	player: Player,
@@ -352,27 +370,12 @@ function LobbyQueueService._leavePlayerFromQueue(
 	if optOutAutoQueue then
 		self._optedOutAutoQueue[player.UserId] = true
 	end
-	self._joinedViaPod[player.UserId] = nil
-	local roomCode = self._state.playerRoomCode[player.UserId]
-	if roomCode then
-		local room = self._state.rooms[roomCode]
-		if room and room.leaderUserId == player.UserId then
-			for _, memberUid in ipairs(room.memberUserIds) do
-				self._joinedViaPod[memberUid] = nil
-				self._playerPodMode[memberUid] = nil
-			end
-		end
+	for _, uid in ipairs(QueueManager.GetLeaveTargets(self._state, player.UserId)) do
+		self._joinedViaPod[uid] = nil
+		self._playerPodMode[uid] = nil
 	end
 	QueueManager.LeaveQueue(self._state, player.UserId)
-	local nextMode: GameTypes.GameModeId? = self:_pickNextCountdownMode()
-	if nextMode ~= self._countdownModeId then
-		self._instantStartRequested = false
-	end
-	self._countdownModeId = nextMode
-	if not self._countdownModeId then
-		self._countdownRemainingSec = 0
-		self._instantStartRequested = false
-	end
+	refreshCountdown(self)
 	print(string.format("[LobbyQueueService] %s left queue (browsing Lobby)", player.Name))
 	self:_broadcastQueueSync()
 end
@@ -397,10 +400,7 @@ function LobbyQueueService._joinPlayerToMode(
 		return false, reason
 	end
 	self._optedOutAutoQueue[player.UserId] = nil
-	if self._countdownModeId == nil then
-		self._countdownModeId = modeId
-		self._countdownRemainingSec = ActiveProfile.session.queueCountdownSec
-	end
+	refreshCountdown(self)
 	print(
 		string.format(
 			"[LobbyQueueService] %s joined queue -> %s (count=%d/%d)",
@@ -416,22 +416,12 @@ end
 
 -- Called by MatchService when in LOBBY phase to consume a ready opt-in queue batch
 function LobbyQueueService.ConsumeReadyHeat(self: LobbyQueueServiceInstance): ReadyHeatRequest?
-	local nextMode: GameTypes.GameModeId? = self:_pickNextCountdownMode()
-	if nextMode == nil then
-		self._countdownModeId = nil
-		self._instantStartRequested = false
+	refreshCountdown(self)
+	local modeId: GameTypes.GameModeId? = self._countdownModeId
+	if not modeId or self._matchIsBusy then
 		return nil
 	end
-	local modeId: GameTypes.GameModeId = nextMode
-
-	if self._countdownModeId ~= modeId then
-		self._countdownModeId = modeId
-		self._countdownRemainingSec = ActiveProfile.session.queueCountdownSec
-		self._instantStartRequested = false
-		self:_broadcastQueueSync()
-	end
-
-	if self._instantStartRequested or self._countdownRemainingSec <= 0 then
+	if self._countdownRemainingSec <= 0 then
 		local leadPartyLeaderUid: number? = nil
 		local modeKey: string = modeId
 		local currentQueue = self._state.queues[modeKey]
@@ -452,7 +442,7 @@ function LobbyQueueService.ConsumeReadyHeat(self: LobbyQueueServiceInstance): Re
 			self._playerPodMode[uid] = nil
 			self._joinedViaPod[uid] = nil
 		end
-		self._instantStartRequested = false
+		self._instantStartUserId = nil
 		self._countdownModeId = self:_pickNextCountdownMode()
 		if self._countdownModeId then
 			self._countdownRemainingSec = ActiveProfile.session.queueCountdownSec
@@ -463,7 +453,7 @@ function LobbyQueueService.ConsumeReadyHeat(self: LobbyQueueServiceInstance): Re
 
 		if #batch > 0 then
 			local chosenEventId = self._playerSelectedEvent[batch[1]]
-				or (if leadPartyLeaderUid
+				or (if leadPartyLeaderUid and table.find(batch, leadPartyLeaderUid)
 					then self._playerSelectedEvent[leadPartyLeaderUid]
 					else nil)
 				or self._selectedEventByMode[modeKey]
@@ -471,7 +461,6 @@ function LobbyQueueService.ConsumeReadyHeat(self: LobbyQueueServiceInstance): Re
 			if not Catalog.packs[chosenEventId] then
 				chosenEventId = Catalog.defaultId
 			end
-			self._selectedEventByMode[modeKey] = chosenEventId
 			local req: ReadyHeatRequest = {
 				modeId = modeId,
 				participantUserIds = batch,
@@ -568,14 +557,7 @@ function LobbyQueueService.Start(self: LobbyQueueServiceInstance)
 				elseif payload.action == "leave" then
 					local exitZ = ActiveProfile.arenaLayout.lobbyHubCenterZ
 						+ ActiveProfile.arenaLayout.podExitOffsetZ
-					local targetUids: { number } = { player.UserId }
-					local roomCode = self._state.playerRoomCode[player.UserId]
-					if roomCode then
-						local room = self._state.rooms[roomCode]
-						if room and room.leaderUserId == player.UserId then
-							targetUids = table.clone(room.memberUserIds)
-						end
-					end
+					local targetUids = QueueManager.GetLeaveTargets(self._state, player.UserId)
 					for _, targetUid in ipairs(targetUids) do
 						local hadPod = (self._playerPodMode[targetUid] ~= nil)
 						self._playerPodMode[targetUid] = nil
@@ -619,7 +601,7 @@ function LobbyQueueService.Start(self: LobbyQueueServiceInstance)
 					local modeLabel: string = confirmedMode
 					self._countdownModeId = confirmedMode
 					self._countdownRemainingSec = 0
-					self._instantStartRequested = true
+					self._instantStartUserId = player.UserId
 					print(
 						string.format(
 							"[LobbyQueueService] %s triggered START NOW for %s (%s)",
@@ -654,9 +636,13 @@ function LobbyQueueService.Start(self: LobbyQueueServiceInstance)
 							)
 						)
 					end
+					refreshCountdown(self)
 					self:_broadcastQueueSync()
 				elseif payload.action == "join" and type(payload.roomCode) == "string" then
 					local res = QueueManager.JoinRoom(self._state, player.UserId, payload.roomCode)
+					if res.reason == "QUEUE_FULL" then
+						self:_notifyQueueRejection(player, res.reason, 1.5)
+					end
 					print(
 						string.format(
 							"[LobbyQueueService] %s join Party Room %s -> %s",
@@ -665,10 +651,12 @@ function LobbyQueueService.Start(self: LobbyQueueServiceInstance)
 							res.reason
 						)
 					)
+					refreshCountdown(self)
 					self:_broadcastQueueSync()
 				elseif payload.action == "leave" then
 					QueueManager.LeaveRoom(self._state, player.UserId)
 					print(string.format("[LobbyQueueService] %s left Party Room", player.Name))
+					refreshCountdown(self)
 					self:_broadcastQueueSync()
 				end
 			end)
@@ -698,7 +686,7 @@ function LobbyQueueService.Start(self: LobbyQueueServiceInstance)
 		self._autoQueuePausedByUser[player.UserId] = nil
 		self._idleSinceByUser[player.UserId] = nil
 		self._noticeCooldownByUser[player.UserId] = nil
-		self._countdownModeId = self:_pickNextCountdownMode()
+		refreshCountdown(self)
 		self:_broadcastQueueSync()
 	end))
 

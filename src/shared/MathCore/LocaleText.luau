@@ -37,7 +37,9 @@ local korean: { [string]: string } = {
 	["HIT"] = "명중!",
 	["TRAP"] = "금지 표적!",
 	["MISS"] = "실패",
+	["WRONG"] = "방향 오류",
 	["SAFE"] = "잘 참았어요!",
+	["%s  •  ROUND %d/%d  •  %s"] = "%s  •  %d/%d 라운드  •  %s",
 	["READY"] = "준비",
 	["END"] = "마지막",
 

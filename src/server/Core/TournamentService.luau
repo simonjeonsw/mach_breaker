@@ -342,9 +342,7 @@ function TournamentService.ResolveRoundVerdicts(
 				end
 				local bestScore = if verdicts[1] then verdicts[1].scoreValue else 0
 				local unit = scoreUnit or "sec"
-				local formattedScore = if unit == "m"
-					then string.format("%.1fm", bestScore)
-					else string.format("%.2fs", bestScore)
+				local formattedScore = TournamentBracket.FormatChampionScore(bestScore, unit)
 				print(
 					string.format(
 						"[TournamentService] KNOCKOUT CHAMPION: %s (%s)",

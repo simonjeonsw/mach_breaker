@@ -91,6 +91,8 @@ local function spawnGhostPart(
 	part.Name = name
 	part.Anchored = true
 	part.CanCollide = false
+	part.CanTouch = false
+	part.CanQuery = false
 	part.Material = Enum.Material.ForceField
 	part.Color = color
 	part.Transparency = 0.35
@@ -206,7 +208,8 @@ end
 function GhostRenderer._computePose(
 	self: GhostRendererInstance,
 	laneIdx: number,
-	progress: number
+	progress: number,
+	endpoint: number?
 ): (CFrame, Vector3)
 	local x = laneXForEvent(self._activeEventId, laneIdx)
 	local p = math.clamp(progress, 0, 1)
@@ -228,8 +231,11 @@ function GhostRenderer._computePose(
 		else
 			local glideFrac = (p - 0.25) / 0.75
 			zPos = self._runwayLengthStuds + glideFrac * self._canyonLengthStuds
-			local alt = 4 * glideFrac * (1 - glideFrac)
-			yPos = math.max(3.0, 3.0 + alt * 46.0 + (1 - glideFrac) * 26.0)
+			-- Horizontal ease is 1 - (1 - t)^2, relative to this replay's landing distance.
+			local ratio = math.clamp((p - 0.25) / math.max(1e-6, (endpoint or 1) - 0.25), 0, 1)
+			local t = 1 - math.sqrt(1 - ratio)
+			local alt = 4 * t * (1 - t)
+			yPos = 3.0 + alt * 46.0 + (1 - t) * 26.0
 		end
 		return CFrame.new(x, yPos, zPos), Vector3.new(2.4, 5.8, 1.8)
 	elseif self._activeEventId == "ev02_tower_breaker" then
@@ -281,6 +287,13 @@ function GhostRenderer._ensurePartsSpawned(self: GhostRendererInstance)
 	end
 end
 
+local function landing(eventId: string, buf: buffer): number?
+	if eventId ~= "ev01_aero_glider" then
+		return nil
+	end
+	return buffer.readu16(buf, buffer.len(buf) - 2) / 65535
+end
+
 function GhostRenderer.Step(self: GhostRendererInstance, elapsedSec: number)
 	if not self._enabled then
 		return
@@ -292,14 +305,19 @@ function GhostRenderer.Step(self: GhostRendererInstance, elapsedSec: number)
 
 	if self._pbPart and self._pbBuf then
 		local progress = GhostCodec.EvaluateAt(self._pbBuf, elapsedSec)
-		local cf, sz = self:_computePose(self._pbLaneIdx, progress)
+		local cf, sz =
+			self:_computePose(self._pbLaneIdx, progress, landing(self._activeEventId, self._pbBuf))
 		self._pbPart.Size = sz
 		self._pbPart.CFrame = cf
 	end
 
 	if self._serverPart and self._serverBuf then
 		local progress = GhostCodec.EvaluateAt(self._serverBuf, elapsedSec)
-		local cf, sz = self:_computePose(self._serverLaneIdx, progress)
+		local cf, sz = self:_computePose(
+			self._serverLaneIdx,
+			progress,
+			landing(self._activeEventId, self._serverBuf)
+		)
 		self._serverPart.Size = sz
 		self._serverPart.CFrame = cf
 	end

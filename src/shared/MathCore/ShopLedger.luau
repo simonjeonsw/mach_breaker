@@ -332,7 +332,7 @@ function ShopLedger.ProcessReceiptPure(
 			}
 		end
 		profile.coins += prod.rewardCoins
-		table.insert(grantHistory, { timestampSec = nowSec, amount = prod.rewardCoins })
+		-- Paid grants use processedReceipts and the balance cap, not the gameplay rate budget.
 	end
 
 	profile.processedReceipts[purchaseId] = math.floor(nowSec)

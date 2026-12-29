@@ -54,28 +54,22 @@ function RetentionService._onPlayerProfileLoaded(
 	player: Player,
 	profile: DataService.ProfileData
 )
+	local economy = self._economyService
+	local data = self._dataService
+	if not economy or not data or data:GetProfileData(player) ~= profile then
+		return
+	end
 	local utcDay = self:_currentUtcDay()
 	DailyRetention.EnsureDailyQuestsForDay(profile, utcDay)
-
-	local streakRes = DailyRetention.EvaluateLoginStreak(profile, utcDay)
-	if streakRes.claimed and streakRes.coinsAwarded > 0 and self._economyService then
-		self._economyService:GrantCurrencyByUserId(
+	DailyRetention.EvaluateLoginStreak(profile, utcDay, nil, function(amount: number)
+		return economy:GrantCurrencyByUserId(
 			player.UserId,
 			"soft_coin",
 			"daily_streak_bonus",
-			streakRes.coinsAwarded
+			amount
 		)
-		print(
-			string.format(
-				"[RetentionService] Daily Streak Day %d claimed for %s (+%d Apex Coins)",
-				streakRes.newStreakDay,
-				player.Name,
-				streakRes.coinsAwarded
-			)
-		)
-	elseif self._dataService then
-		self._dataService:SyncPlayer(player)
-	end
+	end)
+	data:SyncPlayer(player)
 end
 
 function RetentionService.OnOverdriveTriggered(self: RetentionServiceInstance, userId: number)
@@ -183,29 +177,31 @@ function RetentionService.Start(self: RetentionServiceInstance)
 				return
 			end
 
-			local claimRes = DailyRetention.TryClaimQuest(prof, payload.questId)
-			if claimRes.success and claimRes.coinsAwarded > 0 then
-				local granted = economyService:GrantCurrencyByUserId(
-					player.UserId,
-					"soft_coin",
-					"quest_clear",
-					claimRes.coinsAwarded
-				)
-				if granted > 0 then
-					remotes.ClientNotice:FireClient(player, {
-						kind = "COINS",
-						message = string.format("+%d Apex Coins — Daily Quest Claimed!", granted),
-						durationSec = 2.8,
-					})
-				end
-				print(
-					string.format(
-						"[RetentionService] %s claimed Daily Quest %s (+%d Apex Coins)",
-						player.Name,
-						payload.questId,
-						claimRes.coinsAwarded
+			local today = self:_currentUtcDay()
+			DailyRetention.EnsureDailyQuestsForDay(prof, today)
+			local result = DailyRetention.TryClaimQuest(
+				prof,
+				payload.questId,
+				nil,
+				function(amount: number)
+					return economyService:GrantCurrencyByUserId(
+						player.UserId,
+						"soft_coin",
+						"quest_clear",
+						amount
 					)
-				)
+				end
+			)
+			dataService:SyncPlayer(player)
+			if result.success and result.coinsAwarded > 0 then
+				remotes.ClientNotice:FireClient(player, {
+					kind = "COINS",
+					message = string.format(
+						"+%d Apex Coins — Daily Quest Claimed!",
+						result.coinsAwarded
+					),
+					durationSec = 2.8,
+				})
 			end
 		end)
 	)

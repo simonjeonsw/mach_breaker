@@ -45,18 +45,24 @@ function ArchetypePassives.FindArchetype(archetypeId: string): ActiveProfile.Arc
 	return nil
 end
 
+function ArchetypePassives.AllowsPassives(mode: string): boolean
+	local modes = ActiveProfile.archetypeBalanceRules.casualPassivesEnabledModes
+	return mode ~= "RANKED_TIMETRIAL" and table.find(modes, mode) ~= nil
+end
+
 function ArchetypePassives.BuildLaneBundle(
 	archetypeId: string,
 	isRanked: boolean,
 	baseRendaCfg: RendaPhysics.RendaConfig,
 	baseSprintCfg: SprintKinematics.SprintConfig,
-	baseComboCfg: RhythmCombo.RhythmComboConfig
+	baseComboCfg: RhythmCombo.RhythmComboConfig,
+	mode: string?
 ): LanePassiveBundle
 	local laneRendaCfg: RendaPhysics.RendaConfig = table.clone(baseRendaCfg)
 	local laneSprintCfg: SprintKinematics.SprintConfig = table.clone(baseSprintCfg)
 	local laneComboCfg: RhythmCombo.RhythmComboConfig = table.clone(baseComboCfg)
 
-	laneSprintCfg.lagAssistEnabled = not isRanked
+	laneSprintCfg.lagAssistEnabled = not isRanked and baseSprintCfg.lagAssistEnabled
 	laneComboCfg.maxDragReliefPct = if isRanked
 		then ActiveProfile.controlsAndFeel.rankedRhythmComboDragReliefMaxPct
 		else ActiveProfile.controlsAndFeel.rhythmComboDragReliefMaxPct
@@ -67,7 +73,7 @@ function ArchetypePassives.BuildLaneBundle(
 	local runtime: LanePassiveRuntime = {
 		archetypeId = archetypeId,
 		passiveId = "RANKED_NORMALIZED",
-		isCasualActive = not isRanked,
+		isCasualActive = not isRanked and (mode == nil or ArchetypePassives.AllowsPassives(mode)),
 		initialLaunchNorm = initialLaunch,
 		highSpeedDragPenaltyPct = 0,
 		overdriveSurgePct = 0,
@@ -79,7 +85,7 @@ function ArchetypePassives.BuildLaneBundle(
 		baseQuadDragRatePerSec = laneRendaCfg.quadDragRatePerSec,
 	}
 
-	if isRanked or not archSpec then
+	if not runtime.isCasualActive or not archSpec then
 		laneSprintCfg.archetypeSpeedMult = runtime.baseArchetypeSpeedMult
 		return {
 			rendaCfg = laneRendaCfg,

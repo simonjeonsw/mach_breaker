@@ -85,6 +85,7 @@ export type MatchServiceInstance = typeof(setmetatable(
 		_brakeFinalSnapshotElapsedSec: number,
 		_snapshotBuf: buffer,
 		_playerLanes: { [number]: number },
+		_lastPulse: { [number]: number },
 		_activeHeatUserIds: { number },
 		_parkedHeatUserIds: { number },
 		_playerArchetypes: { [number]: string },
@@ -166,6 +167,7 @@ function MatchService.new(): MatchServiceInstance
 		_brakeFinalSnapshotElapsedSec = 0,
 		_snapshotBuf = buffer.create(NetworkSchema.RACE_SNAPSHOT_BYTES),
 		_playerLanes = {} :: { [number]: number },
+		_lastPulse = {} :: { [number]: number },
 		_activeHeatUserIds = {} :: { number },
 		_parkedHeatUserIds = {} :: { number },
 		_playerArchetypes = {} :: { [number]: string },
@@ -239,10 +241,7 @@ function MatchService._areAllParticipantsReadyForRetry(self: MatchServiceInstanc
 	end
 	local connectedIds: { number } = {}
 	for _, uid in ipairs(self._activeHeatUserIds) do
-		if
-			(not self._series or not self._series.withdrawn[tostring(uid)])
-			and Players:GetPlayerByUserId(uid) ~= nil
-		then
+		if self._playerLanes[uid] ~= nil and Players:GetPlayerByUserId(uid) ~= nil then
 			table.insert(connectedIds, uid)
 		end
 	end
@@ -297,7 +296,7 @@ local function sendState(self: MatchServiceInstance, player: Player?)
 		end
 	end
 	local finishedLanes: { [string]: boolean }? = nil
-	if self._phase == "BRAKE_COAST" and self._event.EventId == "slice_01_turbo_sprint" then
+	if self._phase == "BRAKE_COAST" then
 		local flags: { [string]: boolean } = {}
 		for _, lane in self._event:GetSnapshot(self._raceElapsedSec).lanes do
 			flags[tostring(lane.laneIndex)] = lane.isFinished
@@ -345,6 +344,9 @@ end
 
 function MatchService._wireEventCallbacks(self: MatchServiceInstance)
 	self._event:SetTelemetryCallbacks(function(userId: number)
+		if not self._playerLanes[userId] then
+			return
+		end
 		if self._funnelService then
 			self._funnelService:RecordStepByUserId(userId, 3)
 		end
@@ -352,6 +354,9 @@ function MatchService._wireEventCallbacks(self: MatchServiceInstance)
 			self._retentionService:OnOverdriveTriggered(userId)
 		end
 	end, function(userId: number, _scoreValue: number)
+		if not self._playerLanes[userId] then
+			return
+		end
 		if self._funnelService then
 			self._funnelService:RecordStepByUserId(userId, 4)
 		end
@@ -601,9 +606,7 @@ function MatchService._returnParticipatingPlayersToLobby(self: MatchServiceInsta
 		end
 	end
 	for _, uid in ipairs(self._activeHeatUserIds) do
-		if
-			not returnedSet[uid] and not (self._series and self._series.withdrawn[tostring(uid)])
-		then
+		if not returnedSet[uid] and self._playerLanes[uid] ~= nil then
 			returnedSet[uid] = true
 			local p = Players:GetPlayerByUserId(uid)
 			if p then
@@ -633,11 +636,14 @@ function MatchService._transition(
 		)
 	)
 
+	local isMidKnockout = self._activeMode == "KNOCKOUT_TOURNAMENT"
+		and self._tournamentService ~= nil
+		and self._tournamentService:IsActive()
 	if nextPhase == "LOBBY" then
 		if self._lobbyQueueService then
-			self._lobbyQueueService:SetMatchBusy(false)
+			self._lobbyQueueService:SetMatchBusy(isMidKnockout)
 		end
-		if self._queuedModeId then
+		if not isMidKnockout and self._queuedModeId then
 			local prevMode = self._activeMode
 			self._activeMode = self._queuedModeId
 			self._queuedModeId = nil
@@ -659,11 +665,6 @@ function MatchService._transition(
 		self._activeHeatUserIds = {}
 		self:_broadcastState(ActiveProfile.session.lobbyWaitSec)
 
-		local isMidKnockout = (
-			self._activeMode == "KNOCKOUT_TOURNAMENT"
-			and self._tournamentService ~= nil
-			and self._tournamentService:IsActive()
-		)
 		if not isMidKnockout and self._lobbyQueueService then
 			local retries = table.clone(self._pendingRetryUsers)
 			table.clear(self._pendingRetryUsers)
@@ -693,7 +694,7 @@ function MatchService._transition(
 		if self._lobbyQueueService then
 			self._lobbyQueueService:SetMatchBusy(true)
 		end
-		if self._queuedModeId and self._activeMode ~= "FRIENDLY_SERIES" then
+		if not isMidKnockout and self._queuedModeId and self._activeMode ~= "FRIENDLY_SERIES" then
 			local prevMode = self._activeMode
 			self._activeMode = self._queuedModeId
 			self._queuedModeId = nil
@@ -711,6 +712,7 @@ function MatchService._transition(
 		end
 
 		self._roundNumber += 1
+		table.clear(self._lastPulse)
 		local series = self._series
 		if series then
 			local remaining: { GameTypes.LaneRosterEntry } = {}
@@ -807,7 +809,7 @@ function MatchService._transition(
 		-- TASK-041 [P1-2] & TASK-041B [FIX-4]: Emit final authoritative RaceSnapshot immediately (+ redundant confirmation at +0.15s)
 		if self._remotes then
 			self._event:WriteSnapshot(self._raceElapsedSec, self._snapshotBuf)
-			self._remotes.RaceSnapshot:FireAllClients(self._snapshotBuf)
+			self._remotes.RaceSnapshot:FireAllClients(self._snapshotBuf, self._roundNumber)
 		end
 		self:_broadcastState(ActiveProfile.session.finishCoastHoldSec)
 	elseif nextPhase == "JUDGING" then
@@ -827,12 +829,11 @@ function MatchService._transition(
 		local unitSuffix = self._event.ScoreUnit
 		local series = self._series
 		-- A departing runner must not occupy a podium slot or inflate bonus eligibility.
-		if series then
-			for i = #verdicts, 1, -1 do
-				local uid = verdicts[i].userId
-				if uid and series.withdrawn[tostring(uid)] then
-					table.remove(verdicts, i)
-				end
+		for i = #verdicts, 1, -1 do
+			local v = verdicts[i]
+			local uid = v.userId
+			if uid and self._playerLanes[uid] ~= v.laneIndex then
+				table.remove(verdicts, i)
 			end
 		end
 		local totalParticipants = #verdicts
@@ -921,7 +922,13 @@ function MatchService._transition(
 					if self._retentionService then
 						self._retentionService:BroadcastBanner(
 							"NEW_WORLD_RECORD",
-							string.format("NEW WORLD RECORD! %.2f%s", v.scoreValue, unitSuffix),
+							if unitSuffix == "pts"
+								then string.format("NEW WORLD RECORD! %d pts", v.scoreValue)
+								else string.format(
+									"NEW WORLD RECORD! %.2f%s",
+									v.scoreValue,
+									unitSuffix
+								),
 							string.format(
 								"%s shattered the %s record!",
 								wrName,
@@ -960,14 +967,16 @@ function MatchService._transition(
 						if pbOutcome.previousBestSec then
 							previousByUser[v.userId] = pbOutcome.previousBestSec
 						end
+						local pbPaid = 0
 						if pbOutcome.isPersonalBest then
 							isPersonalBest = true
 							pbMap[v.laneIndex] = true
-							earned += self:_grantSafeCoins(
+							pbPaid = self:_grantSafeCoins(
 								v.userId,
 								"personal_best_bonus",
 								pbOutcome.bonusCoins
 							)
+							earned += pbPaid
 							print(
 								string.format(
 									"[MatchService] NEW PERSONAL BEST for User %d (%s): %.2f%s (+%d Apex Coins)",
@@ -975,9 +984,15 @@ function MatchService._transition(
 									self._event.EventId,
 									pbOutcome.newBestSec,
 									unitSuffix,
-									pbOutcome.bonusCoins
+									pbPaid
 								)
 							)
+						end
+						if pbPaid == 0 then
+							local connected = Players:GetPlayerByUserId(v.userId)
+							if connected then
+								self._dataService:SyncPlayer(connected)
+							end
 						end
 					end
 				end
@@ -1076,6 +1091,13 @@ function MatchService.Init(
 	if self._tournamentService then
 		self._tournamentService:SetOnTournamentAbortedCallback(function()
 			if
+				self._phase == "LOBBY"
+				and self._activeMode == "KNOCKOUT_TOURNAMENT"
+				and self._lobbyQueueService
+			then
+				self._lobbyQueueService:SetMatchBusy(false)
+			end
+			if
 				self._activeMode == "KNOCKOUT_TOURNAMENT"
 				and self._phase ~= "LOBBY"
 				and self._phase ~= "RESET"
@@ -1088,36 +1110,51 @@ function MatchService.Init(
 		end)
 	end
 
-	self._janitor:Add(remotes.MashPulse.OnServerEvent:Connect(function(player: Player, rawBuf: any)
-		if self._phase ~= "ACTIVE" and self._phase ~= "GO_LAUNCH" then
-			return
-		end
-		local nowSec = os.clock()
-		if not self._sanity:ConsumeRateLimit(player.UserId, "MashPulse", nowSec) then
-			return
-		end
-		if type(rawBuf) ~= "buffer" or buffer.len(rawBuf) ~= NetworkSchema.MASH_PULSE_BYTES then
-			return
-		end
-		local packet = NetworkSchema.UnpackMashPulse(rawBuf)
-		if not SanityValidator.IsFiniteNumber(packet.clientElapsedSec) then
-			return
-		end
-		local laneIdx = self._playerLanes[player.UserId]
-		if not laneIdx then
-			return
-		end
+	self._janitor:Add(
+		remotes.MashPulse.OnServerEvent:Connect(function(player: Player, rawBuf: any, round: any)
+			if self._phase ~= "ACTIVE" and self._phase ~= "GO_LAUNCH" then
+				return
+			end
+			local nowSec = os.clock()
+			if not self._sanity:ConsumeRateLimit(player.UserId, "MashPulse", nowSec) then
+				return
+			end
+			if type(rawBuf) ~= "buffer" or buffer.len(rawBuf) ~= NetworkSchema.MASH_PULSE_BYTES then
+				return
+			end
+			local packet = NetworkSchema.UnpackMashPulse(rawBuf)
+			if not SanityValidator.IsFiniteNumber(packet.clientElapsedSec) then
+				return
+			end
+			local laneIdx = self._playerLanes[player.UserId]
+			if not laneIdx then
+				return
+			end
 
-		local antiMacroVerdict =
-			self._antiMacro:EvaluatePulse(player.UserId, nowSec, packet.actionMask)
-		self._event:OnInputPulse({
-			laneIndex = laneIdx,
-			actionMask = packet.actionMask,
-			serverTime = nowSec,
-			effectiveMult = antiMacroVerdict.effectiveMult,
-			rhythmDragRelief = 0,
-		})
-	end))
+			local uid = player.UserId
+			if
+				not NetworkSchema.AcceptPulse(
+					packet.actionMask,
+					packet.seqId,
+					self._lastPulse[uid],
+					round,
+					self._roundNumber
+				)
+			then
+				return
+			end
+			self._lastPulse[uid] = packet.seqId
+			local antiMacroVerdict =
+				self._antiMacro:EvaluatePulse(player.UserId, nowSec, packet.actionMask)
+			self._event:OnInputPulse({
+				laneIndex = laneIdx,
+				actionMask = packet.actionMask,
+				serverTime = nowSec,
+				effectiveMult = antiMacroVerdict.effectiveMult,
+				rhythmDragRelief = 0,
+			})
+		end)
+	)
 
 	-- Fix #7 (TASK-040): Removed legacy unverified SELECT_ARCHETYPE & SELECT_MODE branches from ActionCommit!
 	-- Archetype equips route strictly through EconomyService -> ShopLedger.TryEquipItem; mode changes via ModeSelect/QueueAction.
@@ -1162,10 +1199,9 @@ function MatchService.Init(
 					modeId = self._activeMode,
 					eventId = self._event.EventId,
 				}
+				sendState(self, nil)
 				if self:_areAllParticipantsReadyForRetry() then
 					self:_transition("RESET")
-				else
-					sendState(self, nil)
 				end
 			end
 		end)
@@ -1211,7 +1247,14 @@ function MatchService.Init(
 					return
 				end
 
-				if self._phase == "LOBBY" then
+				if
+					self._phase == "LOBBY"
+					and not (
+						self._activeMode == "KNOCKOUT_TOURNAMENT"
+						and self._tournamentService
+						and self._tournamentService:IsActive()
+					)
+				then
 					local prevMode = self._activeMode
 					self._activeMode = requestedMode
 					self._queuedModeId = nil
@@ -1299,16 +1342,22 @@ function MatchService.Init(
 	self._janitor:Add(Players.PlayerRemoving:Connect(function(player: Player)
 		local uid = player.UserId
 		local hadLane = self._playerLanes[uid] ~= nil
-		if self._series and hadLane then
-			FriendlySeries.Withdraw(self._series, uid)
+		if hadLane then
+			if self._series then
+				FriendlySeries.Withdraw(self._series, uid)
+			end
 			-- Keep the event simulation's lane array intact until RESET.
 			local remaining: { GameTypes.LaneRosterEntry } = {}
 			for _, entry in self._roster do
-				if FriendlySeries.IsActive(self._series, entry.userId) then
+				if entry.userId ~= uid then
 					table.insert(remaining, entry)
 				end
 			end
 			self._roster = remaining
+		end
+		local parked = table.find(self._parkedHeatUserIds, uid)
+		if parked then
+			table.remove(self._parkedHeatUserIds, parked)
 		end
 		self._sanity:ClearPlayer(uid)
 		self._antiMacro:ClearPlayer(uid)
@@ -1320,7 +1369,7 @@ function MatchService.Init(
 		self._pendingRetryUsers[uid] = nil
 		self._playerPreferredMode[uid] = nil
 		self._playerPreferredEvent[uid] = nil
-		if hadLane and (self._series or self._phase == "JUDGING") then
+		if hadLane then
 			sendState(self, nil)
 		end
 	end))
@@ -1378,7 +1427,7 @@ function MatchService.Start(self: MatchServiceInstance)
 			self._raceElapsedSec += safeDt
 			self._event:Step(safeDt, self._raceElapsedSec)
 			if self._ghostService then
-				self._ghostService:StepSampling(safeDt, self._event:GetHumanProgressMap())
+				self._ghostService:StepEvent(safeDt, self._event, false)
 			end
 			if self._phaseElapsedSec >= ActiveProfile.session.goLaunchBurstSec then
 				self:_transition("ACTIVE")
@@ -1392,10 +1441,7 @@ function MatchService.Start(self: MatchServiceInstance)
 			then
 				local anyHumanConnected = false
 				for _, uid in ipairs(self._activeHeatUserIds) do
-					if
-						(not self._series or not self._series.withdrawn[tostring(uid)])
-						and Players:GetPlayerByUserId(uid) ~= nil
-					then
+					if self._playerLanes[uid] ~= nil and Players:GetPlayerByUserId(uid) ~= nil then
 						anyHumanConnected = true
 						break
 					end
@@ -1425,13 +1471,13 @@ function MatchService.Start(self: MatchServiceInstance)
 			self._raceElapsedSec += safeDt
 			local done = self._event:Step(safeDt, self._raceElapsedSec)
 			if self._ghostService then
-				self._ghostService:StepSampling(safeDt, self._event:GetHumanProgressMap())
+				self._ghostService:StepEvent(safeDt, self._event, done)
 			end
 			self._snapshotAccumSec += safeDt
 			if self._snapshotAccumSec >= SNAPSHOT_INTERVAL_SEC and self._remotes then
 				self._snapshotAccumSec -= SNAPSHOT_INTERVAL_SEC
 				self._event:WriteSnapshot(self._raceElapsedSec, self._snapshotBuf)
-				self._remotes.RaceSnapshot:FireAllClients(self._snapshotBuf)
+				self._remotes.RaceSnapshot:FireAllClients(self._snapshotBuf, self._roundNumber)
 			end
 			if done then
 				self:_transition("BRAKE_COAST")
@@ -1445,7 +1491,7 @@ function MatchService.Start(self: MatchServiceInstance)
 			then
 				self._brakeFinalSnapshotResent = true
 				self._event:WriteSnapshot(self._brakeFinalSnapshotElapsedSec, self._snapshotBuf)
-				self._remotes.RaceSnapshot:FireAllClients(self._snapshotBuf)
+				self._remotes.RaceSnapshot:FireAllClients(self._snapshotBuf, self._roundNumber)
 			end
 			if self._phaseElapsedSec >= ActiveProfile.session.finishCoastHoldSec then
 				self:_transition("JUDGING")

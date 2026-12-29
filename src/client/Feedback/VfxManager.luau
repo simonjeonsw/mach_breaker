@@ -33,6 +33,8 @@ export type VfxManagerInstance = typeof(setmetatable(
 		_speedLinesGui: ScreenGui?,
 		_speedLinesBars: { Frame },
 		_speedLinesPhase: number,
+		_lastCoreEntity: Instance?,
+		_lastCoreColor: Color3?,
 	},
 	VfxManager
 ))
@@ -61,6 +63,8 @@ function VfxManager.new(): VfxManagerInstance
 		_speedLinesGui = nil :: ScreenGui?,
 		_speedLinesBars = {} :: { Frame },
 		_speedLinesPhase = 0,
+		_lastCoreEntity = nil :: Instance?,
+		_lastCoreColor = nil :: Color3?,
 	}, VfxManager)
 	self:_ensureSpeedLinesGui()
 	return self
@@ -224,6 +228,8 @@ end
 function VfxManager.ResetHeat(self: VfxManagerInstance)
 	self._overdriveTriggered = false
 	self._afterimageAccumSec = 0
+	self._lastCoreEntity = nil
+	self._lastCoreColor = nil
 	self:_setSpeedLinesVisible(false, 0)
 end
 
@@ -297,13 +303,17 @@ function VfxManager.Step(
 		then parseHexColor(accentAttr, COLOR_COBALT)
 		else COLOR_COBALT
 
+	local targetColor = if inOverdrive
+		then self._auraSecondaryColor
+		elseif speedNorm >= 0.45 then self._auraPrimaryColor
+		else baseAccentColor
+	if self._lastCoreEntity ~= runnerEntity or self._lastCoreColor ~= targetColor then
+		EntityVisualAdapter.SetVisualColor(runnerEntity, targetColor)
+		self._lastCoreEntity = runnerEntity
+		self._lastCoreColor = targetColor
+	end
 	if inOverdrive then
-		EntityVisualAdapter.SetVisualColor(runnerEntity, self._auraSecondaryColor)
 		self:TriggerOverdriveShockwave(EntityVisualAdapter.GetWorldPosition(runnerEntity))
-	elseif speedNorm >= 0.45 then
-		EntityVisualAdapter.SetVisualColor(runnerEntity, self._auraPrimaryColor)
-	else
-		EntityVisualAdapter.SetVisualColor(runnerEntity, baseAccentColor)
 	end
 
 	-- Smooth TweenService fading Afterimage trail clones (High: 0.08s, Medium: 0.16s, Low/Off: off)

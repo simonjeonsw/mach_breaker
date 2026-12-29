@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Remotes = require(ReplicatedStorage.Shared.Network.Remotes)
 local ActiveProfile = require(ReplicatedStorage.Shared.Profiles.ActiveProfile)
 local GameTypes = require(ReplicatedStorage.Shared.Types.GameTypes)
+local TournamentBracket = require(ReplicatedStorage.Shared.MathCore.TournamentBracket)
 local QueueManager = require(ReplicatedStorage.Shared.MathCore.QueueManager)
 local DataService = require(script.Parent.Persistence.DataService)
 local PolicyGuardService = require(script.Parent.Economy.PolicyGuardService)
@@ -84,9 +85,7 @@ tournamentService:Init(
 	dataService,
 	economyService,
 	function(championName: string, bestScore: number, scoreUnit: string)
-		local formatted = if scoreUnit == "m"
-			then string.format("%.1fm", bestScore)
-			else string.format("%.2fs", bestScore)
+		local formatted = TournamentBracket.FormatChampionScore(bestScore, scoreUnit)
 		retentionService:BroadcastBanner(
 			"KNOCKOUT_CHAMPION",
 			string.format("KNOCKOUT CHAMPION: %s!", championName),

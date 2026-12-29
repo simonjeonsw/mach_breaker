@@ -37,6 +37,7 @@ for _, folder in season:GetChildren() do
 		local parts = 0
 		local visible = false
 		for _, child in model:GetDescendants() do
+			assert(child.Archivable, "Non-clonable descendant in " .. key)
 			assert(
 				not (
 						child:IsA("LuaSourceContainer")

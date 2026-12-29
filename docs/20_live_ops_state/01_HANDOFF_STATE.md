@@ -1,7 +1,12 @@
 # Live Project Handoff State — Hyper Stride: Apex Games
 **Document Tier**: Tier 3 (Updated Every Session by Agent, Audited by Brain)
 
-## CURRENT · 2026-12-28 KST · 5종목 친선전과 시즌 설정
+## CURRENT · 2026-12-29 KST · Review_v3 적용
+
+- e22e995 기준 46개 파일에 재경기 개인 동의, 라운드별 입력 검증, 보상·판정, 봇·고스트, UI와 시즌 모델 검사를 적용했다. 로컬 Selene 검사에 맞춰 테스트 실패 문구와 공용 모듈 로딩을 정리했다. 사용자 요청으로 main에 커밋하고 origin/main에 푸시하는 범위다. Roblox 배포는 제외했다.
+- [검사 기록](02_QA_VERIFICATION_LOG.md) 참조. 9단계와 65개 회귀 검사, Studio 단독 달리기·활공을 확인했다. 다음은 동일 빌드 클라이언트로 5종목 친선전 2회와 선택 재대결을 검증한다. 입력에 라운드 인자가 추가되어 구버전 클라이언트와 혼용하지 않는다.
+
+## HISTORY · 2026-12-28 KST · 5종목 친선전과 시즌 설정
 
 - 허들과 순발력 사격 팩을 추가했다. 무탈락 친선전 기본값은 pentathlon, 녹아웃은 기존 3라운드다. [종목과 테마 변경법](EVENT_PACKS_AND_THEMES_KO.md)과 [검사 기록](02_QA_VERIFICATION_LOG.md)을 참조한다.
 - 사용자 요청으로 코드 검증까지만 수행했다. 다음 실제 검증은 신규 두 종목의 조작·카메라·관전, 다인 5경기와 재대결, 모바일 UI, 시즌 모델 적용 후 충돌·시야 확인이다. 기존 CreatorType 간헐 오류, 동일 계정 재접속, 전경·배경 FPS 비교도 남아 있다.

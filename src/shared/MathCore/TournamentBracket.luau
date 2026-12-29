@@ -53,6 +53,17 @@ export type DisconnectOutcome = {
 
 local TournamentBracket = {}
 
+function TournamentBracket.FormatChampionScore(value: number, unit: string): string
+	if unit == "pts" then
+		return string.format("%d PTS", value)
+	elseif unit == "m" then
+		return string.format("%.1fm", value)
+	elseif unit == "sec" then
+		return string.format("%.2fs", value)
+	end
+	return string.format("%.2f %s", value, unit)
+end
+
 function TournamentBracket.New(
 	initialContestants: { Contestant },
 	roundsConfig: { number }?
@@ -117,7 +128,12 @@ function TournamentBracket.ResolveRound(
 
 	-- Deterministic sort: lowest scoreValue for lower_is_better, highest for higher_is_better; ties broken by laneIndex
 	local isHigherBetter = (scoreDirection == "higher_is_better")
-	local sorted = table.clone(results)
+	local sorted: { RoundResultEntry } = {}
+	for _, result in results do
+		if byId[result.contestantId] then
+			table.insert(sorted, result)
+		end
+	end
 	table.sort(sorted, function(a, b)
 		if (a.incompleteReason ~= nil) ~= (b.incompleteReason ~= nil) then
 			return b.incompleteReason ~= nil

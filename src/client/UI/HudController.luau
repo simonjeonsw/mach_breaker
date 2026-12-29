@@ -825,6 +825,9 @@ function HudController.SetEventId(self: HudControllerInstance, eventId: string)
 	end
 	self._activeEventId = eventId
 	if self._centerPad then
+		if eventId ~= "ev08_hyper_hurdle" then
+			self._centerPad.TextColor3 = COLOR_DARK_BG
+		end
 		self._centerPad.Position =
 			UDim2.new(1, -16, 1, if eventId == "ev08_hyper_hurdle" then -16 else -168)
 		if eventId == "ev08_hyper_hurdle" then
@@ -922,7 +925,8 @@ function HudController.UpdateTelemetry(
 	speedNorm: number,
 	comboStacks: number,
 	inOverdrive: boolean,
-	dt: number?
+	dt: number?,
+	confirmedFinish: boolean?
 )
 	local now = os.clock()
 	self:_applyPadHighlights(now)
@@ -1035,6 +1039,9 @@ function HudController.UpdateTelemetry(
 			self._comboLabel.TextColor3 = if smashReady then COLOR_GREEN else COLOR_GOLD
 			self._comboLabel.Text =
 				string.format(tr("SLABS LEFT: %d / %d%s"), slabsLeft, totalSlabs, smashTxt)
+		elseif self._activeEventId == "slice_01_turbo_sprint" and confirmedFinish then
+			self._comboLabel.TextColor3 = COLOR_GREEN
+			self._comboLabel.Text = tr("FINISH")
 		elseif now < self._mistimeFlashUntil and posNorm < 1 then
 			self._comboLabel.TextColor3 = COLOR_GOLD
 			self._comboLabel.Text = if self._expectedNextMask == GameTypes.ACTION_LEFT

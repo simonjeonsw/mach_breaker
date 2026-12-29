@@ -10,6 +10,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Janitor = require(ReplicatedStorage.Packages.Janitor)
 local ActiveProfile = require(ReplicatedStorage.Shared.Profiles.ActiveProfile)
+local IEventModule = require(ReplicatedStorage.Shared.Events.IEventModule)
 local GameTypes = require(ReplicatedStorage.Shared.Types.GameTypes)
 local Remotes = require(ReplicatedStorage.Shared.Network.Remotes)
 local GhostCodec = require(ReplicatedStorage.Shared.MathCore.GhostCodec)
@@ -182,14 +183,29 @@ function GhostReplayService.BeginRecording(self: GhostReplayServiceInstance, use
 	end
 end
 
+-- Defer the per-lane map allocation until a sample or the last frame is due.
+function GhostReplayService.StepEvent(
+	self: GhostReplayServiceInstance,
+	dt: number,
+	event: IEventModule.IEventModule,
+	final: boolean
+)
+	if not final and self._sampleAccumSec + dt + 1e-9 < GhostCodec.SAMPLE_DT_SEC then
+		self._sampleAccumSec += dt
+		return
+	end
+	self:StepSampling(dt, event:GetHumanProgressMap(), final)
+end
+
 function GhostReplayService.StepSampling(
 	self: GhostReplayServiceInstance,
 	dt: number,
-	progressByUser: { [number]: number }
+	progressByUser: { [number]: number },
+	final: boolean?
 )
 	self._sampleAccumSec += dt
-	while self._sampleAccumSec >= GhostCodec.SAMPLE_DT_SEC do
-		self._sampleAccumSec -= GhostCodec.SAMPLE_DT_SEC
+	while self._sampleAccumSec + 1e-9 >= GhostCodec.SAMPLE_DT_SEC do
+		self._sampleAccumSec = math.max(0, self._sampleAccumSec - GhostCodec.SAMPLE_DT_SEC)
 		for uid, samples in pairs(self._activeSamplesByUser) do
 			if #samples < GhostCodec.MAX_SAMPLES then
 				local p = progressByUser[uid]
@@ -198,6 +214,17 @@ function GhostReplayService.StepSampling(
 				end
 			end
 		end
+	end
+	if final then
+		-- Preserve each actual endpoint, including shorter glides and non-maximal scores.
+		for uid, samples in self._activeSamplesByUser do
+			local p = progressByUser[uid]
+			if type(p) == "number" then
+				local extra = if self._sampleAccumSec > 1e-9 then 1 else 0
+				samples[math.min(#samples + extra, GhostCodec.MAX_SAMPLES)] = math.clamp(p, 0, 1)
+			end
+		end
+		self._sampleAccumSec = 0
 	end
 end
 

@@ -46,7 +46,7 @@ end
 function AssetTemplateResolver.HasImportedTemplate(logicalKey: string): boolean
 	local folder = ServerStorage:FindFirstChild(TEMPLATES_FOLDER_NAME)
 	local item = WorldTheme.FindProp(logicalKey) or (folder and folder:FindFirstChild(logicalKey))
-	return item ~= nil and (item:IsA("Model") or item:IsA("BasePart"))
+	return item ~= nil and item.Archivable and (item:IsA("Model") or item:IsA("BasePart"))
 end
 
 local function addPart(
@@ -824,8 +824,9 @@ function AssetTemplateResolver.SpawnModel(logicalKey: string, opts: SpawnModelOp
 	local canCollide = (opts ~= nil and opts.canCollide == true)
 
 	-- Priority 1: Hot-Swap Production Template inside ServerStorage.AssetTemplates/<logicalKey>
-	local imported = WorldTheme.FindProp(logicalKey) or templatesFolder:FindFirstChild(logicalKey)
-	if imported and (imported:IsA("Model") or imported:IsA("BasePart")) then
+	local seasonal = WorldTheme.FindProp(logicalKey)
+	local imported = seasonal or templatesFolder:FindFirstChild(logicalKey)
+	if imported and imported.Archivable and (imported:IsA("Model") or imported:IsA("BasePart")) then
 		local model: Model
 		if imported:IsA("Model") then
 			model = imported:Clone()
@@ -841,7 +842,13 @@ function AssetTemplateResolver.SpawnModel(logicalKey: string, opts: SpawnModelOp
 		for _, desc in ipairs(model:GetDescendants()) do
 			if desc:IsA("BasePart") then
 				desc.Anchored = true
-				desc.CanCollide = canCollide
+				if seasonal then
+					desc.CanCollide = false
+					desc.CanTouch = false
+					desc.CanQuery = false
+				else
+					desc.CanCollide = canCollide
+				end
 				if desc.Name == "KineticCore" then
 					desc:SetAttribute("KineticCore", true)
 				end

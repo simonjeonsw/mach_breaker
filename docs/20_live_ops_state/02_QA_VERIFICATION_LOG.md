@@ -920,3 +920,11 @@ verify_all exit 0. Studio desktop, one player with bots. No input left wallet at
 - Default friendly route now includes both timing packs. All 9 gates and 51 Lune tests passed, including 100 target decks, one-sided and rapid fire, repeated jumps, idle input, controls and five-round progression. Build inspection compiled 100 scripts and found five registered packs. No seasonal model files were present.
 - Synthetic queue and scoring run completed 10,000 cups and 50,000 rounds. The independent timing sweep alternated 30/60 steps per second with generated delays and ±80 ms jitter. At 600 ms, hurdle completion changed from 0/120 to 120/120 after widening the jump window from ±250 to ±340 ms and moving takeoff earlier. At level 5, 113/120 hurdle and 86/120 range runs qualified at that delay. The range schedule deliberately inserted wrong-side attempts. These are scripted inputs, not device measurements or player statistics.
 - Studio, physical device, multiplayer and visual checks remain pending by request. Do not treat this build as release approved.
+
+## 2026-12-29 KST · Review_v3 로컬 검증
+
+- e22e995에서 적용 직후 46개 파일 해시 일치. 첫 verify에서 Selene이 테스트의 assert 메시지 누락 58건과 중복된 Lune 경로 require 진단 1건을 보고했다. runner에 실패 문구를 추가하고 SprintStanding을 두 테스트가 공유하도록 변경했다. 나머지 45개 파일은 v3 해시와 일치한다.
+- python -B tools/qa.py quick, simulate, verify 모두 종료 0. 번역 228키, 회귀 65/65, 합성 컵 10,000회·50,000라운드, 9단계 통과. Selene 오류·경고 0, 빌드 101스크립트·5팩, 선택 시즌 모델 0개. 별도 Review_v3 Python 10건, 수식 검사와 Lune 대기열 5건·테마 8건·재생 15건 통과.
+- Studio 로컬 복사본에서 한국어 단독 플레이. iPhone 7 가로 666×374 달리기 10.64초. 초기·탑승·카운트다운·경기·중간·판정·복귀 표본에서 버튼 겹침과 텍스트 잘림 0건. 210프레임 평균 60 FPS, p95 19ms, 최장 24ms. 첫 달리기에서 바로 참가로 바뀌었다.
+- 데스크톱 1505×562 접속 시 HUD 생성 전부터 151프레임 동안 경기 위젯 오노출 0건. 중앙 입력 1회로 활공 159.7m, 8위 기준 미달, 완주 +25코인. 두 환경의 측정 화면에서 패널·버튼 교차와 정렬 오류 0건. Chat·PlayerList 활성 상태와 화면을 확인했고 포드 간판 3개 전방 여유는 각각 3.5스터드였다. 검사 코드 제거, 기기 설정 복원.
+- Studio에서 API 저장 불가 안내와 ProfileStore.Mock 사용을 확인했다. 실저장·결제, 실기기 터치, 다인 5종목 재대결, 동일 계정 복귀, 실물 시즌 모델은 미검증이다.

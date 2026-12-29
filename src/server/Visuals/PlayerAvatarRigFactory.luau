@@ -4,7 +4,6 @@
 -- with welded eye-comfortable KineticCore waist/foot halo and standard/custom R15 Run & Idle animation IDs.
 -- AI Bots spawn stylized futuristic exosuit NPC models via AssetTemplateResolver so humans vs. AI read clearly.
 
-local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local ActiveProfile = require(ReplicatedStorage.Shared.Profiles.ActiveProfile)
@@ -70,16 +69,7 @@ local function clonePlayerCharacterSafely(player: Player): Model?
 		end
 	end
 
-	-- Fallback: load official Roblox user avatar model when UserId > 0 (published/online Studio)
-	if player.UserId > 0 then
-		local ok, created = pcall(function()
-			return Players:CreateHumanoidModelFromUserId(player.UserId)
-		end)
-		if ok and created and created:IsA("Model") then
-			return created
-		end
-	end
-
+	-- Keep Prepare synchronous. CreateRunnerModel already has a local skin fallback.
 	return nil
 end
 

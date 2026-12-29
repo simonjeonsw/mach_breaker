@@ -560,7 +560,8 @@ function TurboSprintServer.Prepare(
 			isRanked,
 			self._baseRendaCfg,
 			self._baseSprintCfg,
-			self._baseComboCfg
+			self._baseComboCfg,
+			matchConfig.modeId
 		)
 
 		local renda = RendaPhysics.NewState(bundle.runtime.initialLaunchNorm)
@@ -668,9 +669,10 @@ function TurboSprintServer.Step(
 	if self._timeoutLocked then
 		return true
 	end
-	if elapsedSec >= self._eventDurationSec then
-		self:LockUnfinishedOnTimeout()
-		return true
+	local lastStep = elapsedSec >= self._eventDurationSec
+	if lastStep then
+		dt = math.clamp(self._eventDurationSec - (elapsedSec - dt), 0, dt)
+		elapsedSec = self._eventDurationSec
 	end
 
 	-- Determine current leader position for Casual Lag-Assist LUT
@@ -789,7 +791,10 @@ function TurboSprintServer.Step(
 		end
 	end
 
-	return allFinished or (elapsedSec >= self._eventDurationSec)
+	if lastStep then
+		self:LockUnfinishedOnTimeout()
+	end
+	return allFinished or lastStep
 end
 
 function TurboSprintServer.GetSnapshot(

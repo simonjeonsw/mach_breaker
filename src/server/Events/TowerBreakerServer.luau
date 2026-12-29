@@ -1,4 +1,6 @@
 --!strict
+local ArchetypePassives =
+	require(game:GetService("ReplicatedStorage").Shared.MathCore.ArchetypePassives)
 -- Authoritative Event 02 Implementation: Tower Breaker (Uncapped Zero-Drag Cumulative Mash)
 -- Implements IEventModule; spawns 8-lane Greybox reinforced monolith towers whose slabs shatter visually.
 
@@ -25,6 +27,7 @@ export type BreakerLaneState = {
 	rankedValid: boolean,
 	rigPart: Instance?,
 	towerPart: BasePart?,
+	shownSlabs: number?,
 }
 
 local LANE_SPACING_STUDS = ActiveProfile.arenaLayout.towerLaneSpacingStuds
@@ -164,7 +167,7 @@ function TowerBreakerServer.Prepare(
 	self._timeoutLocked = false
 	self._lanes = {}
 
-	local isRanked = (matchConfig.modeId == "RANKED_TIMETRIAL")
+	local normalize = not ArchetypePassives.AllowsPassives(matchConfig.modeId)
 	self:_spawnGreyboxArena()
 	local arena = self._arenaFolder :: Folder
 
@@ -176,7 +179,7 @@ function TowerBreakerServer.Prepare(
 		local laneCfg = TowerBreakerKinematics.ApplyArchetypeModifiers(
 			self._baseCfg,
 			entry.archetypeId,
-			isRanked,
+			normalize,
 			powerBonus,
 			weakPenalty
 		)
@@ -247,6 +250,7 @@ function TowerBreakerServer.Prepare(
 			rankedValid = true,
 			rigPart = rig,
 			towerPart = tower,
+			shownSlabs = laneCfg.totalSlabs,
 		}
 	end
 end
@@ -321,22 +325,34 @@ function TowerBreakerServer.Step(
 		return true
 	end
 
+	local botSteps = BotController.CountSteps(elapsedSec, dt)
 	local allFinished = true
 	for _, lane in pairs(self._lanes) do
-		TowerBreakerKinematics.Step(lane.breaker, dt)
-
-		if lane.roster.isBot and lane.bot and lane.botConfig and not lane.breaker.finished then
-			if lane.breaker.powerSmashReady then
-				self:_applyPulseToLane(lane, GameTypes.ACTION_CENTER, 1.0)
-			else
-				local botPulse = BotController.StepSkillPulse(lane.bot, dt, lane.botConfig)
-				if botPulse ~= GameTypes.ACTION_NONE then
-					self:_applyPulseToLane(lane, botPulse, 1.0)
+		if lane.roster.isBot and lane.bot and lane.botConfig then
+			for _ = 1, botSteps do
+				if lane.breaker.finished then
+					break
+				end
+				TowerBreakerKinematics.Step(lane.breaker, BotController.STEP_SEC)
+				if lane.breaker.powerSmashReady then
+					self:_applyPulseToLane(lane, GameTypes.ACTION_CENTER, 1.0)
+				else
+					local botPulse = BotController.StepSkillPulse(
+						lane.bot,
+						BotController.STEP_SEC,
+						lane.botConfig
+					)
+					if botPulse ~= GameTypes.ACTION_NONE then
+						self:_applyPulseToLane(lane, botPulse, 1.0)
+					end
 				end
 			end
+		else
+			TowerBreakerKinematics.Step(lane.breaker, dt)
 		end
 
-		if lane.towerPart then
+		if lane.towerPart and lane.shownSlabs ~= lane.breaker.slabsRemaining then
+			lane.shownSlabs = lane.breaker.slabsRemaining
 			local fracLeft = lane.breaker.slabsRemaining / math.max(1, lane.breakerCfg.totalSlabs)
 			local h = math.max(0.4, INITIAL_TOWER_HEIGHT * fracLeft)
 			local lx = laneX(lane.roster.laneIndex)
@@ -387,7 +403,7 @@ function TowerBreakerServer.GetSnapshot(
 			end
 			lanesOut[i] = {
 				laneIndex = i,
-				posNorm = math.clamp(lane.breaker.progressNorm, 0, 1),
+				posNorm = lane.breaker.slabsBroken / lane.breakerCfg.totalSlabs,
 				speedNorm = laneGaugeNorm,
 				isOverdrive = lane.breaker.powerSmashReady,
 				isFinished = lane.breaker.finished,
@@ -439,7 +455,10 @@ function TowerBreakerServer.EvaluateVerdicts(
 			table.insert(entries, {
 				laneIndex = i,
 				userId = lane.roster.userId,
-				incompleteReason = if lane.breaker.finishTimeSec then nil else "TIMEOUT",
+				incompleteReason = if lane.breaker.finishTimeSec
+					then nil
+					elseif lane.roster.isBot or lane.breaker.renda.hasInput then "TIMEOUT"
+					else "NO_START",
 				scoreValue = roundedTime,
 				rankedValid = lane.rankedValid,
 			})

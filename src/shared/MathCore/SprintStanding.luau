@@ -22,7 +22,8 @@ function SprintStanding.update(
 	lane: number,
 	meters: number,
 	now: number,
-	translate: ((string) -> string)?
+	translate: ((string) -> string)?,
+	finished: boolean?
 ): string?
 	local tr = translate or identity
 	local me = positions[lane]
@@ -33,7 +34,7 @@ function SprintStanding.update(
 	if #active < 2 or not me or me <= 0 then
 		return nil
 	end
-	if me >= 1 then
+	if finished == true or (finished == nil and me >= 1) then
 		return tr("FINISH")
 	end
 	local rank = 1

@@ -14,6 +14,8 @@
 
 [게임 설정](../../configs/profiles/hyper_stride_v1.json)의 `stagesOrEvents`에서 `enabledInVerticalSlice`를 끄면 서버 등록과 로비 선택에서 제외된다. 녹아웃의 `tournamentConfig.eventRotation`과 8→4→2 대진은 별도로 관리한다. `ActiveProfile.luau`와 `EventFactories.luau`는 자동 생성된다.
 
+검수 패치 적용 후 녹아웃 순서는 비어 있을 수 없다. 종목을 끌 때는 같은 변경에서 `tournamentConfig.eventRotation`에 남은 해당 ID도 제거한다. 반복 슬롯은 허용한다.
+
 ## 새 종목을 조정할 때
 
 | 팩 | 입력과 완주 | 점수 |
@@ -28,7 +30,7 @@
 1. 게임 설정의 `worldThemes.active`를 `orbital`, `winter`, `harvest`, `festival` 중 하나로 바꾼다. 추가 시즌은 `presets`에 `deck`, `trim`, `track` 색상 세 개를 `#RRGGBB`로 등록한다. 조작 신호와 금지 표적의 색은 유지한다.
 2. 선택 모델은 `assets_runtime/SeasonAssets/<테마 ID>/<논리 키>.rbxm`에 바닥 피벗을 가진 단일 Model로 둔다. Rojo가 `ServerStorage.SeasonAssets`로 연결한다. 예를 들어 `assets_runtime/SeasonAssets/winter/arena_range_backdrop.rbxm`이다. 폴더와 모델 이름은 대소문자를 구분한다.
 3. 로비의 `lobbySlots`는 `key`, `anchor`, `offset`(스터드), `yaw`(도), `scale`, `maxParts`로 관리한다. `building_lobby_backdrop`, `decor_lobby_east`, `prop_podium_gold`, `prop_podium_silver`, `prop_podium_bronze`가 등록돼 있다. `arena_hurdles_backdrop`, `arena_range_backdrop`은 각각 160파트 이하다. 달리기 소품은 [AssetRegistry](../../src/shared/AssetRegistry.luau)의 `prop_`, `arena_` 키를 따른다.
-4. 시즌 모델이 없으면 기본 `ServerStorage.AssetTemplates`를 찾는다. 대체 모델도 없으면 기존 구조물을 유지하거나 선택 장식을 생략한다. 로비 장식과 새 경기장 배경은 고정·비충돌로 복제한다. 스크립트·스폰·상호작용 객체를 모델에 포함하지 않는다. 미리보기는 일부 색상과 기본 구조만 보여준다.
+4. 시즌 모델이 없으면 기본 `ServerStorage.AssetTemplates`를 찾는다. 대체 모델도 없으면 기존 구조물을 유지하거나 선택 장식을 생략한다. 로비 장식과 새 경기장 배경은 고정·비충돌로 복제한다. 시즌 모델과 모든 자손은 Archivable이어야 한다. 표시되는 파트가 하나 이상 있어야 하며 달리기 소품은 키당 256파트 이하다. 시즌 소품의 충돌·터치·공간 쿼리는 끈다. 스크립트·스폰·상호작용 객체를 모델에 포함하지 않는다. 미리보기는 일부 색상과 기본 구조만 보여준다.
 
 ## 검증 순서
 

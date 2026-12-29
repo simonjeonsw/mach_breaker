@@ -5,6 +5,11 @@ local ServerStorage = game:GetService("ServerStorage")
 local themes = require(ReplicatedStorage.Shared.Profiles.ActiveProfile).worldThemes
 local palette = assert(themes.presets[themes.active], "Unknown world theme")
 
+local limits: { [string]: number } = { arena_range_backdrop = 160, arena_hurdles_backdrop = 160 }
+for _, slot in themes.lobbySlots do
+	limits[slot.key] = slot.maxParts
+end
+
 local WorldTheme = {
 	Id = themes.active,
 	Deck = Color3.fromHex(palette.deck),
@@ -27,25 +32,31 @@ function WorldTheme.FindProp(key: string): Model?
 	local root = ServerStorage:FindFirstChild("SeasonAssets")
 	local folder = root and root:FindFirstChild(WorldTheme.Id)
 	local model = folder and folder:FindFirstChild(key)
-	if
-		not model
-		or not model:IsA("Model")
-		or not model.Archivable
-		or not model:FindFirstChildWhichIsA("BasePart", true)
-	then
+	if not model or not model:IsA("Model") or not model.Archivable then
 		return nil
 	end
+	local parts = 0
+	local visible = false
+	local limit = limits[key] or 256
 	for _, child in model:GetDescendants() do
 		if
-			child:IsA("LuaSourceContainer")
+			not child.Archivable
+			or child:IsA("LuaSourceContainer")
 			or child:IsA("SpawnLocation")
 			or child:IsA("ProximityPrompt")
 			or child:IsA("ClickDetector")
 		then
 			return nil
 		end
+		if child:IsA("BasePart") then
+			parts += 1
+			if parts > limit then
+				return nil
+			end
+			visible = visible or child.Transparency < 1
+		end
 	end
-	return model
+	return if visible then model else nil
 end
 
 return WorldTheme

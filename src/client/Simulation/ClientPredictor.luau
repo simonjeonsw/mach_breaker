@@ -67,7 +67,7 @@ function ClientPredictor.new(): ClientPredictorInstance
 		launchBurstNorm = params.launchBurstNorm :: number,
 		minSpeedFloorNorm = params.minSpeedFloorNorm :: number,
 		maxSpeedNormPerSec = params.maxSpeedNormPerSec :: number,
-		lagAssistEnabled = true,
+		lagAssistEnabled = params.casualLagAssistEnabled :: boolean,
 		lagAssistMultipliers = params.lagAssistMultipliers :: { number },
 		strideCycleTriggerStuds = ActiveProfile.controlsAndFeel.strideCycleTriggerStuds,
 		archetypeSpeedMult = 1.0,
@@ -127,7 +127,8 @@ function ClientPredictor.ResetForHeat(self: ClientPredictorInstance, laneIndex: 
 		isRanked,
 		self._baseRendaCfg,
 		self._baseSprintCfg,
-		self._baseComboCfg
+		self._baseComboCfg,
+		self._modeId
 	)
 	self._rendaCfg = bundle.rendaCfg
 	self._sprintCfg = bundle.sprintCfg
@@ -210,6 +211,19 @@ function ClientPredictor.ReconcileSnapshot(
 		return
 	end
 
+	-- A predicted finish may precede the server. Only the authoritative bit ends playback.
+	if laneSnap.isFinished then
+		self._runner.posNorm = 1
+		self._runner.finished = true
+		self._runner.inOverdrive = false
+		self._active = false
+		return
+	end
+	if self._runner.finished then
+		self._runner.finished = false
+		self._runner.finishTimeSec = nil
+		self._runner.posNorm = math.min(laneSnap.posNorm, 1 - 1 / 65535)
+	end
 	local posError = laneSnap.posNorm - self._runner.posNorm
 	if math.abs(posError) >= 0.05 then
 		self._runner.posNorm = laneSnap.posNorm
@@ -230,6 +244,13 @@ function ClientPredictor.ReconcileSnapshot(
 end
 
 function ClientPredictor.GetState(self: ClientPredictorInstance): (number, number, number, boolean)
+	if
+		self._activeEventId == "slice_01_turbo_sprint"
+		and self._runner.finished
+		and not self._active
+	then
+		return self._runner.posNorm, 0, self._combo.stacks, false
+	end
 	local speed = if self._activeEventId == "slice_01_turbo_sprint"
 			and not RendaPhysics.CanAdvanceSprint(
 				self._renda,

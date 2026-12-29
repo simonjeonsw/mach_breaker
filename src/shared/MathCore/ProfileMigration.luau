@@ -141,6 +141,12 @@ local function isFiniteNonNegative(val: any): boolean
 	return type(val) == "number" and val == val and val ~= math.huge and val >= 0
 end
 
+function ProfileMigration.CanMigrate(raw: { [string]: any }): boolean
+	local version = raw.SchemaVersion
+	return version == nil
+		or (isFiniteNonNegative(version) and version % 1 == 0 and version <= CURRENT_SCHEMA_VERSION)
+end
+
 -- Idempotently migrates legacy SchemaVersion 0, 1, or 2 (or pre-reconciled/partial tables) to SchemaVersion 3.
 function ProfileMigration.Migrate(rawData: { [string]: any }): ProfileData
 	local template = ProfileMigration.CreateTemplate()

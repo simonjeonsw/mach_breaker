@@ -22,6 +22,12 @@ jobs:
             wally install
           fi
 
+      - name: Check generated profile and event factories
+        run: |
+          python3 -B -c "import sys; sys.path.insert(0, 'tools'); import qa; qa.check_locale()"
+          lune run tools/compile_profile
+          git diff --exit-code -- src/shared/Profiles/ActiveProfile.luau src/server/Events/EventFactories.luau
+
       - name: "[G-STATIC] Selene Lint"
         run: selene src/ tests/
 
@@ -48,3 +54,6 @@ jobs:
             echo "default.project.json not instantiated yet; run bootstrap_project.py"
             exit 1
           fi
+
+      - name: Inspect packaged scripts and season assets
+        run: lune run tools/qa/inspect_build

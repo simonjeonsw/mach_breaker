@@ -48,6 +48,7 @@ export type AeroGliderState = {
 	glideElapsedSec: number,
 	altitudeNorm: number, -- [0, 1] visual soar arc
 	progressNorm: number, -- [0, 1] total visual progress (0..0.25 runway, 0.25..1.0 canyon)
+	hasUserLaunch: boolean,
 	finished: boolean,
 	lockedOnTimeout: boolean,
 	triggeredOverdrive: boolean,
@@ -98,10 +99,15 @@ function AeroGliderKinematics.NewState(): AeroGliderState
 		glideElapsedSec = 0,
 		altitudeNorm = 0,
 		progressNorm = 0,
+		hasUserLaunch = false,
 		finished = false,
 		lockedOnTimeout = false,
 		triggeredOverdrive = false,
 	}
+end
+
+function AeroGliderKinematics.HasParticipated(state: AeroGliderState): boolean
+	return state.renda.hasInput or state.hasUserLaunch
 end
 
 function AeroGliderKinematics.ComputeAngleQuality(angleDeg: number, cfg: AeroGliderConfig): number
@@ -167,6 +173,9 @@ function AeroGliderKinematics.ApplyInputPulse(
 			and state.runwayElapsedSec >= cfg.runwayDurationSec * minFrac
 		then
 			local didLaunch = AeroGliderKinematics.TriggerLaunch(state, cfg, nil)
+			if didLaunch then
+				state.hasUserLaunch = true
+			end
 			return { wasCleanAlternating = false, launched = didLaunch }
 		end
 		return { wasCleanAlternating = false, launched = false }

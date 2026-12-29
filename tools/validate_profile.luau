@@ -109,7 +109,14 @@ local function validate(data: any)
 			assert(count > 0, "No playable candidates in " .. name)
 		end
 	end
-	checkIds(data.tournamentConfig.eventRotation)
+	local enabledSet: { [string]: boolean } = {}
+	for _, id in enabled do
+		enabledSet[id] = true
+	end
+	assert(#data.tournamentConfig.eventRotation > 0, "Empty tournament eventRotation")
+	for _, id in data.tournamentConfig.eventRotation do
+		assert(enabledSet[id], "Tournament rotation event not enabled: " .. id)
+	end
 	local previous = data.session.maxPlayersPerMatch + 1
 	for _, size in data.tournamentConfig.rounds do
 		assert(size >= 2 and size < previous and size % 1 == 0, "Invalid tournament bracket")

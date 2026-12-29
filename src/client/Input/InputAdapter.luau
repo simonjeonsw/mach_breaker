@@ -23,6 +23,7 @@ export type InputAdapterInstance = typeof(setmetatable(
 		_janitor: any,
 		_enabled: boolean,
 		_raceStartClock: number,
+		_round: number,
 		_seqId: number,
 		_onPulse: PulseCallback?,
 		_mashRemote: RemoteEvent?,
@@ -61,6 +62,7 @@ function InputAdapter.new(): InputAdapterInstance
 		_enabled = false,
 		_raceStartClock = 0,
 		_seqId = 0,
+		_round = -1,
 		_onPulse = nil :: PulseCallback?,
 		_mashRemote = nil :: RemoteEvent?,
 		_leftDown = false,
@@ -123,7 +125,7 @@ function InputAdapter.EmitPulse(self: InputAdapterInstance, actionMask: number)
 			seqId = self._seqId,
 			clientElapsedSec = elapsed,
 		})
-		self._mashRemote:FireServer(buf)
+		self._mashRemote:FireServer(buf, self._round)
 	end
 end
 
@@ -143,9 +145,10 @@ function InputAdapter.EmitDirectionalPulse(
 	self:EmitPulse(mask)
 end
 
-function InputAdapter.SetRaceActive(self: InputAdapterInstance, active: boolean)
+function InputAdapter.SetRaceActive(self: InputAdapterInstance, active: boolean, round: number?)
 	self._enabled = active
 	if active then
+		self._round = round or -1
 		self._raceStartClock = os.clock()
 		self._seqId = 0
 		self._leftDown = false

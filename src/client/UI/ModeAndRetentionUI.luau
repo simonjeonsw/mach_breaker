@@ -289,7 +289,7 @@ function ModeAndRetentionUI.Init(
 	gui.ResetOnSpawn = false
 	gui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
 	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-	gui.DisplayOrder = 15
+	gui.DisplayOrder = 28
 	gui.Parent = playerGui
 	self._janitor:Add(gui, "Destroy")
 	self._gui = gui
@@ -848,7 +848,9 @@ function ModeAndRetentionUI.SetActiveMode(
 	modeId: string,
 	selectedEventId: string?
 )
-	self._activeMode = modeId
+	if not self._isQueueBoarded then
+		self._activeMode = modeId
+	end
 	if type(selectedEventId) == "string" then
 		self._selectedEventId = selectedEventId
 	end
@@ -909,7 +911,7 @@ function ModeAndRetentionUI.UpdateProfile(self: ModeAndRetentionUIInstance, payl
 	if type(payload.dailyQuests) == "table" then
 		self._dailyQuests = payload.dailyQuests
 	end
-	if type(payload.modePreference) == "string" then
+	if not self._isQueueBoarded and type(payload.modePreference) == "string" then
 		self._activeMode = payload.modePreference
 		self:_renderModeButtons()
 	end

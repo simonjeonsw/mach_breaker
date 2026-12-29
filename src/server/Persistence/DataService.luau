@@ -162,13 +162,22 @@ function DataService._loadPlayer(self: DataServiceInstance, player: Player)
 		return
 	end
 
+	if not ProfileMigration.CanMigrate(profile.Data) then
+		profile:EndSession()
+		if player.Parent == Players then
+			player:Kick("Unsupported profile version. Please rejoin a newer server.")
+		end
+		return
+	end
 	profile:AddUserId(player.UserId)
 	-- TASK-041 [P0-3]: Migrate BEFORE Reconcile so legacy v0 fields (softCoins/prestigeMedals) are never shadowed by 0 defaults!
 	ProfileMigration.Migrate(profile.Data)
 	profile:Reconcile()
 
 	profile.OnSessionEnd:Connect(function()
-		self._profiles[player.UserId] = nil
+		if self._profiles[player.UserId] == profile then
+			self._profiles[player.UserId] = nil
+		end
 		if player.Parent == Players then
 			player:Kick("Profile session released on another server. Please rejoin.")
 		end

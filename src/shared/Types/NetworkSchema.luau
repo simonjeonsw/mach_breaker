@@ -148,6 +148,23 @@ function NetworkSchema.UnpackRaceSnapshot(buf: buffer): GameTypes.RaceSnapshot
 	}
 end
 
+function NetworkSchema.AcceptPulse(
+	mask: number,
+	seq: number,
+	last: number?,
+	round: any,
+	current: number
+): boolean
+	return round == current
+		and seq ~= last
+		and (
+			mask == GameTypes.ACTION_LEFT
+			or mask == GameTypes.ACTION_RIGHT
+			or mask == GameTypes.ACTION_BOTH
+			or mask == GameTypes.ACTION_CENTER
+		)
+end
+
 function NetworkSchema.PackMashPulse(packet: MashPulsePacket): buffer
 	local buf = buffer.create(NetworkSchema.MASH_PULSE_BYTES)
 	buffer.writeu8(buf, 0, bit32.band(packet.actionMask, 0xFF))

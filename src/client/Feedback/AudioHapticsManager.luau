@@ -31,6 +31,7 @@ export type AudioHapticsManagerInstance = typeof(setmetatable(
 		_hapticEffect: Instance?,
 		_muted: boolean,
 		_hapticSupported: boolean,
+		_hapticToken: number,
 	},
 	AudioHapticsManager
 ))
@@ -81,6 +82,7 @@ function AudioHapticsManager.new(): AudioHapticsManagerInstance
 		_hapticEffect = pooledHaptic,
 		_muted = false,
 		_hapticSupported = if ok and supported then true else false,
+		_hapticToken = 0,
 	}, AudioHapticsManager)
 end
 
@@ -110,10 +112,15 @@ function AudioHapticsManager._pulseHaptic(
 	end
 	-- Try Gamepad1 vibration when supported
 	if self._hapticSupported then
+		self._hapticToken += 1
+		local token = self._hapticToken
 		pcall(function()
 			HapticService:SetMotor(Enum.UserInputType.Gamepad1, Enum.VibrationMotor.Small, strength)
 		end)
 		task.delay(durationSec, function()
+			if token ~= self._hapticToken then
+				return
+			end
 			pcall(function()
 				HapticService:SetMotor(Enum.UserInputType.Gamepad1, Enum.VibrationMotor.Small, 0)
 			end)
@@ -129,6 +136,12 @@ end
 
 function AudioHapticsManager.SetMuted(self: AudioHapticsManagerInstance, muted: boolean)
 	self._muted = muted
+	if muted and self._hapticSupported then
+		self._hapticToken += 1
+		pcall(function()
+			HapticService:SetMotor(Enum.UserInputType.Gamepad1, Enum.VibrationMotor.Small, 0)
+		end)
+	end
 end
 
 function AudioHapticsManager.PlayCountdownTick(self: AudioHapticsManagerInstance, stepIndex: number)
@@ -195,6 +208,7 @@ function AudioHapticsManager.PlayFinishChime(self: AudioHapticsManagerInstance)
 end
 
 function AudioHapticsManager.Destroy(self: AudioHapticsManagerInstance)
+	self:SetMuted(true)
 	self._janitor:Cleanup()
 end
 

@@ -102,7 +102,7 @@ export type EnvironmentServiceInstance = typeof(setmetatable(
 		_warmupCooldown: { [number]: number },
 		_trainingCooldown: { [number]: number },
 		_trainingRewardCooldown: { [number]: number },
-		_parkedUserIds: { [number]: boolean },
+		_parkedUserIds: { [number]: number },
 		_warmupTokenByUser: { [number]: number },
 		_charConnections: { [number]: RBXScriptConnection },
 		_onShopBoothTriggered: ((player: Player) -> ())?,
@@ -150,7 +150,7 @@ function EnvironmentService.new(): EnvironmentServiceInstance
 		_warmupCooldown = {} :: { [number]: number },
 		_trainingCooldown = {} :: { [number]: number },
 		_trainingRewardCooldown = {} :: { [number]: number },
-		_parkedUserIds = {} :: { [number]: boolean },
+		_parkedUserIds = {} :: { [number]: number },
 		_warmupTokenByUser = {} :: { [number]: number },
 		_charConnections = {} :: { [number]: RBXScriptConnection },
 		_onShopBoothTriggered = nil :: ((player: Player) -> ())?,
@@ -684,7 +684,7 @@ function EnvironmentService._buildHeliosLobbyHub(self: EnvironmentServiceInstanc
 		if not player then
 			return
 		end
-		if self._parkedUserIds[player.UserId] == true then
+		if self._parkedUserIds[player.UserId] ~= nil then
 			return
 		end
 		local now = os.clock()
@@ -942,7 +942,7 @@ function EnvironmentService._buildHeliosLobbyHub(self: EnvironmentServiceInstanc
 			return
 		end
 		local player = Players:GetPlayerFromCharacter(char)
-		if not player or self._parkedUserIds[player.UserId] == true then
+		if not player or self._parkedUserIds[player.UserId] ~= nil then
 			return
 		end
 		local now = os.clock()
@@ -1033,6 +1033,9 @@ function EnvironmentService._buildHeliosLobbyHub(self: EnvironmentServiceInstanc
 
 	local smashLabelToken = 0
 	self._janitor:Add(smashPrompt.Triggered:Connect(function(player: Player)
+		if self:IsPlayerParked(player.UserId) then
+			return
+		end
 		local awarded = self:_tryAwardTrainingWarmup(player, "TrainingPad_Smash")
 		smashLabelToken += 1
 		local mySmashToken = smashLabelToken
@@ -1112,7 +1115,7 @@ function EnvironmentService._buildHeliosLobbyHub(self: EnvironmentServiceInstanc
 			return
 		end
 		local player = Players:GetPlayerFromCharacter(char)
-		if not player or self._parkedUserIds[player.UserId] == true then
+		if not player or self._parkedUserIds[player.UserId] ~= nil then
 			return
 		end
 		local now = os.clock()
@@ -1189,7 +1192,7 @@ function EnvironmentService.IsPlayerParked(
 	self: EnvironmentServiceInstance,
 	userId: number
 ): boolean
-	return self._parkedUserIds[userId] == true
+	return self._parkedUserIds[userId] ~= nil
 end
 
 function EnvironmentService.GetLobbySpawnCFrame(_self: EnvironmentServiceInstance): CFrame
@@ -1228,7 +1231,7 @@ function EnvironmentService.TeleportPlayerToRaceDeck(
 	player: Player,
 	laneIndex: number
 )
-	self._parkedUserIds[player.UserId] = true
+	self._parkedUserIds[player.UserId] = laneIndex
 	self._warmupTokenByUser[player.UserId] = (self._warmupTokenByUser[player.UserId] or 0) + 1
 	local char = player.Character
 	if not char then
@@ -1306,6 +1309,11 @@ function EnvironmentService._ensureCharacterInHub(
 		return
 	end
 	if not player.Parent or player.Character ~= char then
+		return
+	end
+	local lane = self._parkedUserIds[player.UserId]
+	if lane then
+		self:TeleportPlayerToRaceDeck(player, lane)
 		return
 	end
 	if

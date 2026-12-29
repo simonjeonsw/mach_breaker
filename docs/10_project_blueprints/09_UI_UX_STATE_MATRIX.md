@@ -1,5 +1,5 @@
 # UI/UX State Visibility Matrix & Governance Contract — Hyper Stride: Apex Games
-**Document Tier**: Tier 2 (Project Blueprint — Synchronized 1:1 with `v0.7.2-doors-pods-highspeed`)  
+**Document Tier** — Tier 2. Selected state updates for e22e995 and the proposed review patch. Studio validation pending.
 **Project Slug**: `hyper-stride` | **Profile ID**: `hyper_stride_v1`  
 **Skill Standard**: `.agent/skills/roblox-ui-ux-design-system/SKILL.md`  
 **Authoritative Code Mirrors**: `src/client/Bootstrap.client.luau`, `src/client/UI/*.luau`, `src/client/Feedback/VfxManager.luau`, `src/shared/MathCore/ResponsiveScaleMath.luau`
@@ -14,20 +14,22 @@ All interactive `ScreenGui` instances use `ResetOnSpawn = false`, `ScreenInsets 
 |---:|---|---|---|
 | **`1`** | `HyperStrideSpeedLines` | `VfxManager.luau` | Non-interactive full-bleed (`IgnoreGuiInset = true`) peripheral overdrive speed lines |
 | **`10`** | `HyperStrideHUD` | `HudController.luau` | Race `TopBar` (hidden in Lobby; shown ONLY during active races & spectating), L/R/Center touch pads, Cadence/Kinetic gauges, and compact **Bottom-Left Utility Strip** (`SFX: ON/OFF`, `VFX: High`) |
-| **`15`** | `HyperStrideRetentionUI` | `ModeAndRetentionUI.luau` | Bottom-left **Wallet Pill** (`Coins | Medals`) + Daily Quests toggle/drawer, bottom-center `LobbyEventBar` (shown ONLY when boarded/queued inside a Hyperloop Launch Pod), Server Broadcast Banner, Knockout Spectator Cheer panel (`LobbyModeBar` hidden in Lobby — modes are chosen physically via the 3 Launch Pods) |
-| **`20`** | `HyperStrideQueuePartyUI` | `QueueAndPartyUI.luau` | Minimal Bottom-Right Action Dock (`PARTY: SOLO | CREATE/JOIN`, `QUICK JOIN`, `INVITE +15%`) + Bottom-Center **DOORS-Style `PodBoardingDock`** (`BOARDED: <POD> (1/8) — LAUNCH IN 5s`, `[LAUNCH NOW!]`, `[EXIT POD]`) shown ONLY when boarded/queued |
-| **`25`** | `HyperStrideVerdictUI` | `PodiumAndVerdictUI.luau` | End-of-heat Verdict / Near-Miss modal, podium ranks 1–8, coins/medals breakdown, `RETRY HEAT` CTA (`"QUEUED FOR RETRY ✓"` repeat-click lock) |
+| **`20`** | `HyperStrideQueuePartyUI` | `QueueAndPartyUI.luau` | Party, quick join, FriendlyCup and PodBoardingDock |
+| **`25`** | `HyperStrideVerdictUI` | `PodiumAndVerdictUI.luau` | Results and server-confirmed retry votes. Only the final friendly event offers a rematch. |
+| **`28`** | `HyperStrideRetentionUI` | `ModeAndRetentionUI.luau` | Wallet, daily drawer, event selector or cup label, broadcast banner and spectator cheer panel |
 | **`30`** | `HyperStrideShopUI` | `ShopAndLoadoutUI.luau` | Full Archetype (`RACE AS: MY ROBLOX AVATAR` / `EXOSUIT SKIN` + `MINI: ON/OFF`) / Aura / Finish VFX / GamePass / DevProduct Shop & Loadout drawer (`ModalBackdrop` + `[X]` + `ESC`/`ButtonB` close, lazy `_dirty` render) |
 | **`32`** | `HyperStrideToastUI` | `ToastNotificationUI.luau` | Non-blocking animated top-center toast stack (`INFO` / `SUCCESS` / `WARN` / `COINS`, `Y=48px` in Lobby, `Y=82px` below `TopBar` when racing, max 3 stacked) |
 | **`35`** | `HyperStrideDevInspectorUI` | `StudioDevInspectorUI.luau` | Studio-only (`RunService:IsStudio()`) compact single-row **Top-Center** (`AnchorPoint(0.5, 0)`, `height=34px`) Dev Inspector in Lobby that auto-collapses & docks **Top-Right** (`UDim2.new(1, -14, 0, 6)`) when Race `TopBar` is active |
 
 ---
 
-## 2. Exhaustive 13-State UI Visibility & Interaction Matrix
+## 2. UI visibility and interaction
+
+The default FRIENDLY_SERIES uses five enabled events in order EV00, EV08, EV01, EV07 and EV02. Use the server route for classic and randomFive. Between events, show CupStatus during judging and hide the lobby controls during RESET. The final event offers REMATCH to participants. Confirm READY only from the server vote map. Knockout uses its own bracket and read-only spectator results.
 
 Legend: **ON** = Visible & interactive | **OFF** = Hidden / suppressed | **OPT** = Toggleable drawer allowed | **AUTO** = Triggered dynamically by telemetry/events.
 
-| State / Context | CoreGui (`PlayerList` + `Chat`) | Default Mobile `TouchGui` | `SpeedLines` (`1`) | `HUD` Race `TopBar` (`10`) | `HUD` Utility Strip (`10`) & Pads | `RetentionUI` Wallet, EventBar & Daily (`15`) | `RetentionUI` Spectator Cheer (`15`) | `QueuePartyUI` Action Dock & Boarding Dock (`20`) | `VerdictUI` (`25`) | `ShopUI` (`30`) | `DevInspectorUI` (`35`) |
+| State / Context | CoreGui (`PlayerList` + `Chat`) | Default Mobile `TouchGui` | `SpeedLines` (`1`) | `HUD` Race `TopBar` (`10`) | `HUD` Utility Strip (`10`) & Pads | `RetentionUI` Wallet, EventBar & Daily (`28`) | `RetentionUI` Spectator Cheer (`28`) | `QueuePartyUI` Action Dock & Boarding Dock (`20`) | `VerdictUI` (`25`) | `ShopUI` (`30`) | `DevInspectorUI` (`35`) |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | **`LOBBY_IDLE`** | ON | ON (Free Walk) | OFF | **OFF** *(85% Clear Lobby)* | Utility Strip ON (Bottom-Left); Pads OFF | Wallet ON, Daily OPT, `LobbyModeBar` OFF, `LobbyEventBar` OFF | OFF | Action Dock ON (Bottom-Right); **`PodBoardingDock` OFF** | OFF | OPT | Studio Only (Top-Center) |
 | **`LOBBY_QUEUED`** *(Boarded in Pod or Quick Joined)* | ON | ON (Free Walk) | OFF | **OFF** | Utility Strip ON (Bottom-Left); Pads OFF | Wallet ON, Daily OPT, `LobbyModeBar` OFF, **`LobbyEventBar` ON (Bottom-Center)** | OFF | Action Dock ON + **`PodBoardingDock` ON (Bottom-Center: `LAUNCH NOW!` / `EXIT POD`)** | OFF | OPT | Studio Only (Top-Center) |
@@ -38,12 +40,14 @@ Legend: **ON** = Visible & interactive | **OFF** = Hidden / suppressed | **OPT**
 | **`ACTIVE_EV01_RUNWAY`** *(Aero Glider Run-Up)* | **OFF** | **OFF** | AUTO | **ON** (Event 01 Runway) | Utility Strip ON; L/R Sprint Mash + Launch Angle Meter | OFF | OFF | OFF | OFF | OFF | Studio Only |
 | **`ACTIVE_EV01_GLIDING`** *(Aero Glider Flight)* | **OFF** | **OFF** | AUTO | **ON** (Event 01 Glide) | Utility Strip ON; `CenterTimingPad` hidden after liftoff; `ComboLabel` displays live gliding distance in meters vs. WR | OFF | OFF | OFF | OFF | OFF | Studio Only |
 | **`ACTIVE_EV02`** *(Tower Breaker)* | **OFF** | **OFF** | AUTO (Power Smash) | **ON** (Event 02 Power Charge) | Utility Strip ON; L/R Power Charge + Center Smash Trigger | OFF | OFF | OFF | OFF | OFF | Studio Only |
-| **`BRAKE_COAST`** *(Participant)* | **OFF** | **OFF** | OFF | **ON** (`FINISH!`) | Utility Strip ON; Final Telemetry Hold, Input Locked | OFF | OFF | OFF | OFF | OFF | Studio Only |
-| **`JUDGING`** *(Participant)* | **ON** | ON | OFF | **OFF** | Utility Strip ON; Pads OFF | Wallet ON, Daily OPT, **EventBar OFF** (`SetBarsHiddenForVerdict(true)`) | OFF | **OFF** *(No Overlap)* | **ON** (`RETRY HEAT` CTA) | OPT | Studio Only |
+| **`ACTIVE_EV08`** Hyper Hurdles | OFF | OFF | OFF | TimingHud, gate and penalty | Center jump only | OFF | OFF | OFF | OFF | OFF | Studio Only |
+| **`ACTIVE_EV07`** Reflex Range | OFF | OFF | OFF | TimingHud, target and score | Left and right, no press on HOLD | OFF | OFF | OFF | OFF | OFF | Studio Only |
+| **`BRAKE_COAST`** Participant | OFF | OFF | OFF | Finish or incomplete status | Input locked | OFF | OFF | OFF | OFF | OFF | Studio Only |
+| **`JUDGING`** Participant | ON | ON | OFF | OFF | Pads OFF | OFF | OFF | OFF | Result, retry only for eligible modes and rounds | OFF | Studio Only |
 | **`KNOCKOUT_SPECTATOR`** *(Eliminated, Round Active)* | **OFF** | ON (Cam Locked) | OFF | **ON** (`SPECTATING KNOCKOUT...` / `SPECTATOR CAM`) | Utility Strip ON; Pads OFF (No Input) | OFF | **ON** (Cam Prev/Next + Cheer Pick) | OFF | OFF | OFF | Studio Only |
-| **`RESET`** | **ON** | ON | OFF | **OFF** | Utility Strip ON; Pads OFF | Wallet ON, Daily OPT | OFF | Action Dock ON | OFF | OPT | Studio Only |
+| **`RESET`** | ON | ON | OFF | OFF | Pads OFF | Hidden between friendly events, otherwise lobby | OFF | Hidden between friendly events, otherwise lobby | OFF | Hidden between friendly events, otherwise lobby | Studio Only |
 
-> **Broadcast Banner (`HyperStrideRetentionUI` @ `DisplayOrder = 15`)**: Non-blocking top ticker (`NEW_WORLD_RECORD`, `TOURNAMENT_CHAMPION`, `SERVER_HYPE`) animates independently across all phases without intercepting pointer input.
+> **Broadcast Banner (`HyperStrideRetentionUI` @ `DisplayOrder = 28`)**: Non-blocking top ticker (`NEW_WORLD_RECORD`, `TOURNAMENT_CHAMPION`, `SERVER_HYPE`) animates independently across all phases without intercepting pointer input.
 
 ---
 
@@ -83,7 +87,7 @@ Driven by `src/shared/MathCore/ResponsiveScaleMath.luau` (`ComputeCanvasScaleFac
   - Gamepad parity: `ButtonL1 / ButtonR1`, `ButtonX / ButtonB`, `ButtonA`.
 - **Console Gamepad `GuiService.SelectedObject` Focus Map**:
   - **Open `HyperStrideShopUI` (`30`)**: `GuiService.SelectedObject = self._tabArchBtn`; on close, clear to `nil` if descendant.
-  - **Open `HyperStrideRetentionUI` Daily Drawer (`15`)**: `GuiService.SelectedObject = firstClaimBtn or dailyCloseBtn`; on close, clear to `nil` if descendant.
+  - **Open `HyperStrideRetentionUI` Daily Drawer (`28`)**: `GuiService.SelectedObject = firstClaimBtn or dailyCloseBtn`; on close, clear to `nil` if descendant.
   - **Show `HyperStrideVerdictUI` (`25`)**: `GuiService.SelectedObject = self._retryBtn`; on hide, clear to `nil` if descendant.
 
 ---
