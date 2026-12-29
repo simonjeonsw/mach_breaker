@@ -836,7 +836,6 @@ function MatchService._transition(
 				table.remove(verdicts, i)
 			end
 		end
-		local totalParticipants = #verdicts
 		local standings = if series
 			then FriendlySeries.Finish(
 				series,
@@ -846,7 +845,13 @@ function MatchService._transition(
 			)
 			else nil
 
-		for rank, v in ipairs(verdicts) do
+		for index, v in ipairs(verdicts) do
+			local rank, podiumBonus = VerdictEngine.PodiumAward(
+				self._activeMode,
+				verdicts,
+				index,
+				rewards.podiumBonusCoins
+			)
 			if v.userId ~= nil or v.laneIndex == 1 then
 				print(
 					string.format(
@@ -938,16 +943,7 @@ function MatchService._transition(
 					end
 				end
 
-				-- Fix #3 (TASK-040): Podium bonus ONLY when QUALIFIED/WR in non-Ranked multi-racer heat (>= 2 lanes)
-				local podiumBonus = rewards.podiumBonusCoins[rank]
-				if
-					podiumBonus
-					and VerdictEngine.IsPodiumBonusEligible(
-						self._activeMode,
-						v.verdict,
-						totalParticipants
-					)
-				then
+				if podiumBonus > 0 then
 					earned += self:_grantSafeCoins(v.userId, "match_completion", podiumBonus)
 				end
 

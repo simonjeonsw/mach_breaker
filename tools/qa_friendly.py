@@ -109,6 +109,7 @@ def validate(events, players, playlist=None):
             if any(v.get("dnf") for v in entries):
                 errors.append(f"R{r} timing fixture did not finish")
         scores = {}
+        first_cup_coins = {}
         for v in entries:
             uid = v["id"]
             if v.get("dnf") or uid not in expected:
@@ -118,6 +119,12 @@ def validate(events, players, playlist=None):
                 higher = (playlist["directions"][route[index]] == "higher_is_better"
                           if playlist else route[index] == EVENTS[1])
                 scores[uid] = v["score"] * (1 if higher else -1)
+                # Fresh Studio players share party bonuses and have no prior PB
+                # on this route. Rematches can legitimately pay different PBs.
+                if personal_results and r <= length:
+                    paid = first_cup_coins.setdefault(v["score"], v["coins"])
+                    if paid != v["coins"]:
+                        errors.append(f"R{r} unequal first-cup payout for tied score {v['score']}")
         if r > length and route[index] == EVENTS[1] and ids[2] in scores:
             errors.append("idle glider scored")
         before = totals.copy()

@@ -1341,7 +1341,7 @@
       ]
     },
     "src/server/Core/MatchService.luau": {
-      "lineCount": 1530,
+      "lineCount": 1526,
       "symbols": [
         {
           "line": 17,
@@ -1416,11 +1416,11 @@
           "symbol": "MatchService._transition"
         },
         {
-          "line": 1065,
+          "line": 1061,
           "symbol": "MatchService.Init"
         },
         {
-          "line": 1378,
+          "line": 1374,
           "symbol": "MatchService.Start"
         }
       ]
@@ -3303,7 +3303,7 @@
       ]
     },
     "src/shared/MathCore/VerdictEngine.luau": {
-      "lineCount": 240,
+      "lineCount": 276,
       "symbols": [
         {
           "line": 9,
@@ -3339,22 +3339,26 @@
         },
         {
           "line": 133,
+          "symbol": "VerdictEngine.PodiumAward"
+        },
+        {
+          "line": 169,
           "symbol": "VerdictEngine.CanClaimOfficialWorldRecord"
         },
         {
-          "line": 139,
+          "line": 175,
           "symbol": "VerdictEngine.IsStrictlyBetterScore"
         },
         {
-          "line": 149,
+          "line": 185,
           "symbol": "VerdictEngine.EvaluateSymmetricBatch"
         },
         {
-          "line": 211,
+          "line": 247,
           "symbol": "VerdictEngine.ClosestPlayer"
         },
         {
-          "line": 231,
+          "line": 267,
           "symbol": "VerdictEngine.ShowStanding"
         }
       ]
@@ -3589,7 +3593,7 @@
       ]
     },
     "tests/lune/runner.luau": {
-      "lineCount": 4553,
+      "lineCount": 4604,
       "symbols": [
         {
           "line": 71,
@@ -3636,31 +3640,35 @@
           "symbol": "stepRisingEdge"
         },
         {
-          "line": 3748,
+          "line": 3686,
+          "symbol": "check"
+        },
+        {
+          "line": 3799,
           "symbol": "timingSpec"
         },
         {
-          "line": 3905,
+          "line": 3956,
           "symbol": "run"
         },
         {
-          "line": 3951,
+          "line": 4002,
           "symbol": "draw"
         },
         {
-          "line": 4053,
+          "line": 4104,
           "symbol": "draw"
         },
         {
-          "line": 4312,
+          "line": 4363,
           "symbol": "reject"
         },
         {
-          "line": 4316,
+          "line": 4367,
           "symbol": "pay"
         },
         {
-          "line": 4457,
+          "line": 4508,
           "symbol": "receipt"
         }
       ]
@@ -3903,6 +3911,6 @@
       ]
     }
   },
-  "generatedAt": "2026-12-29T11:26:19.266482400+00:00",
+  "generatedAt": "2026-12-29T12:57:46.646020400+00:00",
   "generator": "tools/source_map_gen.luau"
 }

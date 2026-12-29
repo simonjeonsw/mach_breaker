@@ -1,7 +1,13 @@
 # Live Project Handoff State — Hyper Stride: Apex Games
 **Document Tier**: Tier 3 (Updated Every Session by Agent, Audited by Brain)
 
-## CURRENT · 2026-12-29 KST · Review_v3 적용
+## CURRENT · 2026-12-29 KST · 4인 친선전과 동점 입상 보너스
+
+- 8229447에서 친선전 동점자에게 레인 순서로 입상 보너스가 다르게 지급되는 현상을 재현했다. 사용자 결정에 따라 해당 순위 보너스를 합쳐 균등 분배하고 소수점은 버린다. [종목 설계와 예외 규칙](EVENT_PACKS_AND_THEMES_KO.md)에 다섯 종목의 설계와 판정 기준을 정리했다.
+- [QA 기록](02_QA_VERIFICATION_LOG.md) 참조. 수정 빌드 10d1ebf90c12에서 4인 시작, 이탈 후 3인 진행, 2인 재대결과 로비 복귀를 검증했다. 9단계와 회귀 66건 통과. main 커밋 및 origin/main 동기화 대상이며 Roblox 배포는 제외한다.
+- 다음은 실제 친구와 기기별 조작·재대결 의향을 확인하고 전경과 배경 FPS를 분리 측정한다. 동일 계정 복귀, 실저장·결제, 시즌 모델 검증은 남아 있다.
+
+## HISTORY · 2026-12-29 KST · Review_v3 적용
 
 - e22e995 기준 46개 파일에 재경기 개인 동의, 라운드별 입력 검증, 보상·판정, 봇·고스트, UI와 시즌 모델 검사를 적용했다. 로컬 Selene 검사에 맞춰 테스트 실패 문구와 공용 모듈 로딩을 정리했다. 사용자 요청으로 main에 커밋하고 origin/main에 푸시하는 범위다. Roblox 배포는 제외했다.
 - [검사 기록](02_QA_VERIFICATION_LOG.md) 참조. 9단계와 65개 회귀 검사, Studio 단독 달리기·활공을 확인했다. 다음은 동일 빌드 클라이언트로 5종목 친선전 2회와 선택 재대결을 검증한다. 입력에 라운드 인자가 추가되어 구버전 클라이언트와 혼용하지 않는다.

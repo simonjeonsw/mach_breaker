@@ -3680,6 +3680,57 @@ table.insert(tests, {
 	end,
 })
 table.insert(tests, {
+	name = "FriendlyCup_SharedPodium",
+	fn = function()
+		local bonuses = { 120, 80, 50 }
+		local function check(scores: { number }, expected: { number }, places: { number })
+			local entries: { VerdictEngine.SymmetricLaneInput } = {}
+			for lane, score in scores do
+				table.insert(entries, {
+					laneIndex = lane,
+					userId = lane,
+					scoreValue = score,
+					rankedValid = true,
+				})
+			end
+			local rows = VerdictEngine.EvaluateSymmetricBatch(entries, {
+				scoreDirection = "lower_is_better",
+				defaultWorldRecord = 9,
+				qualifyingMediumByLevel = { 16 },
+			}, "MEDIUM", 1, 9, "FRIENDLY_SERIES")
+			for index, row in rows do
+				local place, coins =
+					VerdictEngine.PodiumAward("FRIENDLY_SERIES", rows, index, bonuses)
+				assert(place == places[index], "wrong shared place")
+				assert(coins == expected[index], "wrong share at index " .. index)
+				local _, ranked =
+					VerdictEngine.PodiumAward("RANKED_TIMETRIAL", rows, index, bonuses)
+				assert(ranked == 0, "ranked bonus")
+				local casualRank, casual =
+					VerdictEngine.PodiumAward("CASUAL_HEAT", rows, index, bonuses)
+				local eligible = row.verdict == "QUALIFIED" and #rows >= 2
+				assert(
+					casualRank == index and casual == (if eligible then bonuses[index] or 0 else 0),
+					"casual changed"
+				)
+			end
+			return rows
+		end
+		check({ 15.38, 14.68, 14.68 }, { 100, 100, 50 }, { 1, 1, 3 })
+		check({ 11.65, 11.16, 11.65 }, { 120, 65, 65 }, { 1, 2, 2 })
+		check({ 11, 11, 11 }, { 83, 83, 83 }, { 1, 1, 1 })
+		check({ 10, 11, 12, 12 }, { 120, 80, 25, 25 }, { 1, 2, 3, 3 })
+		check({ 10, 11, 17, 17 }, { 120, 80, 0, 0 }, { 1, 2, 3, 3 })
+		check({ 11 }, { 0 }, { 1 })
+		local rows = check({ 11, 11 }, { 100, 100 }, { 1, 1 })
+		rows[2].incompleteReason = "TIMEOUT"
+		local _, finisher = VerdictEngine.PodiumAward("FRIENDLY_SERIES", rows, 1, bonuses)
+		local _, dnf = VerdictEngine.PodiumAward("FRIENDLY_SERIES", rows, 2, bonuses)
+		assert(finisher == 120 and dnf == 0, "timeout shared a podium slot")
+		return "shared places, integer shares, cutoff, eligibility and mode isolation"
+	end,
+})
+table.insert(tests, {
 	name = "Test_46_SprintBotPace",
 	fn = function()
 		local ai = ActiveProfile.aiBotController

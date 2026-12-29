@@ -128,6 +128,42 @@ function VerdictEngine.IsPodiumBonusEligible(
 	return isQualified and modeId ~= "RANKED_TIMETRIAL" and totalParticipants >= 2
 end
 
+-- The server supplies sorted verdicts after removing departures. Friendly ties
+-- share the occupied slots, including zero-value slots beyond the podium.
+function VerdictEngine.PodiumAward(
+	modeId: string,
+	verdicts: { GameTypes.LaneVerdict },
+	index: number,
+	bonuses: { number }
+): (number, number)
+	local lane = verdicts[index]
+	if lane.incompleteReason then
+		return index, 0
+	end
+	local first, last = index, index
+	if modeId == "FRIENDLY_SERIES" then
+		-- Use the exact official score, as in FriendlySeries.Score.
+		while first > 1 and verdicts[first - 1].scoreValue == lane.scoreValue do
+			first -= 1
+		end
+		while last < #verdicts do
+			local nextLane = verdicts[last + 1]
+			if nextLane.incompleteReason or nextLane.scoreValue ~= lane.scoreValue then
+				break
+			end
+			last += 1
+		end
+	end
+	if not VerdictEngine.IsPodiumBonusEligible(modeId, lane.verdict, #verdicts) then
+		return first, 0
+	end
+	local pool = 0
+	for rank = first, last do
+		pool += bonuses[rank] or 0
+	end
+	return first, math.floor(pool / (last - first + 1))
+end
+
 -- TASK-040B Fix #2: Official World Records (+3 Apex Medals & WR persistence) are strictly
 -- eligible in normalized RANKED_TIMETRIAL with an anti-macro-clean run (rankedValid == true).
 function VerdictEngine.CanClaimOfficialWorldRecord(modeId: string, rankedValid: boolean): boolean
