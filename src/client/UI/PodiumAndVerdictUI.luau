@@ -33,6 +33,9 @@ export type PodiumAndVerdictUIInstance = typeof(setmetatable(
 		_cupStatus: TextLabel?,
 		_retryBtn: TextButton?,
 		_retryClicked: boolean,
+		_reviewBtn: TextButton?,
+		_lastGP: any,
+		_reviewOpen: boolean,
 	},
 	PodiumAndVerdictUI
 ))
@@ -49,6 +52,9 @@ function PodiumAndVerdictUI.new(): PodiumAndVerdictUIInstance
 		_cupStatus = nil :: TextLabel?,
 		_retryBtn = nil :: TextButton?,
 		_retryClicked = false,
+		_reviewBtn = nil :: TextButton?,
+		_lastGP = nil :: any,
+		_reviewOpen = false,
 	}, PodiumAndVerdictUI)
 end
 
@@ -64,7 +70,12 @@ function PodiumAndVerdictUI._resetRetryButton(self: PodiumAndVerdictUIInstance)
 	end
 end
 
-function PodiumAndVerdictUI.Init(self: PodiumAndVerdictUIInstance, onRetryHeat: () -> ())
+function PodiumAndVerdictUI.Init(
+	self: PodiumAndVerdictUIInstance,
+	onRetryHeat: () -> (),
+	dock: Frame,
+	refresh: () -> ()
+)
 	local localPlayer = Players.LocalPlayer
 	if not localPlayer then
 		return
@@ -83,6 +94,25 @@ function PodiumAndVerdictUI.Init(self: PodiumAndVerdictUIInstance, onRetryHeat: 
 	gui.Parent = playerGui
 	self._janitor:Add(gui, "Destroy")
 	self._gui = gui
+	local review = Instance.new("TextButton")
+	review.Name = "GrandPrixResults"
+	review.Visible = false
+	review.LayoutOrder = 5
+	review.Size =
+		UDim2.fromOffset(152, if UserInputService.TouchEnabled then UITheme.TouchTarget else 32)
+	review.BackgroundColor3 = UITheme.Colors.PrimaryCobalt
+	review.TextColor3 = UITheme.Colors.TextPrimary
+	review.Font = Enum.Font.GothamBold
+	review.TextSize = 14
+	review.Parent = dock
+	local reviewCorner = Instance.new("UICorner")
+	reviewCorner.Parent = review
+	self._reviewBtn = review
+	self._janitor:Add(review, "Destroy")
+	self._janitor:Add(review.Activated:Connect(function()
+		self._reviewOpen = not self._reviewOpen
+		refresh()
+	end))
 
 	local touch = UserInputService.TouchEnabled
 	local target = if touch then UITheme.TouchTarget else 44
@@ -470,16 +500,15 @@ function PodiumAndVerdictUI.ShowVerdicts(
 			if localVerdict and not localVerdict.incompleteReason
 				then fmtScore(localVerdict.scoreValue)
 				else nil,
-			tr
+			tr,
+			cup
 		)
 		self._headline.Text = summary.title
 		self._headline.TextColor3 = if summary.winner
 			then UITheme.Colors.PositiveGreen
 			else UITheme.Colors.AccentGold
-		self._standingsLabel.TextSize = if #cup.rows <= 3
-			then 20
-			elseif #cup.rows <= 4 then 18
-			else 15
+		local size = if cup.grandPrix then cup.fieldSize else #cup.rows
+		self._standingsLabel.TextSize = if size <= 3 then 20 elseif size <= 4 then 18 else 15
 		self._standingsLabel.Text = summary.standings
 		self._nearMissLabel.Text = summary.hint
 		if self._cupStatus then
@@ -491,15 +520,86 @@ function PodiumAndVerdictUI.ShowVerdicts(
 					tr(nextPack.short),
 					tr(nextPack.hint)
 				)
+				elseif cup.grandPrix then tr("RESULT LOCKED  •  RETURNING TO LOBBY")
 				else ""
 		end
-		if final and self._retryBtn then
+		if cup.grandPrix and self._rewardLabel then
+			local history = tr("GRAND PRIX  •  FINAL")
+			if final and not cup.void then
+				for _, row in cup.rows do
+					if row.id == tostring(localUserId) then
+						history = string.format(
+							tr("GP  •  %s  =  %s pts"),
+							table.concat(row.history, " + "),
+							tostring(row.points)
+						)
+					end
+				end
+			end
+			self._rewardLabel.Text = if cup.void
+				then tr("NO WINNER")
+				elseif final then history
+				else tr("GRAND PRIX  •  POINTS ONLY")
+			if final or cup.void then
+				self._lastGP = {
+					title = summary.title,
+					hint = summary.hint,
+					standings = summary.standings,
+					size = self._standingsLabel.TextSize,
+					history = self._rewardLabel.Text,
+				}
+			end
+		end
+		if final and visibility.verdictRetry and self._retryBtn then
 			self._retryBtn.Text = tr("REMATCH CUP")
 		end
 	end
 	self._gui.Enabled = true
 	if UserInputService.GamepadEnabled and visibility.verdictRetry and self._retryBtn then
 		GuiService.SelectedObject = self._retryBtn
+	end
+end
+
+function PodiumAndVerdictUI.UpdateReview(
+	self: PodiumAndVerdictUIInstance,
+	v: UIStateResolver.UIVisibilityMap
+)
+	local state = UIStateResolver.Review(v, self._lastGP ~= nil, self._reviewOpen)
+	self._reviewOpen = state.card
+	if self._reviewBtn then
+		self._reviewBtn.Visible = state.button
+		self._reviewBtn.Text = if state.card then tr("CLOSE RESULTS") else tr("LAST GRAND PRIX")
+	end
+	if v.verdictModal then
+		return
+	end
+	if not state.card then
+		self:Hide()
+		return
+	end
+	local last = self._lastGP
+	if self._headline then
+		self._headline.Text = last.title
+		self._headline.TextColor3 = UITheme.Colors.AccentGold
+	end
+	if self._nearMissLabel then
+		self._nearMissLabel.Text = last.hint
+	end
+	if self._standingsLabel then
+		self._standingsLabel.Text = last.standings
+		self._standingsLabel.TextSize = last.size
+	end
+	if self._rewardLabel then
+		self._rewardLabel.Text = last.history
+	end
+	if self._retryBtn then
+		self._retryBtn.Visible = v.verdictRetry
+	end
+	if self._cupStatus then
+		self._cupStatus.Visible = v.verdictCupStatus
+	end
+	if self._gui then
+		self._gui.Enabled = state.card
 	end
 end
 

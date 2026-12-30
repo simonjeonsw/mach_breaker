@@ -99,6 +99,37 @@ local function validate(data: any)
 		end
 	end
 	local cfg = data.playlists
+	local gp = data.session.grandPrix
+	assert(
+		type(gp.enabled) == "boolean" and #gp.version > 0 and gp.recruitSec > 0,
+		"Invalid Grand Prix settings"
+	)
+	assert(
+		gp.minStart % 1 == 0
+			and gp.minRemaining % 1 == 0
+			and gp.minRemaining >= 2
+			and gp.minRemaining <= gp.minStart
+			and gp.minStart <= data.session.maxPlayersPerMatch,
+		"Invalid Grand Prix field"
+	)
+	assert(gp.level % 1 == 0 and gp.level >= 1 and gp.level <= 8, "Invalid Grand Prix level")
+	local seen = {}
+	for _, mode in data.session.gameModes do
+		assert(not seen[mode], "Duplicate game mode")
+		seen[mode] = true
+	end
+	for _, mode in
+		{
+			"CASUAL_HEAT",
+			"FRIENDLY_SERIES",
+			"KNOCKOUT_TOURNAMENT",
+			"RANKED_TIMETRIAL",
+			"GRAND_PRIX",
+		}
+	do
+		assert(seen[mode], "Missing game mode " .. mode)
+	end
+	assert(#data.session.gameModes == 5, "Unknown game mode")
 	assert(cfg.presets[cfg.active], "Unknown active playlist")
 	for name, spec in cfg.presets do
 		checkIds(spec.pool)

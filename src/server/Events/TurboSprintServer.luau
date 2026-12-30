@@ -5,6 +5,7 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Policy = require(ReplicatedStorage.Shared.MathCore.ModePolicy)
 
 local Janitor = require(ReplicatedStorage.Packages.Janitor)
 local ActiveProfile = require(ReplicatedStorage.Shared.Profiles.ActiveProfile)
@@ -548,7 +549,7 @@ function TurboSprintServer.Prepare(
 	self._timeoutLocked = false
 	self._lanes = {}
 
-	local isRanked = (matchConfig.modeId == "RANKED_TIMETRIAL")
+	local isRanked = Policy.normalized(matchConfig.modeId)
 	self:_spawnGreyboxArena()
 	local arena = self._arenaFolder :: Folder
 

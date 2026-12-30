@@ -33,6 +33,7 @@ export type UIVisibilityMap = {
 	raceProgressSecondaryMarker: boolean,
 	lobbyChromeDock: boolean, -- Single-owner Bottom-Left Lobby stack (Utility + Wallet + Shop + Daily)
 	friendlyJoin: boolean,
+	grandPrixJoin: boolean,
 	lobbyQueuePartyPanel: boolean, -- Bottom-Right Action Dock
 	podBoardingDock: boolean, -- Bottom-Center DOORS Boarding Dock
 	podEventSelectorBar: boolean, -- Bottom-Center Event Selector above Boarding Dock
@@ -47,6 +48,8 @@ export type UIVisibilityMap = {
 }
 
 local UIStateResolver = {}
+-- selene: allow(incorrect_standard_library_use)
+local Policy = require("./ModePolicy")
 
 function UIStateResolver.Resolve(ctx: UIContext): UIVisibilityMap
 	local phase = ctx.phase
@@ -68,7 +71,7 @@ function UIStateResolver.Resolve(ctx: UIContext): UIVisibilityMap
 		and isActiveRacePhase
 	local isParticipantJudging = ctx.isInHeat and phase == "JUDGING"
 	local isSpectatorJudging = isKnockoutSpectatorBase and phase == "JUDGING"
-	local between = ctx.modeId == "FRIENDLY_SERIES" and ctx.seriesFinal ~= true
+	local between = Policy.isSeries(ctx.modeId) and ctx.seriesFinal ~= true
 	local isVerdictState = isParticipantJudging or isSpectatorJudging
 	local isLobbyBrowsing = (
 		not (ctx.isInHeat and between and phase == "RESET")
@@ -107,6 +110,7 @@ function UIStateResolver.Resolve(ctx: UIContext): UIVisibilityMap
 		raceProgressSecondaryMarker = raceOrSpectating and not timing and not isGliderAirborne,
 		lobbyChromeDock = canBrowse,
 		friendlyJoin = isLobbyBrowsing and not ctx.isQueued,
+		grandPrixJoin = isLobbyBrowsing and not ctx.isQueued and Policy.gpEnabled,
 		lobbyQueuePartyPanel = isLobbyBrowsing,
 		podBoardingDock = isLobbyBrowsing and ctx.isQueued,
 		podEventSelectorBar = isLobbyBrowsing and ctx.isQueued,
@@ -114,11 +118,17 @@ function UIStateResolver.Resolve(ctx: UIContext): UIVisibilityMap
 		dailyDrawer = canBrowse and ctx.activeDrawer == "DAILY",
 		verdictModal = isVerdictState,
 		verdictReadOnlySpectator = isSpectatorJudging,
-		verdictRetry = isParticipantJudging and not between and ctx.modeId ~= "KNOCKOUT_TOURNAMENT",
-		verdictCupStatus = isVerdictState and (between or ctx.modeId == "KNOCKOUT_TOURNAMENT"),
+		verdictRetry = isParticipantJudging and Policy.retryAction(ctx.modeId, not between) ~= nil,
+		verdictCupStatus = isVerdictState
+			and (between or ctx.modeId == "KNOCKOUT_TOURNAMENT" or ctx.modeId == "GRAND_PRIX"),
 		spectatorCheerPanel = isActiveSpectator,
 		devInspectorRaceOverlap = raceOrSpectating,
 	}
+end
+
+function UIStateResolver.Review(v: UIVisibilityMap, hasResult: boolean, requested: boolean)
+	local available = hasResult and v.grandPrixJoin and not v.shopDrawer and not v.dailyDrawer
+	return { button = available, card = available and requested }
 end
 
 return UIStateResolver

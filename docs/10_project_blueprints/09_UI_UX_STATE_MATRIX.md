@@ -1,4 +1,7 @@
 # UI/UX State Visibility Matrix & Governance Contract — Hyper Stride: Apex Games
+
+See [competition screens and controls](11_COMPETITION_DESIGN_KO.md#화면-구성과-조작) for the five-mode design. The local pilot exposes Grand Prix next to Friendly Cup and a read-only last result in the lobby. Ranked time trials, knockout and GP never show retry. GP keeps its next-event or locked-result label in that slot.
+
 **Document Tier** — Tier 2. Selected state updates for e22e995 and the proposed review patch. Studio validation pending.
 **Project Slug**: `hyper-stride` | **Profile ID**: `hyper_stride_v1`  
 **Skill Standard**: `.agent/skills/roblox-ui-ux-design-system/SKILL.md`  

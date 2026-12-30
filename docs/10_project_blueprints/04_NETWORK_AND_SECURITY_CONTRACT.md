@@ -1,4 +1,7 @@
 # Network Packet, Anti-Exploit & Policy Contract — Hyper Stride: Apex Games
+
+The [competition protocol](11_COMPETITION_DESIGN_KO.md#통신과-저장) adds competitionId and revision to state and verdict messages. State carries the GP rulesVersion and the result includes series.status, history per ranked row and unplaced entrants. Only casual and final friendly results issue retry status. A retry must match the current round and any supplied competitionId. The original binary codecs are unchanged.
+
 **Document Tier**: Tier 2 (Project Blueprint — Frozen Prior to Phase 2)  
 **Project Slug**: `hyper-stride` | **Profile ID**: `hyper_stride_v1`  
 **SSOT Config Ref**: `configs/profiles/hyper_stride_v1.json`

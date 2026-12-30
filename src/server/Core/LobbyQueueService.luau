@@ -13,6 +13,7 @@ local ActiveProfile = require(ReplicatedStorage.Shared.Profiles.ActiveProfile)
 local GameTypes = require(ReplicatedStorage.Shared.Types.GameTypes)
 local Remotes = require(ReplicatedStorage.Shared.Network.Remotes)
 local QueueManager = require(ReplicatedStorage.Shared.MathCore.QueueManager)
+local Policy = require(ReplicatedStorage.Shared.MathCore.ModePolicy)
 local PodZoneMath = require(ReplicatedStorage.Shared.MathCore.PodZoneMath)
 local SanityValidator = require(script.Parent.Parent.Security.SanityValidator)
 local EnvironmentService = require(script.Parent.EnvironmentService)
@@ -38,6 +39,7 @@ export type LobbyQueueServiceInstance = typeof(setmetatable(
 		_joinedViaPod: { [number]: boolean },
 		_podPollAccumSec: number,
 		_countdownModeId: GameTypes.GameModeId?,
+		_gpElapsed: number,
 		_countdownRemainingSec: number,
 		_instantStartUserId: number?,
 		_selectedEventByMode: { [string]: string },
@@ -66,6 +68,7 @@ function LobbyQueueService.new(): LobbyQueueServiceInstance
 		_joinedViaPod = {} :: { [number]: boolean },
 		_podPollAccumSec = 0,
 		_countdownModeId = nil :: GameTypes.GameModeId?,
+		_gpElapsed = 0,
 		_countdownRemainingSec = 0,
 		_instantStartUserId = nil :: number?,
 		_selectedEventByMode = {
@@ -95,6 +98,7 @@ end
 function LobbyQueueService.SetMatchBusy(self: LobbyQueueServiceInstance, busy: boolean)
 	self._matchIsBusy = busy
 	if not busy then
+		table.clear(self._state.locked)
 		-- Refresh idle timers for players currently in Lobby so auto-queue counts cleanly from Lobby entry
 		local now = os.clock()
 		for _, p in ipairs(Players:GetPlayers()) do
@@ -162,6 +166,9 @@ function LobbyQueueService.EnqueuePlayerForRetry(
 	modeId: GameTypes.GameModeId,
 	eventId: string?
 )
+	if not Policy.retryAction(modeId, true) then
+		return
+	end
 	if modeId ~= "FRIENDLY_SERIES" and type(eventId) == "string" and Catalog.packs[eventId] then
 		self._playerSelectedEvent[player.UserId] = eventId
 	end
@@ -219,41 +226,7 @@ end
 function LobbyQueueService._pickNextCountdownMode(
 	self: LobbyQueueServiceInstance
 ): GameTypes.GameModeId?
-	local counts = QueueManager.GetQueueCounts(self._state)
-	local friendly = counts.FRIENDLY_SERIES or 0
-	if self._countdownModeId == "FRIENDLY_SERIES" and friendly > 0 then
-		return "FRIENDLY_SERIES"
-	end
-	local cCasual = counts["CASUAL_HEAT"] or 0
-	local cCup = counts["KNOCKOUT_TOURNAMENT"] or 0
-	local cRanked = counts["RANKED_TIMETRIAL"] or 0
-
-	if self._countdownModeId == "CASUAL_HEAT" and cCasual > 0 then
-		return "CASUAL_HEAT"
-	elseif self._countdownModeId == "KNOCKOUT_TOURNAMENT" and cCup > 0 then
-		return "KNOCKOUT_TOURNAMENT"
-	elseif self._countdownModeId == "RANKED_TIMETRIAL" and cRanked > 0 then
-		return "RANKED_TIMETRIAL"
-	end
-
-	local bestMode: GameTypes.GameModeId? = nil
-	local bestCount = 0
-	if cCasual > bestCount then
-		bestCount = cCasual
-		bestMode = "CASUAL_HEAT"
-	end
-	if cCup > bestCount then
-		bestCount = cCup
-		bestMode = "KNOCKOUT_TOURNAMENT"
-	end
-	if friendly > bestCount then
-		bestMode = "FRIENDLY_SERIES"
-		bestCount = friendly
-	end
-	if cRanked > bestCount then
-		bestMode = "RANKED_TIMETRIAL"
-	end
-	return bestMode
+	return QueueManager.NextReady(self._state, self._countdownModeId)
 end
 
 function LobbyQueueService._syncGateDisplays(self: LobbyQueueServiceInstance)
@@ -321,6 +294,9 @@ function LobbyQueueService._broadcastQueueSync(self: LobbyQueueServiceInstance, 
 
 	local packet = {
 		counts = counts,
+		gpRemaining = math.ceil(
+			math.max(0, ActiveProfile.session.grandPrix.recruitSec - self._gpElapsed)
+		),
 		countdownModeId = self._countdownModeId,
 		countdownRemainingSec = if self._countdownModeId
 			then math.max(0, self._countdownRemainingSec)
@@ -439,6 +415,10 @@ function LobbyQueueService.ConsumeReadyHeat(self: LobbyQueueServiceInstance): Re
 			ActiveProfile.session.maxPlayersPerMatch
 		)
 		for _, uid in ipairs(batch) do
+			self._state.locked[uid] = true
+			if modeId == "GRAND_PRIX" then
+				self._gpElapsed = 0
+			end
 			self._playerPodMode[uid] = nil
 			self._joinedViaPod[uid] = nil
 		end
@@ -498,7 +478,7 @@ function LobbyQueueService._refreshPodZones(self: LobbyQueueServiceInstance)
 		return
 	end
 	for _, z in ipairs(self._envService:GetPodZones()) do
-		if z.modeId == "FRIENDLY_SERIES" then
+		if z.modeId == "FRIENDLY_SERIES" or z.modeId == "GRAND_PRIX" then
 			continue
 		end
 		table.insert(self._podZones, {
@@ -528,21 +508,23 @@ function LobbyQueueService.Start(self: LobbyQueueServiceInstance)
 				if type(payload) ~= "table" or type(payload.action) ~= "string" then
 					return
 				end
+				if self._state.locked[player.UserId] then
+					return
+				end
 				self:TouchPlayerActivity(player.UserId)
 
 				if payload.action == "join" then
-					local targetMode: GameTypes.GameModeId? = nil
-					if payload.modeId == "FRIENDLY_SERIES" then
-						targetMode = "FRIENDLY_SERIES"
-					elseif payload.modeId == "CASUAL_HEAT" then
-						targetMode = "CASUAL_HEAT"
-					elseif payload.modeId == "KNOCKOUT_TOURNAMENT" then
-						targetMode = "KNOCKOUT_TOURNAMENT"
-					elseif payload.modeId == "RANKED_TIMETRIAL" then
-						targetMode = "RANKED_TIMETRIAL"
-					end
+					local targetMode: GameTypes.GameModeId? = if QueueManager.IsValidMode(
+							payload.modeId
+						)
+						then payload.modeId
+						else nil
 					if targetMode then
-						if type(payload.eventId) == "string" and Catalog.packs[payload.eventId] then
+						if
+							not Policy.isSeries(targetMode)
+							and type(payload.eventId) == "string"
+							and Catalog.packs[payload.eventId]
+						then
 							self._playerSelectedEvent[player.UserId] = payload.eventId
 						end
 						local ok, reason = self:_joinPlayerToMode(player, targetMode)
@@ -621,6 +603,9 @@ function LobbyQueueService.Start(self: LobbyQueueServiceInstance)
 					return
 				end
 				if type(payload) ~= "table" or type(payload.action) ~= "string" then
+					return
+				end
+				if self._state.locked[player.UserId] then
 					return
 				end
 				self:TouchPlayerActivity(player.UserId)
@@ -704,7 +689,10 @@ function LobbyQueueService.Start(self: LobbyQueueServiceInstance)
 			if #self._podZones > 0 then
 				for _, player in ipairs(Players:GetPlayers()) do
 					local uid = player.UserId
-					if self._envService and self._envService:IsPlayerParked(uid) then
+					if
+						self._state.locked[uid]
+						or (self._envService and self._envService:IsPlayerParked(uid))
+					then
 						self._playerPodMode[uid] = nil
 						continue
 					end
@@ -746,6 +734,33 @@ function LobbyQueueService.Start(self: LobbyQueueServiceInstance)
 			end
 		end
 
+		local gpQueue = self._state.queues.GRAND_PRIX
+		local gp = ActiveProfile.session.grandPrix
+		if #gpQueue == 0 then
+			self._gpElapsed = 0
+		elseif not self._matchIsBusy and #gpQueue < gp.minStart then
+			local before = math.floor(self._gpElapsed)
+			self._gpElapsed += dt
+			if self._gpElapsed >= gp.recruitSec then
+				for _, uid in table.clone(gpQueue) do
+					QueueManager.LeaveQueueSingle(self._state, uid)
+					local player = Players:GetPlayerByUserId(uid)
+					if player then
+						self:_sendClientNotice(
+							player,
+							"INFO",
+							"GP • Not enough players. Try Friendly Cup.",
+							4,
+							0
+						)
+					end
+				end
+				self._gpElapsed = 0
+				self:_broadcastQueueSync()
+			elseif math.floor(self._gpElapsed) ~= before then
+				self:_broadcastQueueSync()
+			end
+		end
 		local nextMode: GameTypes.GameModeId? = self:_pickNextCountdownMode()
 		if nextMode ~= nil then
 			local activeQMode: GameTypes.GameModeId = nextMode

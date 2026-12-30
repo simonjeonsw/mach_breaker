@@ -83,6 +83,10 @@ local equippedArchetypeId = "archetype_allrounder"
 local audioMuted = false
 local lastRoundNumber = -1
 local retryStatus: any = nil
+local lastRevision = 0
+local competitionId = 0
+local verdictRound = -1
+local gpStanding = ""
 local phaseStartClock = os.clock()
 local lastTournamentState: any = nil
 local lastLrMask = GameTypes.ACTION_NONE
@@ -181,10 +185,8 @@ local function reconcileSpectatorAndLobbyState()
 	shopUI:SetLobbyAllowed(v.lobbyChromeDock)
 	retentionUI:SetLobbyAllowed(v.lobbyChromeDock)
 	retentionUI:SetBarsHiddenForVerdict(v.verdictModal)
-	queuePartyUI:SetLobbyAllowed(v.lobbyQueuePartyPanel, v.friendlyJoin)
-	if not v.verdictModal then
-		verdictUI:Hide()
-	end
+	queuePartyUI:SetLobbyAllowed(v.lobbyQueuePartyPanel, v.friendlyJoin, v.grandPrixJoin)
+	verdictUI:UpdateReview(v)
 	if v.spectatorCheerPanel then
 		retentionUI:UpdateSpectatorState(
 			true,
@@ -258,8 +260,14 @@ end, function()
 end)
 
 verdictUI:Init(function()
-	remotes.ActionCommit:FireServer({ actionId = "RETRY_HEAT", roundNumber = lastRoundNumber })
-end)
+	if visibility().verdictRetry then
+		remotes.ActionCommit:FireServer({
+			actionId = "RETRY_HEAT",
+			roundNumber = lastRoundNumber,
+			competitionId = competitionId,
+		})
+	end
+end, hud:GetChromeDock(), reconcileSpectatorAndLobbyState)
 
 -- Fix #4 (TASK-040): Mutual Drawer Exclusion (opening Shop closes Daily Quests and vice versa)
 shopUI:Init(hud:GetChromeDock(), function(action: string, category: string, itemId: string)
@@ -308,6 +316,9 @@ retentionUI:Init(hud:GetChromeDock(), {
 })
 
 queuePartyUI:Init({
+	onGrandPrixJoin = function()
+		remotes.QueueAction:FireServer({ action = "join", modeId = "GRAND_PRIX" })
+	end,
 	onFriendlyJoin = function()
 		remotes.QueueAction:FireServer({ action = "join", modeId = "FRIENDLY_SERIES" })
 	end,
@@ -424,7 +435,7 @@ remotes.QueueSync.OnClientEvent:Connect(function(qPayload: any)
 		queued = myQueuedMode ~= nil
 		if changed then
 			local v = visibility()
-			queuePartyUI:SetLobbyAllowed(v.lobbyQueuePartyPanel, v.friendlyJoin)
+			queuePartyUI:SetLobbyAllowed(v.lobbyQueuePartyPanel, v.friendlyJoin, v.grandPrixJoin)
 		end
 		retentionUI:SetQueueBoardedState(queued, myQueuedMode)
 	end
@@ -444,6 +455,11 @@ remotes.StateSync.OnClientEvent:Connect(function(state: any)
 		return
 	end
 
+	if state.revision and state.revision <= lastRevision then
+		return
+	end
+	lastRevision = state.revision or lastRevision
+	competitionId = state.competitionId or 0
 	local prevPhase = currentPhase
 	local nextRound = if type(state.roundNumber) == "number"
 		then state.roundNumber
@@ -505,6 +521,9 @@ remotes.StateSync.OnClientEvent:Connect(function(state: any)
 	ghostRenderer:UpdateOccupiedLanes(localLaneIndex, lastActiveLanes)
 
 	if phaseChanged and currentPhase == "COUNTDOWN" then
+		if activeModeId ~= "GRAND_PRIX" or state.seriesIndex == 1 then
+			gpStanding = ""
+		end
 		gliderPhase = "RUNWAY"
 		hud:SetGliderPhase(gliderPhase)
 	end
@@ -541,10 +560,12 @@ remotes.StateSync.OnClientEvent:Connect(function(state: any)
 			if isSpectating
 				then tr("SPECTATING KNOCKOUT...")
 				elseif state.seriesIndex then string.format(
-					tr("CUP %d/%d  •  %s"),
+					if activeModeId == "GRAND_PRIX"
+						then tr("GP %d/%d  •  %s")
+						else tr("CUP %d/%d  •  %s"),
 					state.seriesIndex,
 					state.seriesTotal,
-					tr(Catalog.packs[activeEventId].short)
+					tr(Catalog.packs[activeEventId].short) .. gpStanding
 				)
 				elseif state.qualifyingTarget then string.format(
 					tr("TARGET  %.2fs"),
@@ -570,10 +591,12 @@ remotes.StateSync.OnClientEvent:Connect(function(state: any)
 			if isSpectating
 				then tr("SPECTATOR CAM")
 				elseif state.seriesIndex then string.format(
-					tr("CUP %d/%d  •  %s"),
+					if activeModeId == "GRAND_PRIX"
+						then tr("GP %d/%d  •  %s")
+						else tr("CUP %d/%d  •  %s"),
 					state.seriesIndex,
 					state.seriesTotal,
-					tr(Catalog.packs[activeEventId].short)
+					tr(Catalog.packs[activeEventId].short) .. gpStanding
 				)
 				elseif state.qualifyingTarget then string.format(
 					tr("BEAT  %.2fs"),
@@ -732,8 +755,19 @@ remotes.VerdictSync.OnClientEvent:Connect(function(payload: any)
 		not v.verdictModal
 		or payload.roundNumber ~= lastRoundNumber
 		or payload.eventId ~= activeEventId
+		or payload.competitionId ~= competitionId
+		or payload.modeId ~= activeModeId
+		or verdictRound == lastRoundNumber
 	then
 		return
+	end
+	verdictRound = lastRoundNumber
+	if payload.series and payload.series.grandPrix then
+		for _, row in payload.series.rows do
+			if row.id == tostring(localPlayer.UserId) then
+				gpStanding = string.format(tr(" • #%d / %s pts"), row.place, tostring(row.points))
+			end
+		end
 	end
 	local isSpecVerdict = v.verdictReadOnlySpectator
 	if not isSpecVerdict then

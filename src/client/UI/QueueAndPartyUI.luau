@@ -18,6 +18,7 @@ local UITheme = require(script.Parent.UITheme)
 
 export type QueueAndPartyCallbacks = {
 	onFriendlyJoin: () -> (),
+	onGrandPrixJoin: () -> (),
 	onQuickJoin: () -> (),
 	onStartNow: () -> (),
 	onLeaveQueue: () -> (),
@@ -37,6 +38,7 @@ local COLOR_WHITE = UITheme.Colors.TextPrimary
 
 local POD_DISPLAY_NAMES: { [string]: string } = {
 	FRIENDLY_SERIES = tr("FRIENDLY CUP"),
+	GRAND_PRIX = tr("GRAND PRIX"),
 	CASUAL_HEAT = tr("CASUAL 8P SHUTTLE"),
 	KNOCKOUT_TOURNAMENT = tr("KNOCKOUT CUP SHUTTLE"),
 	RANKED_TIMETRIAL = tr("RANKED GHOST POD"),
@@ -68,6 +70,7 @@ export type QueueAndPartyUIInstance = typeof(setmetatable(
 		_canStartNow: boolean,
 		_inParty: boolean,
 		_friendly: TextButton?,
+		_grandPrix: TextButton?,
 		_lobbyAllowed: boolean,
 	},
 	QueueAndPartyUI
@@ -101,6 +104,7 @@ function QueueAndPartyUI.new(): QueueAndPartyUIInstance
 		_canStartNow = true,
 		_inParty = false,
 		_friendly = nil :: TextButton?,
+		_grandPrix = nil :: TextButton?,
 		_lobbyAllowed = false,
 	}, QueueAndPartyUI)
 end
@@ -358,21 +362,35 @@ function QueueAndPartyUI.Init(self: QueueAndPartyUIInstance, callbacks: QueueAnd
 	local friendly = Instance.new("TextButton")
 	friendly.Name = "FriendlyCup"
 	friendly.Visible = false
-	friendly.AnchorPoint = Vector2.new(0.5, 1)
-	friendly.Position = UDim2.new(0.5, 0, 1, -8)
-	friendly.Size = UDim2.fromOffset(246, if touch then target else 28)
+	friendly.AnchorPoint = Vector2.new(0, 1)
+	friendly.Position = UDim2.new(0, 10, 1, -8)
+	friendly.Size = UDim2.fromOffset(120, if touch then target else 28)
 	friendly.BackgroundColor3 = COLOR_GOLD
 	friendly.TextColor3 = COLOR_DARK
 	friendly.Font = Enum.Font.GothamBlack
-	friendly.TextSize = 12
-	friendly.Text =
-		string.format(tr("FRIENDLY CUP  •  %d EVENTS  •  NO CUTS"), Catalog.friendlyCount)
+	friendly.TextSize = if touch then 13 else 11
+	friendly.Text = string.format(tr("FRIENDLY • %d EVENTS"), Catalog.friendlyCount)
 	friendly.Parent = panel
 	local fc = Instance.new("UICorner")
 	fc.CornerRadius = UDim.new(0, 7)
 	fc.Parent = friendly
 	self._friendly = friendly
 	self._janitor:Add(friendly.Activated:Connect(callbacks.onFriendlyJoin))
+	local grand = friendly:Clone()
+	grand.Name = "GrandPrix"
+	grand.AnchorPoint = Vector2.new(1, 1)
+	grand.Position = UDim2.new(1, -10, 1, -8)
+	grand.BackgroundColor3 = COLOR_COBALT
+	grand.TextColor3 = COLOR_WHITE
+	grand.TextSize = if touch then 12 else 10
+	grand.Text = string.format(
+		tr("GRAND PRIX • %d–%d\n3 MIN • POINTS ONLY"),
+		ActiveProfile.session.grandPrix.minStart,
+		ActiveProfile.session.maxPlayersPerMatch
+	)
+	grand.Parent = panel
+	self._grandPrix = grand
+	self._janitor:Add(grand.Activated:Connect(callbacks.onGrandPrixJoin))
 
 	local function submitTypedRoomCode()
 		if not self._roomCodeInput then
@@ -440,10 +458,14 @@ end
 function QueueAndPartyUI.SetLobbyAllowed(
 	self: QueueAndPartyUIInstance,
 	allowed: boolean,
-	friendlyJoin: boolean
+	friendlyJoin: boolean,
+	grandPrixJoin: boolean
 )
 	if self._friendly then
 		self._friendly.Visible = friendlyJoin
+	end
+	if self._grandPrix then
+		self._grandPrix.Visible = grandPrixJoin
 	end
 	self._lobbyAllowed = allowed
 	self:_syncVisibility()
@@ -491,6 +513,14 @@ function QueueAndPartyUI.UpdateQueueState(
 				cdStr = string.format(
 					tr(" — LAUNCH IN %ds"),
 					math.max(1, math.ceil(payload.countdownRemainingSec))
+				)
+			elseif
+				myQueuedMode == "GRAND_PRIX" and cnt < ActiveProfile.session.grandPrix.minStart
+			then
+				cdStr = string.format(
+					tr(" • NEED %d • %ds"),
+					ActiveProfile.session.grandPrix.minStart - cnt,
+					payload.gpRemaining or 0
 				)
 			end
 			self._boardingTitleLabel.Text =

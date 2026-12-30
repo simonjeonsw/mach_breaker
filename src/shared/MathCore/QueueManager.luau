@@ -17,6 +17,9 @@ export type QueueManagerState = {
 	maxPlayersPerMatch: number,
 	queues: { [string]: { number } },
 	individualRetryByUser: { [number]: boolean },
+	locked: { [number]: boolean },
+	arrival: { [number]: number },
+	nextArrival: number,
 	playerQueuedMode: { [number]: GameTypes.GameModeId },
 	rooms: { [string]: PartyRoom },
 	playerRoomCode: { [number]: string },
@@ -29,28 +32,28 @@ export type PartyActionResult = {
 	roomCode: string?,
 }
 
-local VALID_MODES: { [string]: boolean } = {
-	CASUAL_HEAT = true,
-	FRIENDLY_SERIES = true,
-	KNOCKOUT_TOURNAMENT = true,
-	RANKED_TIMETRIAL = true,
-}
+-- selene: allow(incorrect_standard_library_use)
+local Policy = require("./ModePolicy")
+-- selene: allow(incorrect_standard_library_use)
+local profile = require("../Profiles/ActiveProfile")
 
 local QueueManager = {}
 
 function QueueManager.IsValidMode(modeId: any): boolean
-	return type(modeId) == "string" and VALID_MODES[modeId] == true
+	return type(modeId) == "string" and Policy.enabled(modeId)
 end
 
 function QueueManager.New(maxPlayersPerMatch: number?): QueueManagerState
+	local queues: { [string]: { number } } = {}
+	for _, id in profile.session.gameModes do
+		queues[id] = {}
+	end
 	return {
 		maxPlayersPerMatch = maxPlayersPerMatch or GameTypes.MAX_LANES,
-		queues = {
-			CASUAL_HEAT = {},
-			FRIENDLY_SERIES = {},
-			KNOCKOUT_TOURNAMENT = {},
-			RANKED_TIMETRIAL = {},
-		},
+		queues = queues,
+		locked = {},
+		arrival = {},
+		nextArrival = 0,
 		individualRetryByUser = {},
 		playerQueuedMode = {},
 		rooms = {},
@@ -89,6 +92,7 @@ function QueueManager.LeaveQueueSingle(state: QueueManagerState, userId: number)
 	end
 	state.playerQueuedMode[userId] = nil
 	state.individualRetryByUser[userId] = nil
+	state.arrival[userId] = nil
 	return true
 end
 
@@ -136,9 +140,12 @@ function QueueManager.JoinQueue(
 		return false, "INVALID_MODE"
 	end
 
+	if individualRetry and not Policy.retryAction(modeId, true) then
+		return false, "RETRY_DISABLED"
+	end
 	local groupIds: { number } = { userId }
-	-- Only the server retry path can opt in one voter without moving the whole party.
-	local roomCode = if individualRetry then nil else state.playerRoomCode[userId]
+	local solo = individualRetry or modeId == "GRAND_PRIX"
+	local roomCode = if solo then nil else state.playerRoomCode[userId]
 	if roomCode then
 		local room = state.rooms[roomCode]
 		if room then
@@ -153,6 +160,12 @@ function QueueManager.JoinQueue(
 	-- Count how many of groupIds are NOT already in targetQueue
 	local neededSlots = 0
 	for _, uid in ipairs(groupIds) do
+		if state.locked[uid] then
+			return false, "IN_MATCH"
+		end
+		if not solo and state.playerQueuedMode[uid] == "GRAND_PRIX" and uid ~= userId then
+			return false, "IN_MATCH"
+		end
 		if state.playerQueuedMode[uid] ~= modeId then
 			neededSlots += 1
 		end
@@ -168,9 +181,11 @@ function QueueManager.JoinQueue(
 		end
 		if not containsValue(targetQueue, uid) then
 			table.insert(targetQueue, uid)
+			state.nextArrival += 1
+			state.arrival[uid] = state.nextArrival
 		end
 		state.playerQueuedMode[uid] = modeId
-		if individualRetry then
+		if solo then
 			state.individualRetryByUser[uid] = true
 		else
 			state.individualRetryByUser[uid] = nil
@@ -224,6 +239,9 @@ function QueueManager.JoinRoom(
 
 	-- Check capacity before discarding the previous room or queue ticket.
 	local leader = targetRoom.leaderUserId
+	if state.locked[userId] or state.locked[leader] then
+		return { success = false, reason = "IN_MATCH" }
+	end
 	local leaderMode: GameTypes.GameModeId? = if state.individualRetryByUser[leader]
 		then nil
 		else state.playerQueuedMode[leader]
@@ -240,6 +258,8 @@ function QueueManager.JoinRoom(
 	state.playerRoomCode[userId] = normalized
 	if leaderMode then
 		table.insert(state.queues[leaderMode], userId)
+		state.nextArrival += 1
+		state.arrival[userId] = state.nextArrival
 		state.playerQueuedMode[userId] = leaderMode
 	end
 
@@ -282,12 +302,16 @@ function QueueManager.DequeueMatchBatch(
 		return {}
 	end
 	local limit = math.min(#q, maxCount or state.maxPlayersPerMatch)
+	if limit < Policy.minimum(modeId) or not Policy.enabled(modeId) then
+		return {}
+	end
 	local batch: { number } = {}
 	for _ = 1, limit do
 		local uid = table.remove(q, 1)
 		if uid ~= nil then
 			state.playerQueuedMode[uid] = nil
 			state.individualRetryByUser[uid] = nil
+			state.arrival[uid] = nil
 			table.insert(batch, uid)
 		end
 	end
@@ -321,12 +345,32 @@ function QueueManager.HasPartyBonusInHeat(
 end
 
 function QueueManager.GetQueueCounts(state: QueueManagerState): { [string]: number }
-	return {
-		CASUAL_HEAT = #(state.queues["CASUAL_HEAT"] or {}),
-		FRIENDLY_SERIES = #(state.queues["FRIENDLY_SERIES"] or {}),
-		KNOCKOUT_TOURNAMENT = #(state.queues["KNOCKOUT_TOURNAMENT"] or {}),
-		RANKED_TIMETRIAL = #(state.queues["RANKED_TIMETRIAL"] or {}),
-	}
+	local counts: { [string]: number } = {}
+	for id, q in state.queues do
+		counts[id] = #q
+	end
+	return counts
+end
+
+function QueueManager.NextReady(
+	state: QueueManagerState,
+	current: GameTypes.GameModeId?
+): GameTypes.GameModeId?
+	local best: GameTypes.GameModeId? = nil
+	local oldest = math.huge
+	for id, q in state.queues do
+		if #q >= Policy.minimum(id) and Policy.enabled(id) then
+			if current == id then
+				return current
+			end
+			local order = state.arrival[q[1]] or math.huge
+			if order < oldest then
+				best = id :: GameTypes.GameModeId
+				oldest = order
+			end
+		end
+	end
+	return best
 end
 
 -- TASK-040B: Pure instant-start authority guard.
@@ -342,6 +386,9 @@ function QueueManager.CanTriggerInstantStart(
 		return false, "NOT_QUEUED", nil
 	end
 	local qMode: GameTypes.GameModeId = rawMode
+	if qMode == "GRAND_PRIX" then
+		return false, "PUBLIC_FIELD", nil
+	end
 
 	if activeCountdownModeId ~= nil and activeCountdownModeId ~= qMode then
 		return false, "OTHER_MODE_COUNTDOWN_ACTIVE", nil
@@ -432,9 +479,8 @@ function QueueManager.CanRetry(
 	alreadyRequested: boolean
 ): boolean
 	return phase == "JUDGING"
-		and mode ~= "KNOCKOUT_TOURNAMENT"
+		and Policy.retryAction(mode, final) ~= nil
 		and round == requestedRound
-		and final
 		and lane ~= nil
 		and not alreadyRequested
 end

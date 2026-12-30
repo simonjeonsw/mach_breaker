@@ -9,7 +9,19 @@ type Row = {
 	gained: number,
 	eventPlace: number?,
 }
-type Cup = { rows: { Row }, index: number, total: number, fieldSize: number }
+type Extras = {
+	grandPrix: boolean?,
+	void: boolean?,
+	status: string?,
+	unplaced: { { name: string, id: string, out: boolean } }?,
+	disqualified: { [string]: boolean }?,
+}
+type Cup = {
+	rows: { Row },
+	index: number,
+	total: number,
+	fieldSize: number,
+}
 type Translate = (string) -> string
 local CupSummary = {}
 local function shortName(name: string, limit: number): string
@@ -46,10 +58,24 @@ local function describe(cup: Cup, me: Row, tr: Translate): string
 	return string.format(tr("#%d overall%s  •  %s"), me.place, move, note)
 end
 
-function CupSummary.Render(cup: Cup, uid: string, score: string?, tr: Translate)
+function CupSummary.Render(cup: Cup, uid: string, score: string?, tr: Translate, extra: Extras?)
+	if extra and extra.void then
+		return {
+			winner = false,
+			title = tr("GRAND PRIX VOID"),
+			standings = if extra.status == "INVALID_BATCH"
+				then tr("Results unavailable")
+				else tr("Not enough eligible players"),
+			hint = tr("Join the next competition in the lobby."),
+		}
+	end
 	local final = cup.index == cup.total
 	local rows = cup.rows
-	local compact = #rows > 4
+	local unplaced: { { name: string, id: string, out: boolean } } = if extra
+			and extra.unplaced
+		then extra.unplaced
+		else {}
+	local compact = #rows + #unplaced > 4
 	local shared = rows[2] ~= nil and rows[2].place == 1
 	local mine: Row? = nil
 	local cells: { string } = {}
@@ -71,6 +97,16 @@ function CupSummary.Render(cup: Cup, uid: string, score: string?, tr: Translate)
 			tostring(row.gained)
 		)
 	end
+	for _, row in unplaced do
+		table.insert(
+			cells,
+			string.format(
+				"– %-9s %s",
+				shortName(if row.id == uid then tr("YOU") else row.name, 9),
+				if row.out then tr("OUT") else tr("NO SCORE")
+			)
+		)
+	end
 	local lines = {
 		if compact
 			then tr("    TOTAL + ROUND         TOTAL + ROUND")
@@ -84,7 +120,11 @@ function CupSummary.Render(cup: Cup, uid: string, score: string?, tr: Translate)
 	end
 	local winner = final and mine ~= nil and mine.place == 1
 	local title = if not final
-		then string.format(tr("FRIENDLY CUP  %d/%d"), cup.index, cup.total)
+		then string.format(
+			if extra and extra.grandPrix then tr("GRAND PRIX  %d/%d") else tr("FRIENDLY CUP  %d/%d"),
+			cup.index,
+			cup.total
+		)
 		elseif not rows[1] then tr("NO FINISHERS")
 		elseif shared then tr("SHARED VICTORY")
 		elseif winner then (if mine and mine.climb > 0
@@ -102,6 +142,9 @@ function CupSummary.Render(cup: Cup, uid: string, score: string?, tr: Translate)
 			tostring(mine.gained)
 		)
 		else tr("No finish  •  +0 pts")
+	if extra and extra.disqualified and extra.disqualified[uid] then
+		hint = tr("RUN INVALID • OUT")
+	end
 	return {
 		winner = winner,
 		title = title,

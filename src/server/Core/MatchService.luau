@@ -24,6 +24,8 @@ local NetworkSchema = require(ReplicatedStorage.Shared.Types.NetworkSchema)
 local Remotes = require(ReplicatedStorage.Shared.Network.Remotes)
 local VerdictEngine = require(ReplicatedStorage.Shared.MathCore.VerdictEngine)
 local QueueManager = require(ReplicatedStorage.Shared.MathCore.QueueManager)
+local Policy = require(ReplicatedStorage.Shared.MathCore.ModePolicy)
+local GrandPrix = require(ReplicatedStorage.Shared.MathCore.GrandPrix)
 local SanityValidator = require(script.Parent.Parent.Security.SanityValidator)
 local AntiMacroDetector = require(script.Parent.Parent.Security.AntiMacroDetector)
 local EventRegistry = require(script.Parent.Parent.Events.EventRegistry)
@@ -99,6 +101,10 @@ export type MatchServiceInstance = typeof(setmetatable(
 		_playerPreferredMode: { [number]: GameTypes.GameModeId },
 		_playerPreferredEvent: { [number]: string },
 		_series: FriendlySeries.State?,
+		_competitionId: number,
+		_revision: number,
+		_latestResult: any,
+		_previousFriendly: { string },
 		_playlist: { string },
 		_roster: { GameTypes.LaneRosterEntry },
 		_sessionWorldRecordByEvent: { [string]: number },
@@ -181,6 +187,10 @@ function MatchService.new(): MatchServiceInstance
 		_playerPreferredMode = {} :: { [number]: GameTypes.GameModeId },
 		_playerPreferredEvent = {} :: { [number]: string },
 		_series = nil :: FriendlySeries.State?,
+		_competitionId = 0,
+		_revision = 0,
+		_latestResult = nil :: any,
+		_previousFriendly = {} :: { string },
 		_playlist = {} :: { string },
 		_roster = {} :: { GameTypes.LaneRosterEntry },
 		_sessionWorldRecordByEvent = sessionWr,
@@ -236,6 +246,14 @@ function MatchService.NotifyGlobalRankedBestLoaded(
 end
 
 function MatchService._areAllParticipantsReadyForRetry(self: MatchServiceInstance): boolean
+	if
+		not Policy.retryAction(
+			self._activeMode,
+			not self._series or self._series.index == #self._playlist
+		)
+	then
+		return false
+	end
 	if self._phaseElapsedSec < 2 or next(self._pendingRetryUsers) == nil then
 		return false
 	end
@@ -290,7 +308,7 @@ local function sendState(self: MatchServiceInstance, player: Player?)
 					defaultWorldRecord = ev.defaultWorldRecord,
 					qualifyingByDifficulty = ev.qualifyingByDifficulty,
 					qualifyingMediumByLevel = ev.qualifyingMediumByLevel,
-				}, "MEDIUM", math.clamp(self._roundNumber, 1, 8))
+				}, "MEDIUM", Policy.level(self._activeMode, self._roundNumber))
 				break
 			end
 		end
@@ -304,11 +322,20 @@ local function sendState(self: MatchServiceInstance, player: Player?)
 		finishedLanes = flags
 	end
 	local retry = if self._phase == "JUDGING"
-			and self._activeMode ~= "KNOCKOUT_TOURNAMENT"
-			and (not self._series or self._series.index == #self._playlist)
+			and Policy.retryAction(
+					self._activeMode,
+					not self._series or self._series.index == #self._playlist
+				)
+				~= nil
 		then QueueManager.RetryStatus(self._playerLanes, self._pendingRetryUsers)
 		else nil
+	self._revision += 1
 	local packet = {
+		competitionId = self._competitionId,
+		revision = self._revision,
+		rulesVersion = if self._activeMode == "GRAND_PRIX"
+			then ActiveProfile.session.grandPrix.version
+			else nil,
 		retry = retry,
 		finishedLanes = finishedLanes,
 		qualifyingTarget = target,
@@ -332,6 +359,9 @@ local function sendState(self: MatchServiceInstance, player: Player?)
 	}
 	if player then
 		self._remotes.StateSync:FireClient(player, packet)
+		if self._phase == "JUDGING" and self._latestResult and self._activeMode == "GRAND_PRIX" then
+			self._remotes.VerdictSync:FireClient(player, self._latestResult)
+		end
 	else
 		self._remotes.StateSync:FireAllClients(packet)
 	end
@@ -350,7 +380,7 @@ function MatchService._wireEventCallbacks(self: MatchServiceInstance)
 		if self._funnelService then
 			self._funnelService:RecordStepByUserId(userId, 3)
 		end
-		if self._retentionService then
+		if self._retentionService and Policy.grantsRewards(self._activeMode) then
 			self._retentionService:OnOverdriveTriggered(userId)
 		end
 	end, function(userId: number, _scoreValue: number)
@@ -461,14 +491,7 @@ function MatchService._buildRoster(
 		laneIdx += 1
 	end
 
-	-- RANKED_TIMETRIAL: Pure solo/human Ghost Time Trial (zero AI bots interfering)
-	if self._activeMode == "RANKED_TIMETRIAL" then
-		print("[MatchService] Mode=RANKED_TIMETRIAL | LagAssist=OFF | Archetypes=1.00x | Ghosts=ON")
-		return roster
-	end
-
-	-- Human groups compete directly. Only a solo practice cup needs a full AI field.
-	if self._activeMode == "FRIENDLY_SERIES" and #roster >= 2 then
+	if not Policy.needsBots(self._activeMode, #roster) then
 		return roster
 	end
 
@@ -601,7 +624,7 @@ function MatchService._returnParticipatingPlayersToLobby(self: MatchServiceInsta
 	for _, uid in ipairs(self._parkedHeatUserIds) do
 		returnedSet[uid] = true
 		local p = Players:GetPlayerByUserId(uid)
-		if p and not (self._series and self._series.withdrawn[tostring(uid)]) then
+		if p and self._playerLanes[uid] then
 			self._environmentService:TeleportPlayerToLobby(p)
 		end
 	end
@@ -660,6 +683,7 @@ function MatchService._transition(
 			self._queuedEventId = nil
 		end
 		self._series = nil
+		self._latestResult = nil
 		self._roster = {}
 		self._playerLanes = {}
 		self._activeHeatUserIds = {}
@@ -670,7 +694,7 @@ function MatchService._transition(
 			table.clear(self._pendingRetryUsers)
 			for uid, info in pairs(retries) do
 				local p = Players:GetPlayerByUserId(uid)
-				if p then
+				if p and Policy.retryAction(info.modeId, true) then
 					self._lobbyQueueService:EnqueuePlayerForRetry(p, info.modeId, info.eventId)
 				end
 			end
@@ -681,7 +705,10 @@ function MatchService._transition(
 		-- TASK-041 [P1-3]: Zero-Human Ghost Heat Guard for opt-in queue batches
 		if participantUserIds ~= nil then
 			local connectedBatch = self:_resolveParticipantPlayers(participantUserIds)
-			if #connectedBatch == 0 then
+			if
+				#connectedBatch == 0
+				or (not self._series and #connectedBatch < Policy.minimum(self._activeMode))
+			then
 				print(
 					"[MatchService] Aborting COUNTDOWN: 0 connected human participants in opt-in batch -> LOBBY"
 				)
@@ -694,7 +721,7 @@ function MatchService._transition(
 		if self._lobbyQueueService then
 			self._lobbyQueueService:SetMatchBusy(true)
 		end
-		if not isMidKnockout and self._queuedModeId and self._activeMode ~= "FRIENDLY_SERIES" then
+		if not isMidKnockout and self._queuedModeId and not Policy.isSeries(self._activeMode) then
 			local prevMode = self._activeMode
 			self._activeMode = self._queuedModeId
 			self._queuedModeId = nil
@@ -712,6 +739,10 @@ function MatchService._transition(
 		end
 
 		self._roundNumber += 1
+		if not self._series and not isMidKnockout then
+			self._competitionId = self._roundNumber
+		end
+		self._latestResult = nil
 		table.clear(self._lastPulse)
 		local series = self._series
 		if series then
@@ -735,9 +766,18 @@ function MatchService._transition(
 			self._roster = remaining
 		else
 			self._roster = self:_buildRoster(participantUserIds)
-			if self._activeMode == "FRIENDLY_SERIES" then
-				self._playlist =
-					Playlist.Build(Catalog.friendly, Catalog.enabled, self._playlist, draw)
+			if Policy.isSeries(self._activeMode) then
+				if self._activeMode == "GRAND_PRIX" then
+					self._playlist = table.clone(ActiveProfile.session.grandPrix.rotation)
+				else
+					self._playlist = Playlist.Build(
+						Catalog.friendly,
+						Catalog.enabled,
+						self._previousFriendly,
+						draw
+					)
+					self._previousFriendly = self._playlist
+				end
 				series = FriendlySeries.New(self._roster)
 				self._series = series
 			end
@@ -753,7 +793,7 @@ function MatchService._transition(
 			eventId = self._event.EventId,
 			modeId = self._activeMode,
 			difficulty = "MEDIUM",
-			levelIndex = math.clamp(self._roundNumber, 1, 8),
+			levelIndex = Policy.level(self._activeMode, self._roundNumber),
 		}, self._roster)
 
 		self:_parkParticipatingPlayersForRace()
@@ -770,8 +810,10 @@ function MatchService._transition(
 					end
 				end
 			end
-			self._ghostService:BeginRecording(humanIds)
-			if self._activeMode == "RANKED_TIMETRIAL" then
+			self._ghostService:BeginRecording(
+				if Policy.officialRecords(self._activeMode) then humanIds else {}
+			)
+			if Policy.officialRecords(self._activeMode) then
 				self._ghostService:StreamGhostsForRanked(self._event.EventId, rankedPlayers)
 			else
 				self._ghostService:ClearClientGhosts()
@@ -818,7 +860,7 @@ function MatchService._transition(
 		local currentSessionWr = self._sessionWorldRecordByEvent[self._event.EventId]
 		local verdicts = self._event:EvaluateVerdicts(
 			"MEDIUM",
-			math.clamp(self._roundNumber, 1, 8),
+			Policy.level(self._activeMode, self._roundNumber),
 			currentSessionWr
 		)
 		local rewardMap: { [number]: number } = {}
@@ -836,8 +878,14 @@ function MatchService._transition(
 				table.remove(verdicts, i)
 			end
 		end
-		local standings = if series
-			then FriendlySeries.Finish(
+		local standings: any = if series and self._activeMode == "GRAND_PRIX"
+			then GrandPrix.finish(
+				series,
+				self._event.ScoreDirection == "higher_is_better",
+				verdicts,
+				self._playlist
+			)
+			elseif series then FriendlySeries.Finish(
 				series,
 				self._event.ScoreDirection == "higher_is_better",
 				verdicts,
@@ -846,6 +894,10 @@ function MatchService._transition(
 			else nil
 
 		for index, v in ipairs(verdicts) do
+			if not Policy.grantsRewards(self._activeMode) then
+				rewardMap[v.laneIndex] = 0
+				continue
+			end
 			local rank, podiumBonus = VerdictEngine.PodiumAward(
 				self._activeMode,
 				verdicts,
@@ -993,7 +1045,7 @@ function MatchService._transition(
 					end
 				end
 
-				if self._ghostService then
+				if self._ghostService and Policy.officialRecords(self._activeMode) then
 					local pObj = Players:GetPlayerByUserId(v.userId)
 					local pName = if pObj then pObj.Name else tostring(v.userId)
 					self._ghostService:FinalizeLaneGhost(
@@ -1025,7 +1077,9 @@ function MatchService._transition(
 
 		if self._remotes then
 			for _, player in Players:GetPlayers() do
-				self._remotes.VerdictSync:FireClient(player, {
+				local result = {
+					competitionId = self._competitionId,
+					revision = self._revision,
 					series = standings,
 					previousBest = previousByUser[player.UserId],
 					roundNumber = self._roundNumber,
@@ -1037,7 +1091,11 @@ function MatchService._transition(
 					coinsAwardedByLane = rewardMap,
 					medalsAwardedByLane = medalsMap,
 					personalBestByLane = pbMap,
-				})
+				}
+				if self._activeMode == "GRAND_PRIX" then
+					self._latestResult = result
+				end
+				self._remotes.VerdictSync:FireClient(player, result)
 			end
 		end
 	elseif nextPhase == "RESET" then
@@ -1181,6 +1239,7 @@ function MatchService.Init(
 			-- transition early to RESET only once >= 2.0s readability window has elapsed AND all participants are ready.
 			if
 				payload.actionId == "RETRY_HEAT"
+				and (payload.competitionId == nil or payload.competitionId == self._competitionId)
 				and QueueManager.CanRetry(
 					self._phase,
 					self._activeMode,
@@ -1207,6 +1266,9 @@ function MatchService.Init(
 		remotes.ModeSelect.OnServerEvent:Connect(function(player: Player, payload: any)
 			local nowSec = os.clock()
 			if not self._sanity:ConsumeRateLimit(player.UserId, "ModeSelect", nowSec) then
+				return
+			end
+			if self._playerLanes[player.UserId] then
 				return
 			end
 			if type(payload) ~= "table" or type(payload.modeId) ~= "string" then
@@ -1289,6 +1351,9 @@ function MatchService.Init(
 		remotes.EventSelect.OnServerEvent:Connect(function(player: Player, payload: any)
 			local nowSec = os.clock()
 			if not self._sanity:ConsumeRateLimit(player.UserId, "EventSelect", nowSec) then
+				return
+			end
+			if self._playerLanes[player.UserId] then
 				return
 			end
 			if type(payload) ~= "table" or type(payload.eventId) ~= "string" then
@@ -1382,7 +1447,18 @@ function MatchService.Start(self: MatchServiceInstance)
 	self._janitor:Add(RunService.Heartbeat:Connect(function(dt: number)
 		local safeDt = math.min(dt, 0.1)
 		self._phaseElapsedSec += safeDt
+		local phase = self._phase
 
+		if
+			self._activeMode == "GRAND_PRIX"
+			and self._series
+			and GrandPrix.active(self._series) < ActiveProfile.session.grandPrix.minRemaining
+			and phase ~= "RESET"
+			and phase ~= "JUDGING"
+		then
+			self:_transition("JUDGING")
+			return
+		end
 		if self._phase == "LOBBY" then
 			-- If a multi-round Knockout Cup bracket is mid-tournament, advance to the next round cleanly after brief breather
 			if
@@ -1422,7 +1498,7 @@ function MatchService.Start(self: MatchServiceInstance)
 		elseif self._phase == "GO_LAUNCH" then
 			self._raceElapsedSec += safeDt
 			self._event:Step(safeDt, self._raceElapsedSec)
-			if self._ghostService then
+			if self._ghostService and Policy.officialRecords(self._activeMode) then
 				self._ghostService:StepEvent(safeDt, self._event, false)
 			end
 			if self._phaseElapsedSec >= ActiveProfile.session.goLaunchBurstSec then
@@ -1466,7 +1542,7 @@ function MatchService.Start(self: MatchServiceInstance)
 
 			self._raceElapsedSec += safeDt
 			local done = self._event:Step(safeDt, self._raceElapsedSec)
-			if self._ghostService then
+			if self._ghostService and Policy.officialRecords(self._activeMode) then
 				self._ghostService:StepEvent(safeDt, self._event, done)
 			end
 			self._snapshotAccumSec += safeDt
@@ -1502,6 +1578,17 @@ function MatchService.Start(self: MatchServiceInstance)
 		elseif self._phase == "RESET" then
 			if self._phaseElapsedSec >= 0.5 then
 				local series = self._series
+				if
+					series
+					and self._activeMode == "GRAND_PRIX"
+					and (
+						GrandPrix.active(series) < ActiveProfile.session.grandPrix.minRemaining
+						or (self._latestResult and self._latestResult.series.void)
+					)
+				then
+					self:_transition("LOBBY")
+					return
+				end
 				if series then
 					local remaining = {}
 					for _, uid in self._activeHeatUserIds do

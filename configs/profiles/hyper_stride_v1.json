@@ -25,8 +25,19 @@
     "gameModes": [
       "CASUAL_HEAT",
       "RANKED_TIMETRIAL",
-      "KNOCKOUT_TOURNAMENT"
-    ]
+      "KNOCKOUT_TOURNAMENT",
+      "FRIENDLY_SERIES",
+      "GRAND_PRIX"
+    ],
+    "grandPrix": {
+      "enabled": true,
+      "version": "GP01",
+      "minStart": 4,
+      "minRemaining": 2,
+      "recruitSec": 60,
+      "level": 1,
+      "rotation": ["slice_01_turbo_sprint", "ev08_hyper_hurdle", "ev01_aero_glider", "ev07_reflex_sniper", "ev02_tower_breaker"]
+    }
   },
   "arenaLayout": {
     "sprintLaneSpacingStuds": 6.5,

@@ -6,6 +6,8 @@
 -- selene: allow(incorrect_standard_library_use)
 local ActiveProfile = require("../Profiles/ActiveProfile")
 -- selene: allow(incorrect_standard_library_use)
+local Policy = require("./ModePolicy")
+-- selene: allow(incorrect_standard_library_use)
 local RendaPhysics = require("./RendaPhysics")
 -- selene: allow(incorrect_standard_library_use)
 local RhythmCombo = require("./RhythmCombo")
@@ -47,7 +49,7 @@ end
 
 function ArchetypePassives.AllowsPassives(mode: string): boolean
 	local modes = ActiveProfile.archetypeBalanceRules.casualPassivesEnabledModes
-	return mode ~= "RANKED_TIMETRIAL" and table.find(modes, mode) ~= nil
+	return not Policy.normalized(mode) and table.find(modes, mode) ~= nil
 end
 
 function ArchetypePassives.BuildLaneBundle(

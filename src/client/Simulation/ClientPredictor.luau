@@ -4,6 +4,7 @@
 -- via ArchetypePassives so client prediction matches server-authoritative kinematics cleanly.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Policy = require(ReplicatedStorage.Shared.MathCore.ModePolicy)
 
 local ActiveProfile = require(ReplicatedStorage.Shared.Profiles.ActiveProfile)
 local GameTypes = require(ReplicatedStorage.Shared.Types.GameTypes)
@@ -121,7 +122,7 @@ end
 
 function ClientPredictor.ResetForHeat(self: ClientPredictorInstance, laneIndex: number)
 	self._localLaneIndex = laneIndex
-	local isRanked = (self._modeId == "RANKED_TIMETRIAL")
+	local isRanked = Policy.normalized(self._modeId)
 	local bundle = ArchetypePassives.BuildLaneBundle(
 		self._archetypeId,
 		isRanked,

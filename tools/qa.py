@@ -38,16 +38,19 @@ def check_locale():
     print(f"LocaleText: {len(entries)} keys checked")
 
 
-def run(name):
+def run(name, cases=None):
     if name in ("quick", "verify"):
         check_locale()
-    if name in ("quick", "simulate"):
+    if name in ("quick", "simulate", "competition"):
         subprocess.run(["lune", "run", "tools/compile_profile"], cwd=ROOT, check=True)
     target = {"quick": "tests/lune/runner", "verify": "tools/verify_all",
-              "simulate": "tools/qa/simulate"}[name]
+              "simulate": "tools/qa/simulate", "competition": "tools/qa/competition/run"}[name]
+    command = ["lune", "run", target]
+    if cases:
+        command.append(str(cases.resolve()))
     log = OUT / (name + ".log")
     with log.open("wb") as output:
-        result = subprocess.run(["lune", "run", target], cwd=ROOT, stdout=output,
+        result = subprocess.run(command, cwd=ROOT, stdout=output,
                                 stderr=subprocess.STDOUT)
     lines = log.read_text(encoding="utf8", errors="replace").splitlines()
     if result.returncode:
@@ -64,6 +67,9 @@ def run(name):
         if result.returncode:
             sys.exit(result.returncode)
     print("Full log", log)
+    if name == "competition":
+        from qa_competition import render
+        print("Offline report", render(OUT))
 
 
 def playlist_snapshot():
@@ -79,7 +85,7 @@ def playlist_snapshot():
                 directions=active, avoidRecent=spec["avoidRecent"], personalResults=True)
 
 
-def prepare(players):
+def prepare(players, gp=False):
     run("verify")
     token = uuid.uuid4().hex[:12]
     folder = OUT / token
@@ -96,6 +102,7 @@ local fixture=Instance.new("LocalScript")
 fixture.Name="GameQA"
 fixture:SetAttribute("Run","{token}")
 fixture:SetAttribute("Players",{players})
+fixture:SetAttribute("GrandPrix",{str(gp).lower()})
 fixture.Source=[==[{source}]==]
 local observer=Instance.new("Script")
 observer.Name="GameQA"
@@ -112,7 +119,12 @@ if observer and observer:GetAttribute("Run")=="{token}" then observer:Destroy() 
 return game.ReplicatedFirst:FindFirstChild("GameQA")==nil and game.ServerScriptService:FindFirstChild("GameQA")==nil'''
     for name, code in (("install", install), ("cleanup", cleanup)):
         (folder / (name + ".luau")).write_text(code, encoding="utf8")
-    (folder / "config.json").write_text(json.dumps(dict(players=players, start=time.time(), playlist=playlist_snapshot())))
+    playlist = playlist_snapshot()
+    if gp:
+        profile = json.loads((ROOT / "configs/profiles/hyper_stride_v1.json").read_text(encoding="utf8"))
+        spec = profile["session"]["grandPrix"]
+        playlist.update(pool=spec["rotation"], length=len(spec["rotation"]), version=spec["version"])
+    (folder / "config.json").write_text(json.dumps(dict(players=players, start=time.time(), playlist=playlist, grandPrix=gp)))
     (OUT / "latest").write_text(token)
     print(f"Studio Edit: execute {folder}/install.luau, start {players} clients, then run report.")
     print("After stopping Studio play, execute cleanup.luau in Edit.")
@@ -120,15 +132,21 @@ return game.ReplicatedFirst:FindFirstChild("GameQA")==nil and game.ServerScriptS
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("command", choices=("verify", "quick", "simulate", "multiplayer", "report", "replay"))
+    parser.add_argument("command", choices=("verify", "quick", "simulate", "competition", "multiplayer", "report", "replay"))
+    parser.add_argument("--cases", type=Path, help="scenario JSON for competition")
     parser.add_argument("--players", type=int, choices=(2, 3, 4), default=4)
+    parser.add_argument("--gp", action="store_true", help="test Grand Prix then ranked sprint with 4 clients")
     parser.add_argument("--logs", type=Path, default=LOGS)
     parser.add_argument("--wait", type=int, default=0)
     parser.add_argument("--run", help="12-character QA run ID (default: latest)")
     args = parser.parse_args()
+    if args.cases and args.command != "competition":
+        parser.error("--cases is only valid for competition")
     OUT.mkdir(parents=True, exist_ok=True)
+    if args.gp and (args.command != "multiplayer" or args.players != 4):
+        parser.error("--gp requires multiplayer --players 4")
     if args.command == "multiplayer":
-        prepare(args.players)
+        prepare(args.players, args.gp)
     elif args.command in ("report", "replay"):
         from qa_report import report
         if not args.run and not (OUT / "latest").is_file():
@@ -143,7 +161,7 @@ def main():
             parser.error("collect a report for this run before replay")
         sys.exit(report(folder, args.logs, args.wait, args.command == "replay"))
     else:
-        run(args.command)
+        run(args.command, args.cases)
 
 
 if __name__ == "__main__":

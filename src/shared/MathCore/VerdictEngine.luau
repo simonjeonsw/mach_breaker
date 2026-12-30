@@ -30,6 +30,8 @@ export type SymmetricLaneInput = {
 }
 
 local VerdictEngine = {}
+-- selene: allow(incorrect_standard_library_use)
+local Policy = require("./ModePolicy")
 
 function VerdictEngine.GetQualifyingThreshold(
 	rule: EventVerdictRule,
@@ -125,7 +127,7 @@ function VerdictEngine.IsPodiumBonusEligible(
 	totalParticipants: number
 ): boolean
 	local isQualified = (verdict == "QUALIFIED" or verdict == "NEW_WORLD_RECORD")
-	return isQualified and modeId ~= "RANKED_TIMETRIAL" and totalParticipants >= 2
+	return isQualified and Policy.podium(modeId) and totalParticipants >= 2
 end
 
 -- The server supplies sorted verdicts after removing departures. Friendly ties
@@ -167,7 +169,7 @@ end
 -- TASK-040B Fix #2: Official World Records (+3 Apex Medals & WR persistence) are strictly
 -- eligible in normalized RANKED_TIMETRIAL with an anti-macro-clean run (rankedValid == true).
 function VerdictEngine.CanClaimOfficialWorldRecord(modeId: string, rankedValid: boolean): boolean
-	return modeId == "RANKED_TIMETRIAL" and rankedValid == true
+	return Policy.officialRecords(modeId) and rankedValid == true
 end
 
 -- Pure strict comparator used to guard multi-WR updates in the same heat so a slower #2 WR

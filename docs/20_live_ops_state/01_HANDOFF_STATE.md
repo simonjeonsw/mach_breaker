@@ -1,7 +1,20 @@
 # Live Project Handoff State — Hyper Stride: Apex Games
 **Document Tier**: Tier 3 (Updated Every Session by Agent, Audited by Brain)
 
-## CURRENT · 2026-12-29 KST · 4인 친선전과 동점 입상 보너스
+## CURRENT · 2026-12-30 KST · 공통 모드 정책과 4인 그랑프리
+
+- [GP01 로컬 시험판](../10_project_blueprints/11_COMPETITION_DESIGN_KO.md)을 적용했다. ModePolicy가 서버와 UI의 재신청 조건을 공유한다. 캐주얼과 친선 최종만 허용한다. 기록전은 로비에서 새로 신청한다.
+- 4~8명이 로비에서 개별 신청한다. 5종목을 탈락 없이 진행하고 공동 순위를 허용한다. 이번 대회 점수만 집계한다. 녹아웃과 GP를 함께 열었고 시간대 교대, 영구 보상, 시즌 순위는 보류했다.
+- Studio 4인 GP와 후속 기록전, 로그 재검증 통과(f0757060c72a). 처음 두 실행의 CoreScript 오류와 성능 수치는 [검사 기록](02_QA_VERIFICATION_LOG.md) 참조. 실행 파일은 `dist/build.rbxl`을 사용한다. 로컬 QA 폴더의 과거 복사본은 실행하지 않는다.
+- 다음 검증은 모바일 화면과 초기 로딩, 8인 실플레이, 경기 중 이탈과 무효다. 이번 GP 4인 실행에는 이탈과 동일 계정 재접속이 없다.
+
+## HISTORY · 2026-12-29 KST · 5개 모드 설계와 그랑프리 판정 모형
+
+- 1e59dfb 기준 [모드별 설계와 실행법](../10_project_blueprints/11_COMPETITION_DESIGN_KO.md)을 작성했다. 사용자 선택 범위는 상세 설계와 오프라인 시뮬레이션이다. 게임은 기존 4개 모드로 유지했다.
+- 제안은 캐주얼과 친선 최종에서만 새 경기 신청을 허용하고 기록전은 로비에서 매번 새로 신청하는 방식이다. GP는 사람 4~8명, 고정 5종목, 무탈락, 대회 내 순위만 계산한다. 운영 수치와 보상은 미확정이다.
+- `python -B tools/qa.py competition`으로 사례 5개와 점수 조합 512개를 검사했다. [검사 기록](02_QA_VERIFICATION_LOG.md) 참조. 구현 시 프로필과 큐의 모드 목록을 일치시키고 재도전 허용 조건부터 통합한다. 실제 GP와 공식형 녹아웃은 Studio 미구현·미검증이다.
+
+## HISTORY · 2026-12-29 KST · 4인 친선전과 동점 입상 보너스
 
 - 8229447에서 친선전 동점자에게 레인 순서로 입상 보너스가 다르게 지급되는 현상을 재현했다. 사용자 결정에 따라 해당 순위 보너스를 합쳐 균등 분배하고 소수점은 버린다. [종목 설계와 예외 규칙](EVENT_PACKS_AND_THEMES_KO.md)에 다섯 종목의 설계와 판정 기준을 정리했다.
 - [QA 기록](02_QA_VERIFICATION_LOG.md) 참조. 수정 빌드 10d1ebf90c12에서 4인 시작, 이탈 후 3인 진행, 2인 재대결과 로비 복귀를 검증했다. 9단계와 회귀 66건 통과. main 커밋 및 origin/main 동기화 대상이며 Roblox 배포는 제외한다.

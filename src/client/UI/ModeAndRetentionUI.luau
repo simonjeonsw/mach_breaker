@@ -145,6 +145,7 @@ function ModeAndRetentionUI._renderModeButtons(self: ModeAndRetentionUIInstance)
 			else Color3.fromRGB(235, 240, 250)
 	end
 	local isCup = self._activeMode == "FRIENDLY_SERIES"
+		or self._activeMode == "GRAND_PRIX"
 		or (self._activeMode == "KNOCKOUT_TOURNAMENT")
 	for eventId, btn in pairs(self._eventButtons) do
 		btn.Visible = not isCup
@@ -159,8 +160,9 @@ function ModeAndRetentionUI._renderModeButtons(self: ModeAndRetentionUIInstance)
 		end
 	end
 	if self._cupLabel then
-		self._cupLabel.Text = if self._activeMode == "FRIENDLY_SERIES"
-			then string.format(
+		self._cupLabel.Text = if self._activeMode == "GRAND_PRIX"
+			then tr("5 EVENTS • EQUAL STATS • NO RETRIES")
+			elseif self._activeMode == "FRIENDLY_SERIES" then string.format(
 				tr("NO CUTS  •  %d EVENTS  •  TOTAL POINTS"),
 				Catalog.friendlyCount
 			)

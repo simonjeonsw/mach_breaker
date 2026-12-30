@@ -1192,6 +1192,10 @@ table.insert(tests, {
 			)
 			assert(not QueueManager.JoinQueue(q, 11, mode), "non-leader started a party queue")
 			for _, voter in { 11, 10 } do
+				if mode == "RANKED_TIMETRIAL" then
+					assert(not QueueManager.JoinQueue(q, voter, mode, true), "ranked retry allowed")
+					continue
+				end
 				assert(QueueManager.JoinQueue(q, voter, mode, true))
 				assert(QueueManager.JoinQueue(q, voter, mode, true))
 				local batch = QueueManager.DequeueMatchBatch(q, mode, 8)
@@ -4581,6 +4585,182 @@ table.insert(tests, {
 		)
 		assert(live.update(state, active, pos, 1, 100, 3) == "FINISH", "finish did not persist")
 		return "60 bot ticks per second and authoritative finish even at rounded 1.0"
+	end,
+})
+
+-- selene: allow(incorrect_standard_library_use)
+local Policy = require("../../src/shared/MathCore/ModePolicy")
+-- selene: allow(incorrect_standard_library_use)
+local GP = require("../../src/shared/MathCore/GrandPrix")
+-- selene: allow(incorrect_standard_library_use)
+local SeriesGP = require("../../src/shared/MathCore/FriendlySeries")
+table.insert(tests, {
+	name = "ModePolicy_AllowList",
+	fn = function()
+		for _, mode in
+			{
+				"CASUAL_HEAT",
+				"FRIENDLY_SERIES",
+				"KNOCKOUT_TOURNAMENT",
+				"GRAND_PRIX",
+				"RANKED_TIMETRIAL",
+				"UNKNOWN",
+			}
+		do
+			local approved = mode == "FRIENDLY_SERIES" or mode == "CASUAL_HEAT"
+			for _, final in { true, false } do
+				local view = Visibility.Resolve({
+					phase = "JUDGING",
+					isInHeat = true,
+					isEliminatedInKnockout = false,
+					isTournamentActive = false,
+					hasActiveLanes = true,
+					modeId = mode,
+					seriesFinal = final,
+					isQueued = false,
+					activeDrawer = "NONE",
+					eventId = "slice_01_turbo_sprint",
+				})
+				assert(
+					view.verdictRetry == (approved and (final or mode == "CASUAL_HEAT")),
+					"retry UI " .. mode
+				)
+				assert(
+					QueueManager.CanRetry("JUDGING", mode, 5, 5, final, 2, false)
+						== (approved and final),
+					"retry permission " .. mode
+				)
+			end
+		end
+		assert(
+			not Policy.grantsRewards("GRAND_PRIX")
+				and not Policy.needsBots("GRAND_PRIX", 1)
+				and Policy.normalized("GRAND_PRIX"),
+			"GP parity"
+		)
+		assert(
+			not VerdictEngine.IsPodiumBonusEligible("GRAND_PRIX", "QUALIFIED", 4)
+				and not VerdictEngine.CanClaimOfficialWorldRecord("GRAND_PRIX", true),
+			"GP reward leak"
+		)
+		assert(
+			Policy.level("GRAND_PRIX", 99) == ActiveProfile.session.grandPrix.level
+				and not Policy.validRotation({}, {}),
+			"GP rules"
+		)
+		return "UI, guards, records and economy"
+	end,
+})
+table.insert(tests, {
+	name = "GP_FieldLock",
+	fn = function()
+		local q = QueueManager.New(8)
+		local room = QueueManager.CreateRoom(q, 1)
+		assert(QueueManager.JoinRoom(q, 2, room.roomCode :: string).success, "party")
+		for i = 1, 3 do
+			assert(QueueManager.JoinQueue(q, i, "GRAND_PRIX"))
+			assert(
+				#q.queues.GRAND_PRIX == i and not QueueManager.CanTriggerInstantStart(q, i, nil),
+				"automatic party or instant start"
+			)
+		end
+		assert(
+			not QueueManager.NextReady(q, nil)
+				and #QueueManager.DequeueMatchBatch(q, "GRAND_PRIX") == 0,
+			"underfilled"
+		)
+		assert(QueueManager.JoinQueue(q, 4, "GRAND_PRIX"))
+		assert(QueueManager.NextReady(q, nil) == "GRAND_PRIX", "start")
+		QueueManager.LeaveQueue(q, 2)
+		assert(not QueueManager.NextReady(q, "GRAND_PRIX"), "stale countdown")
+		assert(QueueManager.JoinQueue(q, 2, "GRAND_PRIX"))
+		assert(#QueueManager.DequeueMatchBatch(q, "GRAND_PRIX") == 4, "dequeue")
+		q.locked[2] = true
+		assert(
+			not QueueManager.JoinQueue(q, 1, "CASUAL_HEAT")
+				and not QueueManager.JoinQueue(q, 2, "GRAND_PRIX"),
+			"locked party"
+		)
+		return "minimum, manual entries, cancellation, lock"
+	end,
+})
+table.insert(tests, {
+	name = "GP_Settlement",
+	fn = function()
+		local rotation = ActiveProfile.session.grandPrix.rotation
+		local participants, results = {}, {}
+		for i = 1, 4 do
+			participants[i] = { userId = i, displayName = "P" .. i }
+			results[i] = { laneIndex = i, userId = i, scoreValue = 14.68, rankedValid = true }
+		end
+		local s = SeriesGP.New(participants)
+		assert(
+			GP.finish(s, false, { results[1] }, rotation).void and #s.rounds == 0,
+			"partial batch"
+		)
+		results[4].rankedValid = false
+		local first = GP.finish(s, false, results, rotation)
+		assert(
+			first.rows[1].points == 3 and #first.rows == 3 and first.disqualified["4"],
+			"DQ and ties"
+		)
+		assert(GP.finish(s, false, results, rotation).void and #s.rounds == 1, "duplicate")
+		SeriesGP.Withdraw(s, 3)
+		assert(SeriesGP.Advance(s, #rotation), "withdrawal")
+		local valid = { results[1], results[2] }
+		for i = 2, #rotation do
+			local board = GP.finish(s, false, valid, rotation)
+			assert(
+				board.rows[2].points == 3 + (i - 1) * 3.5
+					and board.rows[2].place == 1
+					and #board.unplaced == 2,
+				"stable field"
+			)
+			if i == #rotation then
+				assert(board.status == "FINAL" and #board.rows[1].history == 5, "final")
+			else
+				assert(SeriesGP.Advance(s, #rotation), "advance")
+			end
+		end
+		return "adjudication, shared podium, departures and idempotence"
+	end,
+})
+
+table.insert(tests, {
+	name = "GP_QueuePriorityAndReview",
+	fn = function()
+		local q = QueueManager.New(8)
+		assert(QueueManager.JoinQueue(q, 1, "GRAND_PRIX"))
+		assert(QueueManager.JoinQueue(q, 2, "RANKED_TIMETRIAL"))
+		assert(QueueManager.NextReady(q, nil) == "RANKED_TIMETRIAL", "GP blocked another queue")
+		for i = 3, 5 do
+			assert(QueueManager.JoinQueue(q, i, "GRAND_PRIX"))
+		end
+		assert(
+			QueueManager.NextReady(q, "RANKED_TIMETRIAL") == "RANKED_TIMETRIAL",
+			"countdown stolen"
+		)
+		assert(QueueManager.NextReady(q, nil) == "GRAND_PRIX", "lost oldest entrant priority")
+		local view = Visibility.Resolve({
+			phase = "LOBBY",
+			isInHeat = false,
+			isEliminatedInKnockout = false,
+			isTournamentActive = false,
+			hasActiveLanes = false,
+			modeId = "GRAND_PRIX",
+			seriesFinal = false,
+			isQueued = false,
+			activeDrawer = "NONE",
+			eventId = "slice_01_turbo_sprint",
+		})
+		assert(
+			not Visibility.Review(view, false, true).button
+				and Visibility.Review(view, true, true).card,
+			"review availability"
+		)
+		view.grandPrixJoin = false
+		assert(not Visibility.Review(view, true, true).card, "review should close on queue")
+		return "first ready queue, countdown preservation and read-only review"
 	end,
 })
 

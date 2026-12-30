@@ -59,7 +59,11 @@ janitor:Add(
 			end
 		end)
 )
-local length = require(shared.Shared.Events.EventCatalog).friendlyCount
+local gp = script:GetAttribute("GrandPrix") == true
+local length = if gp
+	then #require(shared.Shared.Profiles.ActiveProfile).session.grandPrix.rotation
+	else require(shared.Shared.Events.EventCatalog).friendlyCount
+local nextRequested = false
 local function play(eventId: string, lane: number)
 	local index = if eventId == "slice_01_turbo_sprint"
 		then 1
@@ -128,12 +132,34 @@ local participant = false
 local function inspect()
 	local judging = participant and phase == "JUDGING"
 	check(shown("VerdictCard") == judging, "verdict visibility")
-	check(shown("RetryHeatButton") == (judging and round % length == 0), "retry visibility")
-	check(shown("CupStatus") == (judging and round % length ~= 0), "next event visibility")
+	check(
+		shown("RetryHeatButton") == (not gp and judging and round % length == 0),
+		"retry visibility"
+	)
+	check(
+		shown("CupStatus") == (judging and (if gp then round <= length else round % length ~= 0)),
+		"next event visibility"
+	)
+	if gp then
+		check(shown("GrandPrix") == not participant, "GP join visibility")
+		check(
+			shown("GrandPrixResults") == (not participant and round >= length),
+			"GP review visibility"
+		)
+		for _, name in { "FriendlyCup", "GrandPrix" } do
+			local b = gui:FindFirstChild(name, true)
+			if b and b:IsA("TextButton") and visible(b) then
+				check(b.TextFits, "clipped " .. name)
+			end
+		end
+	end
 	check(shown("FriendlyCup") == not participant, "join visibility")
 	audit(participant, { "Standings", "NearMissHint", "CupStatus", "Headline", "RewardLabel" })
 end
 janitor:Add(remote("StateSync").OnClientEvent:Connect(function(s: any)
+	if gp and s.phase == "JUDGING" then
+		check(not s.retry, "retry votes published")
+	end
 	if s.phase == "JUDGING" and s.roundNumber == length and s.retry and s.retry.ready > 0 then
 		local accepted = s.retry.votes[tostring(player.UserId)] == true
 		emit("rematch", { accepted = accepted, ready = s.retry.ready, total = s.retry.total })
@@ -177,6 +203,8 @@ janitor:Add(remote("StateSync").OnClientEvent:Connect(function(s: any)
 		mode = s.modeId,
 		index = s.seriesIndex,
 		route = s.seriesEvents,
+		competition = s.competitionId,
+		version = s.rulesVersion,
 	})
 	if phase == "ACTIVE" and participant and s.eventId == "slice_01_turbo_sprint" then
 		task.delay(4, function()
@@ -198,13 +226,23 @@ janitor:Add(remote("StateSync").OnClientEvent:Connect(function(s: any)
 			if phase == "ACTIVE" then
 				inspect()
 			end
-			if count == 4 and slot == 4 and round == 1 then
+			if not gp and count == 4 and slot == 4 and round == 1 then
 				emit("depart", {})
 				janitor:Cleanup()
 				player:Kick("Studio QA planned departure")
 			end
 		end)
-	elseif phase == "LOBBY" and round == 2 * length then
+	elseif gp and phase == "LOBBY" and round == length then
+		task.delay(1, function()
+			inspect()
+			nextRequested = true
+			queue:FireServer({
+				action = "join",
+				modeId = "RANKED_TIMETRIAL",
+				eventId = "slice_01_turbo_sprint",
+			})
+		end)
+	elseif phase == "LOBBY" and round == (if gp then length + 1 else 2 * length) then
 		task.delay(0.8, function()
 			inspect()
 			emit("done", {})
@@ -217,6 +255,30 @@ janitor:Add(remote("VerdictSync").OnClientEvent:Connect(function(t: any)
 		return
 	end
 	check(phase == "JUDGING" and t.roundNumber == round, "verdict ordering")
+	if gp then
+		check(not t.retry, "verdict retry")
+		action:FireServer({
+			actionId = "RETRY_HEAT",
+			roundNumber = round,
+			competitionId = t.competitionId,
+		})
+		queue:FireServer({ action = "join", modeId = "CASUAL_HEAT" })
+		if round > length then
+			check(t.modeId == "RANKED_TIMETRIAL" and not t.series, "stale GP result")
+			emit("ranked", { competition = t.competitionId })
+			task.wait(0.8)
+			inspect()
+			return
+		end
+		check(
+			t.modeId == "GRAND_PRIX" and t.series and t.series.grandPrix and not t.series.void,
+			"invalid GP result"
+		)
+		check(
+			next(t.personalBestByLane) == nil and next(t.medalsAwardedByLane) == nil,
+			"GP PB/medal leak"
+		)
+	end
 	local results = {}
 	for _, v in t.verdicts do
 		table.insert(results, {
@@ -232,10 +294,12 @@ janitor:Add(remote("VerdictSync").OnClientEvent:Connect(function(t: any)
 		index = t.series.index,
 		total = t.series.total,
 		nextEvent = t.series.nextEvent,
+		status = t.series.status,
+		competition = t.competitionId,
 	})
 	task.wait(0.8)
 	inspect()
-	if round == length and slot <= 2 then
+	if not gp and round == length and slot <= 2 then
 		if slot == 2 then
 			task.wait(0.25)
 		end
@@ -253,6 +317,21 @@ local function join()
 	end
 end
 janitor:Add(remote("QueueSync").OnClientEvent:Connect(function(q: any)
+	if gp then
+		local m = q.queuedByUser[tostring(player.UserId)]
+		if m then
+			check(
+				(round == 0 and m == "GRAND_PRIX")
+					or (nextRequested and round == length and m == "RANKED_TIMETRIAL"),
+				"unexpected queue " .. m
+			)
+			if m == "GRAND_PRIX" and not queued then
+				queued = true
+				emit("queuedGP", { members = q.counts.GRAND_PRIX })
+			end
+		end
+		return
+	end
 	if round > 0 then
 		return
 	end
@@ -309,7 +388,10 @@ signal:FireServer()
 repeat
 	task.wait(0.1)
 until barrier
-if slot == 1 then
+if gp then
+	task.wait((slot - 1) * 0.6)
+	queue:FireServer({ action = "join", modeId = "GRAND_PRIX" })
+elseif slot == 1 then
 	party:FireServer({ action = "create" })
 else
 	join()

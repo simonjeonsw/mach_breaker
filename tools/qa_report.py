@@ -43,6 +43,8 @@ def report(folder, logs, wait, replay):
     token = folder.name
     config = json.loads((folder / "config.json").read_text())
     players = config["players"]
+    if config.get("grandPrix"):
+        from qa_gp import validate
     archive = folder / "events.jsonl"
     if replay:
         events = [json.loads(line) for line in archive.read_text().splitlines()]

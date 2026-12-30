@@ -14,6 +14,9 @@
 ---
 
 ## 2. Core Loop, Game Modes & Meta Loop
+
+For the five-mode roster, local Grand Prix pilot, retry eligibility and economy boundaries, see [Competition design (KO)](11_COMPETITION_DESIGN_KO.md). The original loop below predates the friendly cup. Only casual heats and completed friendly cups offer a rematch.
+
 ### 2.1 Core Loop (30 sec – 2 min)
 1. **Trigger / Goal**: Helios Lobby auto-queues up to 8 lanes (instant AI Bot Backfill) → player selects mode (`CASUAL_HEAT`, `RANKED_TIMETRIAL`, or `KNOCKOUT_TOURNAMENT`) and 1 of 7 archetypes → `3-2-1-GO!` launch beside the **Helios Maglev Express**.
 2. **Active Skill / Action**: Rhythmic alternating **Left ↔ Right** rapid inputs (`A/D` on PC, `136×136pt` dual thumb pads on Mobile with default jump suppressed) governed by delta-time quadratic-drag RENDA physics (`du/dt = -(1.1276 u² + 0.01465)`), protected by a multi-layer `AntiMacroDetector` (`[0.5s, 1.0s]` sliding window `<= 16 Hz`, interval std-dev `>= 4.0 ms` over `12` samples) and rewarded by **Rhythm Combo Drag Relief (up to `-12%` drag)**.
